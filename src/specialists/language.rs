@@ -7,7 +7,6 @@ use super::Specialist;
 use candle_core::{Device, DType, Tensor, Result as CandleResult, D};
 use candle_nn::{linear, Linear, Module, VarBuilder, VarMap, LayerNorm, ops, Embedding, AdamW, Optimizer};
 use anyhow::Result;
-use std::path::Path;
 
 pub struct TinyTransformer {
     token_embed: Embedding,
@@ -33,9 +32,14 @@ impl TinyTransformer {
         let head_dim = d_model / n_heads;
         let norm_weight = Tensor::ones(d_model, DType::F32, device)?;
         let norm_bias = Tensor::zeros(d_model, DType::F32, device)?;
+
+        // Correct Embedding construction for candle-nn 0.8
+        let tok_emb_weights = vb.get((vocab, d_model), "tok_emb")?;
+        let pos_emb_weights = vb.get((max_seq, d_model), "pos_emb")?;
+
         Ok(Self {
-            token_embed: Embedding::new(vocab, d_model, vb.pp("tok_emb"))?,
-            pos_embed: Embedding::new(max_seq, d_model, vb.pp("pos_emb"))?,
+            token_embed: Embedding::new(tok_emb_weights, d_model),
+            pos_embed: Embedding::new(pos_emb_weights, d_model),
             attn_q: linear(d_model, d_model, vb.pp("q"))?,
             attn_k: linear(d_model, d_model, vb.pp("k"))?,
             attn_v: linear(d_model, d_model, vb.pp("v"))?,
@@ -102,7 +106,6 @@ impl TinyTransformer {
         let mut opt = AdamW::new_lr(self.varmap.all_vars(), 1e-3)?;
 
         for step in 0..steps {
-            // Simple synthetic byte sequences for proof
             let seq = 8;
             let mut ids = vec![0u32; seq];
             for i in 0..seq { ids[i] = ((i + step) % 256) as u32; }
@@ -136,7 +139,7 @@ impl LanguageSpecialist {
         if bytes.is_empty() {
             return Ok("Empty input".to_string());
         }
-        let ids = Tensor::new(&bytes, &self.device)?.unsqueeze(0)?;
+        let ids = Tensor::new(bytes.as_slice(), &self.device)?.unsqueeze(0)?;
         let logits = self.model.forward(&ids)?;
         let mean = logits.mean_all()?.to_scalar::<f32>()?;
         Ok(format!(
