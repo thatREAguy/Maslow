@@ -1,0 +1,20 @@
+# Maslow Architecture
+
+## Core
+- Pure-Rust Maslow gate with budget awareness and hierarchical eligibility
+- Selective activation of specialists under residual budget
+- Extreme-outcome semantic memory only
+
+## Specialists (Candle)
+Tiny quantized transformers loaded on demand.
+Initial focus: language/memory and planning.
+
+## Interchangeable Brain Frameworks
+To keep the system lightweight and nimble:
+- Core brain-region specialists (scheduler, safety, language, planning, etc.) remain always available under the gate.
+- Interchangeable domain "brain frameworks" (Doctor, Lawyer, Sales, Librarian, etc.) can be switched in as higher-level specialists.
+- These are loaded only when the task requires the domain and residual budget allows.
+- Switching is controlled by the same budget-aware gate; only one primary domain framework active at a time unless residual permits more.
+- Design supports pluggable traits or a registry so new domain brains can be added without core changes.
+
+This preserves extreme size reduction while enabling domain specialization as we expand.
