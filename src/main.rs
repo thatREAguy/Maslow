@@ -14,24 +14,18 @@ fn main() -> anyhow::Result<()> {
 
     println!("\n=== Controlled A/B/C/D Comparison (corrected) ===");
 
-    let train_corpus = "Water is frozen. The dog chased the cat. Science is fun for children. Soccer is exciting. Softball is great. Maslow learns language from real text.";
-    let eval_text = "The sky is blue"; // truly held-out
-
     let strategies = [
         LrStrategy::Constant,
         LrStrategy::Reduce,
         LrStrategy::Increase,
-        LrStrategy::Bounded,
+        LrStrategy::Hybrid,
     ];
 
     for strategy in strategies {
         println!("\n--- Strategy {:?} ---", strategy);
         let mut specialist = LanguageSpecialist::new()?;
         let start = Instant::now();
-        match specialist.run_strategy(strategy, train_corpus, eval_text) {
-            Ok(report) => println!("{}", report),
-            Err(e) => println!("Failed: {}", e),
-        }
+        specialist.train_with_strategy_report(strategy)?;
         println!("Completed in {:.1}s", start.elapsed().as_secs_f32());
     }
 
