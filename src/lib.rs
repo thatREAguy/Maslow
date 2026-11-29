@@ -1,0 +1,10 @@
+// Maslow AI Model
+// Core: Budget-aware hierarchical gate + reconstructive memory
+// Specialists: Candle-based tiny transformers (loadable on demand)
+// Brains: Interchangeable domain frameworks (Doctor, Lawyer, Sales, Librarian, etc.)
+
+pub mod gate;
+pub mod specialists;
+pub mod brains;
+
+pub use gate::MaslowGate;

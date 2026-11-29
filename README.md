@@ -1,15 +1,14 @@
 # Maslow AI Model
 
-Brain-inspired modular architecture targeting extreme parameter reduction (99%+ active size decrease).
+Brain-inspired modular architecture with extreme sparsity via deterministic hierarchical gating and on-demand specialists.
 
-## Core Principles
-- Deterministic Maslow hierarchy of needs for task prioritization and gating (no learned router bottleneck)
-- Budget awareness: residual resource tracking with graceful degradation
-- Reconstructive semantic memory: store only massive failure/success semantic skeletons; recreate details on demand
-- Extreme modular specialists: tiny quantized transformers / pure functions, loaded only when gate permits
-- Pure Rust implementation (Candle / Burn for specialists) for minimal footprint
+## Framework: Candle
+Pure Rust specialists (tiny quantized transformers) using Hugging Face Candle.
+
+## Interchangeable Brain Frameworks
+Swappable domain specialists: Doctor, Lawyer, Sales, Librarian, and more. Composed under the budget-aware Maslow gate for lightweight, nimble operation.
 
 ## Status
-Prototype of budget-aware Maslow gate + specialist stubs validated. Next: real tiny quantized transformer specialists.
+Scaffolding complete. Next: Implement first real Candle language specialist.
 
-Private development repository.
+Private repository.
