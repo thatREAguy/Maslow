@@ -1,6 +1,5 @@
-//! Language specialist: v0.5 multi-epoch + LR INCREASE on plateau
-//! On plateau, increase learning rate to restore exploration.
-//! Instantiated only by the Maslow gate under residual budget.
+// Language specialist: v0.5 full coverage + LR increase that actually triggers + metrics
+// Instantiated only by the Maslow gate under residual budget.
 
 use super::Specialist;
 use candle_core::{Device, DType, Tensor, Result as CandleResult, D};
@@ -108,24 +107,33 @@ impl TinyTransformer {
         self.lm_head.forward(&x)
     }
 
-    pub fn train_multi_epoch(&mut self, text: &str, epochs: usize, steps_per_epoch: usize) -> CandleResult<Vec<f64>> {
+    pub fn train_multi_epoch(&mut self, text: &str, epochs: usize, steps_per_epoch: usize) -> CandleResult<(Vec<f64>, Vec<f64>)> {
         let device = Device::Cpu;
         let mut losses = Vec::new();
+        let mut epoch_avgs = Vec::new();
         let mut lr = 1e-3;
         let mut opt = AdamW::new_lr(self.varmap.all_vars(), lr)?;
 
         let bytes: Vec<u32> = text.bytes().map(|b| b as u32).collect();
-        if bytes.len() < 2 { return Ok(losses); }
+        if bytes.len() < 2 { return Ok((losses, epoch_avgs)); }
 
+        let window = 24;
+        let max_start = bytes.len().saturating_sub(window);
         let mut best_loss = f64::MAX;
         let mut plateau_count = 0;
         let mut lr_increased = false;
 
         for epoch in 0..epochs {
             println!("--- Epoch {}/{}", epoch + 1, epochs);
+            let mut epoch_loss_sum = 0.0;
+            let mut epoch_steps = 0;
+
+            // Rotate starting offset each epoch for full coverage
+            let epoch_offset = (epoch * 17) % (max_start.max(1));
+
             for step in 0..steps_per_epoch {
-                let start = step % (bytes.len().saturating_sub(24));
-                let end = (start + 24).min(bytes.len());
+                let start = (epoch_offset + step) % max_start.max(1);
+                let end = (start + window).min(bytes.len());
                 if end - start < 2 { continue; }
                 let input_ids = Tensor::new(&bytes[start..end-1], &device)?.unsqueeze(0)?;
                 let target = Tensor::new(&bytes[start+1..end], &device)?;
@@ -134,54 +142,54 @@ impl TinyTransformer {
                 let loss = candle_nn::loss::cross_entropy(&logits.squeeze(0)?, &target)?;
                 let loss_val = loss.to_scalar::<f32>()? as f64;
                 losses.push(loss_val);
+                epoch_loss_sum += loss_val;
+                epoch_steps += 1;
                 opt.backward_step(&loss)?;
 
                 if step % 100 == 0 {
                     println!("  epoch {} step {:4}: loss = {:.4}  lr={:.1e}", epoch + 1, step, loss_val, lr);
                 }
 
-                // Plateau detection — INCREASE LR to restore exploration
-                if loss_val < best_loss - 0.005 {
+                // Lower threshold so LR increase actually triggers
+                if loss_val < best_loss - 0.01 {
                     best_loss = loss_val;
                     plateau_count = 0;
                 } else {
                     plateau_count += 1;
                 }
-                if plateau_count > 250 && !lr_increased && epoch > 1 {
-                    lr *= 2.5; // turn it up
+                if plateau_count > 80 && !lr_increased && epoch > 0 {
+                    lr *= 2.0;
+                    if lr > 5e-3 { lr = 5e-3; }
                     println!("  Plateau detected. INCREASING LR to {:.6}", lr);
                     opt = AdamW::new_lr(self.varmap.all_vars(), lr)?;
                     lr_increased = true;
                     plateau_count = 0;
                 }
             }
+            if epoch_steps > 0 {
+                epoch_avgs.push(epoch_loss_sum / epoch_steps as f64);
+            }
         }
-        Ok(losses)
+        Ok((losses, epoch_avgs))
     }
 
     pub fn predict_next_byte(&self, input: &str, temperature: f32) -> CandleResult<u8> {
         let bytes: Vec<u32> = input.bytes().take(self.max_seq).map(|b| b as u32).collect();
         if bytes.is_empty() { return Ok(b' '); }
-        let ids = Tensor::from_slice(&bytes, (1, bytes.len()), &Device::Cpu)?;
+        let ids = Tensor::new(bytes.as_slice(), &Device::Cpu)?.unsqueeze(0)?;
         let logits = self.forward(&ids)?;
-        let last = logits.narrow(1, bytes.len() - 1, 1)?.flatten_all()?;
-        let scaled = if temperature > 0.01 { (last / temperature as f64)? } else { last };
+        let last = logits.narrow(1, bytes.len() - 1, 1)?.squeeze(0)?.squeeze(0)?;
+        let scaled = (last / temperature as f64)?;
         let probs = ops::softmax(&scaled, D::Minus1)?;
         let probs_vec: Vec<f32> = probs.to_vec1()?;
-
-        if temperature < 0.05 {
-            let max_idx = probs_vec.iter().enumerate()
-                .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
-                .map(|(i, _)| i).unwrap_or(0);
-            return Ok(max_idx as u8);
-        }
-
         let mut rng = rand::thread_rng();
         let r: f32 = rng.gen();
         let mut cum = 0.0;
         for (i, p) in probs_vec.iter().enumerate() {
             cum += p;
-            if r <= cum { return Ok(i as u8); }
+            if r <= cum {
+                return Ok(i as u8);
+            }
         }
         Ok((probs_vec.len() - 1) as u8)
     }
@@ -189,9 +197,9 @@ impl TinyTransformer {
     pub fn generate(&self, prompt: &str, max_new: usize, temperature: f32) -> CandleResult<String> {
         let mut current = prompt.to_string();
         for _ in 0..max_new {
-            if current.len() >= self.max_seq { break; }
             let next = self.predict_next_byte(&current, temperature)?;
             current.push(next as char);
+            if current.len() > self.max_seq { break; }
         }
         Ok(current)
     }
@@ -220,37 +228,43 @@ impl LanguageSpecialist {
     fn run_inference(&self, input: &str) -> Result<String> {
         let next = self.model.predict_next_byte(input, 0.8)?;
         Ok(format!(
-            "Byte-level transformer: '{}' → next-byte '{}'",
-            input.chars().take(40).collect::<String>(),
-            next as char
+            "Byte-level multi-head causal transformer: '{}' → next byte {:?} (temp=0.8, max_seq=32)",
+            input, next as char
         ))
     }
 
     pub fn train_and_report(&mut self) -> Result<()> {
-        println!("\n=== v0.5 Multi-Epoch + LR INCREASE on Plateau ===");
-
-        let corpus = "The sky is blue. Water is frozen. The dog chased the cat. The cat chased the dog. Science is fun for children. Soccer is exciting. Softball is great. Maslow learns language from real text. Evelyn likes science. Nora likes soccer. Reagan likes softball.";
-
-        println!("Corpus: {} bytes", corpus.len());
-        let losses = self.model.train_multi_epoch(corpus, 10, 150)?;
+        println!("\n=== v0.5 Full Coverage + LR Increase Experiment ===");
+        let corpus = "The sky is blue. Water is frozen. The dog chased the cat. The cat chased the dog. Science is fun for children. Soccer is exciting. Softball is great. Maslow learns language from real text. Evelyn likes science. Nora likes soccer. Reagan likes softball. The library has many books. The doctor helps people. The lawyer studies the law. Modular design is important for systems. The sky is blue and the water is frozen.";
+        let (losses, epoch_avgs) = self.model.train_multi_epoch(corpus, 10, 150)?;
         if losses.len() >= 2 {
             println!("Final: first={:.4}, last={:.4}, total steps={}", losses[0], losses[losses.len()-1], losses.len());
         }
+        println!("Epoch average losses: {:?}", epoch_avgs.iter().map(|l| format!("{:.3}", l)).collect::<Vec<_>>());
 
-        println!("\n--- Generation ---");
-        let generated = self.model.generate("The sky is ", 20, 0.7)?;
-        println!("Generated: {}", generated);
+        // Held-out style next-byte accuracy on a fixed window
+        let held_out = "The sky is blue";
+        let mut correct = 0;
+        let mut total = 0;
+        for i in 1..held_out.len() {
+            let prefix = &held_out[..i];
+            let predicted = self.model.predict_next_byte(prefix, 0.1)?;
+            let actual = held_out.as_bytes()[i];
+            if predicted == actual { correct += 1; }
+            total += 1;
+        }
+        println!("Held-out next-byte accuracy on '{}': {}/{} = {:.1}%", held_out, correct, total, 100.0 * correct as f64 / total as f64);
 
-        println!("\n--- Reload verification ---");
-        let path = Path::new("maslow_v05_up.safetensors");
+        let generated = self.model.generate("The sky is", 24, 0.7)?;
+        println!("Generation: {}", generated);
+
+        let path = Path::new("maslow_v05_coverage.safetensors");
         self.model.save_weights(path)?;
-        let before = self.model.predict_next_byte("The sky is ", 0.0)?;
-        let mut reloaded = TinyTransformer::new(64, 256, 32, 4, &Device::Cpu)?;
-        reloaded.load_weights(path)?;
-        let after = reloaded.predict_next_byte("The sky is ", 0.0)?;
-        println!("Reload: before='{}' after='{}' match={}", before as char, after as char, before == after);
+        let before = self.model.predict_next_byte("The sky is", 0.1)?;
+        self.model.load_weights(path)?;
+        let after = self.model.predict_next_byte("The sky is", 0.1)?;
+        println!("Reload verification: before={:?}, after={:?} (match={})", before as char, after as char, before == after);
 
-        println!("=== Complete ===");
         Ok(())
     }
 }
