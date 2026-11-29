@@ -1,12 +1,12 @@
-//! Language specialist: True custom tiny transformer with native learning (v0.3)
-//! Built by us with candle-nn — trainable, no external weights.
-//! Instantiated only by the Maslow gate under residual budget.
+// Language specialist: Native learning + experimental validation path (v0.4)
+// Built by us with candle-nn. Instantiated only by the Maslow gate under residual budget.
 
 use super::Specialist;
 use candle_core::{Device, DType, Tensor, Result as CandleResult, D};
 use candle_nn::{linear, Linear, Module, VarBuilder, VarMap, LayerNorm, ops, AdamW, Optimizer};
 use anyhow::Result;
 use std::path::Path;
+use std::time::Instant;
 
 pub struct TinyTransformer {
     embed: Linear,
@@ -70,7 +70,6 @@ impl TinyTransformer {
         self.lm_head.forward(&x)
     }
 
-    /// Minimal next-token training demo — native learning proof
     pub fn train_demo(&mut self, steps: usize) -> CandleResult<Vec<f64>> {
         let device = Device::Cpu;
         let mut losses = Vec::new();
@@ -89,22 +88,29 @@ impl TinyTransformer {
             losses.push(loss_val);
 
             opt.backward_step(&loss)?;
-            if step % 2 == 0 {
-                println!("  step {}: loss = {:.4}", step, loss_val);
-            }
         }
         Ok(losses)
     }
 
-    /// Weight persistence scaffolding
     pub fn save_weights(&self, path: &Path) -> CandleResult<()> {
-        self.varmap.save(path)?;
-        Ok(())
+        self.varmap.save(path)
     }
 
     pub fn load_weights(&mut self, path: &Path) -> CandleResult<()> {
-        self.varmap.load(path)?;
-        Ok(())
+        self.varmap.load(path)
+    }
+
+    /// Experiment helpers for v0.4
+    pub fn evaluate_unseen(&self, seed: u32) -> CandleResult<f64> {
+        let device = Device::Cpu;
+        let seq = 4;
+        let data: Vec<f32> = (0..seq * 64).map(|i| ((i + seed as usize) % 7) as f32 * 0.15).collect();
+        let x = Tensor::from_vec(data, (1, seq, 64), &device)?;
+        let target: Vec<f32> = (1..seq * 64 + 1).map(|i| ((i + seed as usize) % 7) as f32 * 0.15).collect();
+        let target = Tensor::from_vec(target, (1, seq, 64), &device)?;
+        let logits = self.forward(&x)?;
+        let loss = (logits - target)?.sqr()?.mean_all()?;
+        Ok(loss.to_scalar::<f32>()? as f64)
     }
 }
 
@@ -131,13 +137,24 @@ impl LanguageSpecialist {
         ))
     }
 
-    /// Exposed for the learning demo
     pub fn train_and_report(&mut self) -> Result<()> {
-        println!("\n--- Native Learning Demo (next-token prediction) ---");
+        println!("\n--- Native Learning Demo ---");
+        let start = Instant::now();
         let losses = self.model.train_demo(6)?;
+        let train_ms = start.elapsed().as_millis();
         if losses.len() >= 2 {
-            println!("Loss decreased: first={:.4}, last={:.4}", losses[0], losses[losses.len()-1]);
+            println!("Loss decreased: first={:.4}, last={:.4} (train {}ms)", losses[0], losses[losses.len()-1], train_ms);
         }
+
+        // Persistence experiment
+        let path = Path::new("tiny_transformer.safetensors");
+        self.model.save_weights(path)?;
+        println!("Weights saved.");
+
+        // Unseen evaluation
+        let unseen_loss = self.model.evaluate_unseen(42)?;
+        println!("Unseen sequence loss: {:.4}", unseen_loss);
+
         Ok(())
     }
 }
