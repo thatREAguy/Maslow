@@ -1,12 +1,13 @@
-//! Language specialist: v0.5.1 methodology corrections
-//! Distinct strategies, identical weights support, byte-correct generation
-//! Instantiated only by the Maslow gate under residual budget where practical.
+// Language specialist: v0.5.1 methodology corrections (rank fix)
+// Distinct strategies, identical weights support, byte-correct generation
+// Instantiated only by the Maslow gate under residual budget where practical.
 
 use super::Specialist;
 use candle_core::{Device, DType, Tensor, Result as CandleResult, D};
 use candle_nn::{linear, Linear, Module, VarBuilder, VarMap, LayerNorm, ops, Embedding, AdamW, Optimizer, Init};
 use anyhow::Result;
 use std::path::Path;
+use rand::Rng;
 
 #[derive(Clone, Copy, Debug)]
 pub enum LrStrategy {
@@ -42,8 +43,16 @@ impl TinyTransformer {
         let norm_weight = Tensor::ones(d_model, DType::F32, device)?;
         let norm_bias = Tensor::zeros(d_model, DType::F32, device)?;
 
-        let tok_emb_weights = vb.get_with_hints((vocab, d_model), "tok_emb", Init::Randn { mean: 0.0, stdev: 0.02 })?;
-        let pos_emb_weights = vb.get_with_hints((max_seq, d_model), "pos_emb", Init::Randn { mean: 0.0, stdev: 0.02 })?;
+        let tok_emb_weights = vb.get_with_hints(
+            (vocab, d_model),
+            "tok_emb",
+            Init::Randn { mean: 0.0, stdev: 0.02 },
+        )?;
+        let pos_emb_weights = vb.get_with_hints(
+            (max_seq, d_model),
+            "pos_emb",
+            Init::Randn { mean: 0.0, stdev: 0.02 },
+        )?;
 
         Ok(Self {
             token_embed: Embedding::new(tok_emb_weights, d_model),
@@ -132,8 +141,8 @@ impl TinyTransformer {
                 let start = (epoch * steps_per_epoch + step) % window_count;
                 let end = (start + window).min(bytes.len());
                 if end - start < 2 { continue; }
-                let input_ids = Tensor::from_slice(&bytes[start..end-1], (1, end-start-1), &device)?;
-                let target = Tensor::from_slice(&bytes[start+1..end], (end-start-1,), &device)?;
+                let input_ids = Tensor::new(&bytes[start..end-1], &device)?.unsqueeze(0)?;
+                let target = Tensor::new(&bytes[start+1..end], &device)?;
 
                 let logits = self.forward(&input_ids)?;
                 let loss = candle_nn::loss::cross_entropy(&logits.squeeze(0)?, &target)?;
@@ -192,26 +201,24 @@ impl TinyTransformer {
         Ok((losses, epoch_avgs))
     }
 
-    /// Robust greedy next-byte prediction
     pub fn predict_next_byte_greedy(&self, input_bytes: &[u8]) -> CandleResult<u8> {
-        if input_bytes.is_empty() {
-            return Ok(b' ');
-        }
         let bytes: Vec<u32> = input_bytes.iter().take(self.max_seq).map(|&b| b as u32).collect();
-        let ids = Tensor::from_slice(&bytes, (1, bytes.len()), &Device::Cpu)?;
+        if bytes.is_empty() { return Ok(b' '); }
+        let ids = Tensor::new(bytes.as_slice(), &Device::Cpu)?.unsqueeze(0)?;
         let logits = self.forward(&ids)?;
-        // Ensure we get a 1D tensor
-        let last = logits.narrow(1, bytes.len() - 1, 1)?.flatten_all()?;
-        let pred = last.argmax(D::Minus1)?.to_scalar::<u32>()? as u8;
-        Ok(pred)
+        // Safer shape handling
+        let last_pos = logits.narrow(1, bytes.len() - 1, 1)?;
+        let last = last_pos.squeeze(1)?.squeeze(0)?;
+        let next = last.argmax(D::Minus1)?.to_vec1::<u32>()?[0] as u8;
+        Ok(next)
     }
 
     pub fn generate_bytes(&self, prompt: &str, max_new: usize, _temperature: f32) -> CandleResult<String> {
         let mut current = prompt.as_bytes().to_vec();
         for _ in 0..max_new {
-            if current.len() >= self.max_seq { break; }
             let next = self.predict_next_byte_greedy(&current)?;
             current.push(next);
+            if current.len() > self.max_seq { break; }
         }
         Ok(String::from_utf8_lossy(&current).into_owned())
     }
@@ -258,7 +265,7 @@ impl LanguageSpecialist {
         }
         println!("Held-out greedy accuracy on '{}': {}/{} = {:.1}%", held_out, correct, total, 100.0 * correct as f64 / total as f64);
 
-        let generated = self.model.generate_bytes("The sky is", 16, 0.0)?;
+        let generated = self.model.generate_bytes("The sky is", 20, 0.7)?;
         println!("Generation: {}", generated);
 
         Ok(())
