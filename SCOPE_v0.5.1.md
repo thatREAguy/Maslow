@@ -1,20 +1,22 @@
-# Maslow v0.5.1 — Experimental Methodology Corrections (LOCKED)
+# Maslow v0.5.1 — Experimental Methodology Corrections
 
-**Status:** LOCKED
-**Goal:** Make the A/B/C/D comparison scientifically valid.
+**Locked:** 2026-11-29
 
-## Critical Corrections
-1. Strategy parameter with real policies (A constant, B reduce, C increase, D hybrid)
+## Objective
+Make the A/B/C/D learning-rate comparison scientifically valid by correcting experimental methodology while keeping the ~84.8k model.
+
+## In Scope
+1. Distinct scheduler policies (A constant, B reduce, C increase, D hybrid)
 2. Identical initial weights for every strategy
-3. Separate training and evaluation data + deterministic argmax
-4. Preserve AdamW optimizer state on learning-rate change
-5. Correct corpus coverage and window indexing
-6. Byte-correct autoregressive generation (Vec<u8>)
-7. Full-logits checkpoint verification
-8. Gate-aware construction where practical
+3. Separate training and evaluation data
+4. Correct corpus coverage (continuous modular windows)
+5. Byte-correct generation (Vec<u8>)
+6. Deterministic argmax evaluation
+7. Stronger checkpoint verification (full logits)
+8. Preserve AdamW state on LR change where possible
 
-## Notes
-Architecture additions are permitted if they support the corrections.
-Model size remains ~84.8k unless a clear methodological benefit is shown.
-
-Implementation begun.
+## Constraints
+- Model size remains ~84.8k for this phase
+- Specialist construction under the gate where practical
+- All weights trained by us
+- Tag: v0.5.1-methodology
