@@ -1,6 +1,6 @@
 # Maslow v0.2 Scope — True Model (Built, Not Selected)
 
-**Proposed:** 2026-11-29
+**Locked:** 2026-11-29
 
 ## Objective
 Replace scaffolding with a genuine tiny transformer we define and own in pure Candle. Budget-aware gate, residual tracking, structured refusal, and interchangeable brains remain unchanged. No pre-trained checkpoints.
@@ -30,7 +30,7 @@ Replace scaffolding with a genuine tiny transformer we define and own in pure Ca
 - Clean release build
 
 ## Steps
-1. Lock this scope
+1. Lock this scope ✓
 2. Complete attention block
 3. Apply pattern to planning
 4. Update harness
