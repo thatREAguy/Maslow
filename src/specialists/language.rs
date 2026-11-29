@@ -82,8 +82,9 @@ impl LanguageSpecialist {
 
     fn run_inference(&self, input: &str) -> Result<String> {
         let seq = input.len().min(8) as usize;
-        let ids = Tensor::arange(0u32, seq as u32, &self.device)?.to_dtype(DType::F32)?;
-        let x = ids.unsqueeze(0)?.unsqueeze(2)?;
+        // Create a proper [batch=1, seq, d_model=64] tensor
+        let data: Vec<f32> = (0..seq * 64).map(|i| (i as f32) * 0.01).collect();
+        let x = Tensor::from_vec(data, (1, seq, 64), &self.device)?;
         let _logits = self.model.forward(&x)?;
         Ok(format!(
             "Built custom multi-head-style Candle transformer (d_model=64): semantic structure for '{}' (seq={})",
