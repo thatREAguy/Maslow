@@ -1,21 +1,24 @@
-# Maslow Next Phase — True Model Implementation
-
-**Beyond v0.1.0-scope-lock**
+# Next Phase: True Custom Model (post v0.1.0-scope-lock)
 
 ## Goal
-Replace structured stubs with a real tiny quantized Candle transformer for the language specialist (and planning where feasible), while preserving:
-- Budget-aware Maslow gate as the sole constructor
-- Residual budget enforcement
-- Interchangeable brain frameworks
+Implement a true model we build ourselves, not selecting or loading a pre-trained one.
 
-## Immediate Steps
-1. Place a small GGUF (e.g. SmolLM2-135M-Q4 or tiny-mistral) in `models/`
-2. Complete the load path in `language.rs` using `candle_transformers::models::quantized_*`
-3. Wire tokenizer + generation loop
-4. Keep gate.attempt as the only place specialists are constructed
-5. Update cost estimates for real model size
+## Scope for this phase
+- Build a minimal but genuine decoder-only transformer from scratch in Candle.
+- Components: token embedding, positional encoding (or learned), multi-head causal attention, FFN, residual + LayerNorm, lm_head.
+- Use it as the LanguageSpecialist (planning can follow or share the core).
+- Construction remains exclusive to the Maslow gate under residual budget.
+- No external model weights; weights are initialized in code (or later trained).
+- Keep the interchangeable brain frameworks and budget-aware gating.
 
-## Constraints
-- Active footprint still controlled by residual budget
-- No specialist loads unless gate permits
-- Pure Rust / Candle only
+## Success criteria
+- Language specialist runs a real forward pass through the built transformer.
+- Gate still controls activation and residual budget.
+- Builds cleanly on the IdeaPad with cargo build --release.
+- End-to-end harness continues to demonstrate selective activation.
+
+## Out of scope for this phase
+- Full training loop (can be next).
+- Large parameter counts.
+- Serving layer.
+- Additional domain brains beyond the existing three.
