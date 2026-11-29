@@ -1,9 +1,9 @@
-// Language specialist: v0.5.1 methodology corrections (robust prediction)
+// Language specialist: v0.5.1 methodology corrections (IndexOp fix)
 // Distinct strategies, identical weights support, byte-correct generation
 // Instantiated only by the Maslow gate under residual budget where practical.
 
 use super::Specialist;
-use candle_core::{Device, DType, Tensor, Result as CandleResult, D};
+use candle_core::{Device, DType, Tensor, Result as CandleResult, D, IndexOp};
 use candle_nn::{linear, Linear, Module, VarBuilder, VarMap, LayerNorm, ops, Embedding, AdamW, Optimizer, Init};
 use anyhow::Result;
 use std::path::Path;
@@ -207,9 +207,6 @@ impl TinyTransformer {
         let bytes: Vec<u32> = input_bytes.iter().take(seq).map(|&b| b as u32).collect();
         let ids = Tensor::new(&bytes[..], &Device::Cpu)?.unsqueeze(0)?;
         let logits = self.forward(&ids)?;
-        // logits shape: [1, seq, vocab]
-        let last = logits.narrow(1, seq - 1, 1)?.squeeze(0)?; // [seq, vocab] after squeeze batch? Wait
-        // Safer: get the last position
         let last_logits = logits.i((0, seq - 1))?;
         let next = last_logits.argmax(D::Minus1)?.to_scalar::<u32>()? as u8;
         Ok(next)
