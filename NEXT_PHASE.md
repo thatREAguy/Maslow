@@ -1,24 +1,14 @@
-# Next Phase: True Custom Model (post v0.1.0-scope-lock)
+# Next Phase: True Model Implementation
 
-## Goal
-Implement a true model we build ourselves, not selecting or loading a pre-trained one.
+**Goal:** Build a genuine tiny transformer ourselves in pure Candle, rather than selecting or loading a pre-trained model.
 
-## Scope for this phase
-- Build a minimal but genuine decoder-only transformer from scratch in Candle.
-- Components: token embedding, positional encoding (or learned), multi-head causal attention, FFN, residual + LayerNorm, lm_head.
-- Use it as the LanguageSpecialist (planning can follow or share the core).
-- Construction remains exclusive to the Maslow gate under residual budget.
-- No external model weights; weights are initialized in code (or later trained).
-- Keep the interchangeable brain frameworks and budget-aware gating.
+## Principles (carried from v0.1)
+- Still under the budget-aware Maslow gate
+- Specialists constructed only when residual budget permits
+- Interchangeable brain frameworks remain
+- Extreme size control
 
-## Success criteria
-- Language specialist runs a real forward pass through the built transformer.
-- Gate still controls activation and residual budget.
-- Builds cleanly on the IdeaPad with cargo build --release.
-- End-to-end harness continues to demonstrate selective activation.
-
-## Out of scope for this phase
-- Full training loop (can be next).
-- Large parameter counts.
-- Serving layer.
-- Additional domain brains beyond the existing three.
+## Immediate Work
+- Language specialist becomes a real custom decoder-style transformer (embedding + attention + FFN blocks) built with candle-nn primitives.
+- Weights initialized randomly (or from a minimal config) — we own the architecture.
+- Planning specialist can follow the same pattern or share components.
