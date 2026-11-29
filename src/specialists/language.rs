@@ -136,7 +136,7 @@ impl TinyTransformer {
         if bytes.is_empty() { return Ok(b' '); }
         let ids = Tensor::new(bytes.as_slice(), &Device::Cpu)?.unsqueeze(0)?;
         let logits = self.forward(&ids)?;
-        let last = logits.narrow(1, bytes.len() - 1, 1)?.squeeze(1)?;
+        let last = logits.narrow(1, bytes.len() - 1, 1)?.squeeze(0)?.squeeze(0)?;
         let scaled = (last / temperature as f64)?;
         let probs = ops::softmax(&scaled, D::Minus1)?;
         let probs_vec: Vec<f32> = probs.to_vec1()?;
