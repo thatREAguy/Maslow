@@ -1,4 +1,4 @@
-// Language specialist: v0.5.1 methodology corrections (rank fix)
+// Language specialist: v0.5.1 methodology corrections (robust prediction)
 // Distinct strategies, identical weights support, byte-correct generation
 // Instantiated only by the Maslow gate under residual budget where practical.
 
@@ -202,14 +202,16 @@ impl TinyTransformer {
     }
 
     pub fn predict_next_byte_greedy(&self, input_bytes: &[u8]) -> CandleResult<u8> {
-        let bytes: Vec<u32> = input_bytes.iter().take(self.max_seq).map(|&b| b as u32).collect();
-        if bytes.is_empty() { return Ok(b' '); }
-        let ids = Tensor::new(bytes.as_slice(), &Device::Cpu)?.unsqueeze(0)?;
+        if input_bytes.is_empty() { return Ok(b' '); }
+        let seq = input_bytes.len().min(self.max_seq);
+        let bytes: Vec<u32> = input_bytes.iter().take(seq).map(|&b| b as u32).collect();
+        let ids = Tensor::new(&bytes[..], &Device::Cpu)?.unsqueeze(0)?;
         let logits = self.forward(&ids)?;
-        // Safer shape handling
-        let last_pos = logits.narrow(1, bytes.len() - 1, 1)?;
-        let last = last_pos.squeeze(1)?.squeeze(0)?;
-        let next = last.argmax(D::Minus1)?.to_vec1::<u32>()?[0] as u8;
+        // logits shape: [1, seq, vocab]
+        let last = logits.narrow(1, seq - 1, 1)?.squeeze(0)?; // [seq, vocab] after squeeze batch? Wait
+        // Safer: get the last position
+        let last_logits = logits.i((0, seq - 1))?;
+        let next = last_logits.argmax(D::Minus1)?.to_scalar::<u32>()? as u8;
         Ok(next)
     }
 
