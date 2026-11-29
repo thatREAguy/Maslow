@@ -1,21 +1,21 @@
-# Maslow Next Phase — True Model
+# Maslow Next Phase — True Model Implementation
 
-**Started:** 2026-11-29  
-**After:** v0.1.0-scope-lock
+**Beyond v0.1.0-scope-lock**
 
 ## Goal
-Replace specialist stubs with a true (tiny) Candle transformer that performs real forward passes and token-level computation, while preserving:
-- Budget-aware Maslow gate as the single activation point
-- Interchangeable brain frameworks that declare required levels
-- Residual budget enforcement and structured refusal
+Replace structured stubs with a real tiny quantized Candle transformer for the language specialist (and planning where feasible), while preserving:
+- Budget-aware Maslow gate as the sole constructor
+- Residual budget enforcement
+- Interchangeable brain frameworks
 
-## Immediate Work
-1. Language specialist: real embedding + small transformer block + lm_head (Candle nn).
-2. Planning specialist: real sequential module.
-3. Gate remains the only constructor.
-4. End-to-end harness continues to demonstrate selective activation.
+## Immediate Steps
+1. Place a small GGUF (e.g. SmolLM2-135M-Q4 or tiny-mistral) in `models/`
+2. Complete the load path in `language.rs` using `candle_transformers::models::quantized_*`
+3. Wire tokenizer + generation loop
+4. Keep gate.attempt as the only place specialists are constructed
+5. Update cost estimates for real model size
 
-## Still Out of Scope
-- Full-scale pretraining
-- Large GGUF model downloads by default
-- Production serving
+## Constraints
+- Active footprint still controlled by residual budget
+- No specialist loads unless gate permits
+- Pure Rust / Candle only
