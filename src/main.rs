@@ -1,38 +1,37 @@
 use maslow::gate::MaslowGate;
-use maslow::brains::{BrainFramework, LibrarianBrain, DoctorBrain};
+use maslow::brains::{BrainFramework, LibrarianBrain, DoctorBrain, LawyerBrain};
 
 fn main() -> anyhow::Result<()> {
-    println!("=== Maslow Prototype End-to-End Test ===\n");
+    println!("=== Maslow v0.1 Prototype — Next Step ===\n");
 
     let mut gate = MaslowGate::new(50_000);
     println!("Initial budget: {}", gate.remaining());
 
-    // Test 1: Language only
-    println!("\n--- Language task ---");
-    let r1 = gate.attempt("Summarize modular AI design", &[1, 3])?;
-    println!("{}", r1);
+    // Direct gate tests
+    println!("\n--- Direct language task ---");
+    println!("{}", gate.attempt("Summarize modular design", &[3])?);
 
-    // Test 2: Language + Planning
-    println!("\n--- Planning task ---");
-    let r2 = gate.attempt("Plan research on brain frameworks", &[1, 3, 4])?;
-    println!("{}", r2);
+    println!("\n--- Direct planning task ---");
+    println!("{}", gate.attempt("Plan domain brain expansion", &[3, 4])?);
 
-    // Test 3: Tight budget (should degrade or refuse higher)
-    println!("\n--- Tight budget test ---");
-    let mut tight = MaslowGate::new(10_000);
-    let r3 = tight.attempt("Full planning under tight budget", &[1, 4])?;
-    println!("{}", r3);
-
-    // Test 4: Brain frameworks
-    println!("\n--- Interchangeable brains ---");
+    // Brain frameworks now route through the gate
+    println!("\n--- Librarian brain (routes through gate) ---");
     let librarian = LibrarianBrain;
-    println!("{} required: {:?}", librarian.name(), librarian.required_specialists());
-    println!("{}", librarian.activate("Organize knowledge base")?);
+    println!("{}", librarian.activate(&mut gate, "Organize knowledge base")?);
 
+    println!("\n--- Doctor brain ---");
     let doctor = DoctorBrain;
-    println!("{} required: {:?}", doctor.name(), doctor.required_specialists());
-    println!("{}", doctor.activate("Diagnose modular issues")?);
+    println!("{}", doctor.activate(&mut gate, "Diagnose system state")?);
 
-    println!("\n=== Prototype test complete ===");
+    println!("\n--- Lawyer brain (requests language + planning) ---");
+    let lawyer = LawyerBrain;
+    println!("{}", lawyer.activate(&mut gate, "Review architecture constraints")?);
+
+    // Tight budget
+    println!("\n--- Tight budget degradation ---");
+    let mut tight = MaslowGate::new(10_000);
+    println!("{}", tight.attempt("Heavy planning", &[4])?);
+
+    println!("\n=== Next step complete ===");
     Ok(())
 }
