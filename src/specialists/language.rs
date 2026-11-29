@@ -1,10 +1,10 @@
-// Language specialist: True custom tiny transformer with native learning (v0.3)
-// Built by us with candle-nn — trainable, no external weights.
-// Instantiated only by the Maslow gate under residual budget.
+//! Language specialist: True custom tiny transformer with native learning (v0.3)
+//! Built by us with candle-nn — trainable, no external weights.
+//! Instantiated only by the Maslow gate under residual budget.
 
 use super::Specialist;
 use candle_core::{Device, DType, Tensor, Result as CandleResult, D};
-use candle_nn::{linear, Linear, Module, VarBuilder, VarMap, LayerNorm, ops, AdamW};
+use candle_nn::{linear, Linear, Module, VarBuilder, VarMap, LayerNorm, ops, AdamW, Optimizer};
 use anyhow::Result;
 use std::path::Path;
 
