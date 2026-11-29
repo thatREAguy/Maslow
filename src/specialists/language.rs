@@ -48,10 +48,10 @@ impl TinyTransformer {
         let k = self.attn_k.forward(&x)?;
         let v = self.attn_v.forward(&x)?;
 
-        // Proper attention: transpose needs two dims
+        // Proper attention
         let k_t = k.transpose(D::Minus2, D::Minus1)?;
         let scale = (q.dim(D::Minus1)? as f64).sqrt();
-        let scores = q.matmul(&k_t)?.affine(1.0 / scale, 0.0)?;
+        let scores = (q.matmul(&k_t)? / scale)?;
         let attn = ops::softmax(&scores, D::Minus1)?;
         let attn_out = attn.matmul(&v)?;
         let attn_out = self.attn_out.forward(&attn_out)?;
