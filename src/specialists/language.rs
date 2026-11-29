@@ -1,12 +1,12 @@
-// Language specialist: Content-aware byte-level transformer with the 6 fixes (v0.4+)
-// Multi-head attention, positional encoding, causal mask, trainable embeddings,
-// cross-entropy next-byte, full logits used.
+// Language specialist: v0.5 — Real-text next-byte learning and generation
+// Explicit Randn embeddings, max_seq discipline, argmax prediction, weight persistence.
 // Instantiated only by the Maslow gate under residual budget.
 
 use super::Specialist;
 use candle_core::{Device, DType, Tensor, Result as CandleResult, D};
-use candle_nn::{linear, Linear, Module, VarBuilder, VarMap, LayerNorm, ops, Embedding, AdamW, Optimizer};
+use candle_nn::{linear, Linear, Module, VarBuilder, VarMap, LayerNorm, ops, Embedding, AdamW, Optimizer, Init};
 use anyhow::Result;
+use std::path::Path;
 
 pub struct TinyTransformer {
     token_embed: Embedding,
@@ -23,6 +23,7 @@ pub struct TinyTransformer {
     varmap: VarMap,
     n_heads: usize,
     head_dim: usize,
+    max_seq: usize,
 }
 
 impl TinyTransformer {
@@ -33,9 +34,17 @@ impl TinyTransformer {
         let norm_weight = Tensor::ones(d_model, DType::F32, device)?;
         let norm_bias = Tensor::zeros(d_model, DType::F32, device)?;
 
-        // Correct Embedding construction for candle-nn 0.8
-        let tok_emb_weights = vb.get((vocab, d_model), "tok_emb")?;
-        let pos_emb_weights = vb.get((max_seq, d_model), "pos_emb")?;
+        // Explicit Randn initialization for embeddings
+        let tok_emb_weights = vb.get_with_hints(
+            (vocab, d_model),
+            "tok_emb",
+            Init::Randn { mean: 0.0, stdev: 0.02 },
+        )?;
+        let pos_emb_weights = vb.get_with_hints(
+            (max_seq, d_model),
+            "pos_emb",
+            Init::Randn { mean: 0.0, stdev: 0.02 },
+        )?;
 
         Ok(Self {
             token_embed: Embedding::new(tok_emb_weights, d_model),
@@ -52,6 +61,7 @@ impl TinyTransformer {
             varmap,
             n_heads,
             head_dim,
+            max_seq,
         })
     }
 
@@ -75,7 +85,6 @@ impl TinyTransformer {
         let residual = x.clone();
         x = self.norm1.forward(&x)?;
 
-        // Multi-head attention with causal mask
         let q = self.attn_q.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?;
         let k = self.attn_k.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?;
         let v = self.attn_v.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?;
@@ -99,26 +108,47 @@ impl TinyTransformer {
         self.lm_head.forward(&x)
     }
 
-    /// Next-byte cross-entropy training demo
-    pub fn train_next_byte(&mut self, steps: usize) -> CandleResult<Vec<f64>> {
+    /// Real-text next-byte training
+    pub fn train_on_text(&mut self, text: &str, steps: usize) -> CandleResult<Vec<f64>> {
         let device = Device::Cpu;
         let mut losses = Vec::new();
         let mut opt = AdamW::new_lr(self.varmap.all_vars(), 1e-3)?;
 
-        for step in 0..steps {
-            let seq = 8;
-            let mut ids = vec![0u32; seq];
-            for i in 0..seq { ids[i] = ((i + step) % 256) as u32; }
-            let input = Tensor::new(&ids[..seq-1], &device)?.unsqueeze(0)?;
-            let target = Tensor::new(&ids[1..], &device)?;
+        let bytes: Vec<u32> = text.bytes().map(|b| b as u32).collect();
+        if bytes.len() < 2 { return Ok(losses); }
 
-            let logits = self.forward(&input)?;
+        for step in 0..steps {
+            let start = step % (bytes.len().saturating_sub(self.max_seq));
+            let end = (start + self.max_seq.min(16)).min(bytes.len());
+            if end - start < 2 { continue; }
+            let input_ids = Tensor::new(&bytes[start..end-1], &device)?.unsqueeze(0)?;
+            let target = Tensor::new(&bytes[start+1..end], &device)?;
+
+            let logits = self.forward(&input_ids)?;
             let loss = candle_nn::loss::cross_entropy(&logits.squeeze(0)?, &target)?;
             let loss_val = loss.to_scalar::<f32>()? as f64;
             losses.push(loss_val);
             opt.backward_step(&loss)?;
         }
         Ok(losses)
+    }
+
+    pub fn predict_next_byte(&self, input: &str) -> CandleResult<u8> {
+        let bytes: Vec<u32> = input.bytes().take(self.max_seq).map(|b| b as u32).collect();
+        if bytes.is_empty() { return Ok(b' '); }
+        let ids = Tensor::new(bytes.as_slice(), &Device::Cpu)?.unsqueeze(0)?;
+        let logits = self.forward(&ids)?;
+        let last = logits.narrow(1, bytes.len() - 1, 1)?.squeeze(1)?;
+        let next = last.argmax(D::Minus1)?.to_vec1::<u32>()?[0] as u8;
+        Ok(next)
+    }
+
+    pub fn save_weights(&self, path: &Path) -> CandleResult<()> {
+        self.varmap.save(path)
+    }
+
+    pub fn load_weights(&mut self, path: &Path) -> CandleResult<()> {
+        self.varmap.load(path)
     }
 }
 
@@ -130,30 +160,32 @@ pub struct LanguageSpecialist {
 impl LanguageSpecialist {
     pub fn new() -> Result<Self> {
         let device = Device::Cpu;
-        let model = TinyTransformer::new(64, 256, 32, 4, &device)?; // d_model=64, vocab=256, max_seq=32, heads=4
+        let model = TinyTransformer::new(64, 256, 32, 4, &device)?;
         Ok(Self { model, device })
     }
 
     fn run_inference(&self, input: &str) -> Result<String> {
-        let bytes: Vec<u32> = input.bytes().take(8).map(|b| b as u32).collect();
-        if bytes.is_empty() {
-            return Ok("Empty input".to_string());
-        }
-        let ids = Tensor::new(bytes.as_slice(), &self.device)?.unsqueeze(0)?;
-        let logits = self.model.forward(&ids)?;
-        let mean = logits.mean_all()?.to_scalar::<f32>()?;
+        let next = self.model.predict_next_byte(input)?;
         Ok(format!(
-            "Byte-level multi-head causal transformer: '{}' → logit mean {:.4} (seq={}, heads=4, vocab=256)",
-            input, mean, bytes.len()
+            "Byte-level multi-head causal transformer: '{}' → next byte {:?} (max_seq=32, heads=4, vocab=256)",
+            input, next as char
         ))
     }
 
     pub fn train_and_report(&mut self) -> Result<()> {
-        println!("\n--- Native Learning Demo (next-byte cross-entropy) ---");
-        let losses = self.model.train_next_byte(6)?;
+        println!("\n--- Real-text Next-byte Learning ---");
+        let sample = "The sky is blue. Water is frozen. Maslow learns language.";
+        let losses = self.model.train_on_text(sample, 8)?;
         if losses.len() >= 2 {
-            println!("Loss decreased: first={:.4}, last={:.4}", losses[0], losses[losses.len()-1]);
+            println!("Loss on real text: first={:.4}, last={:.4}", losses[0], losses[losses.len()-1]);
         }
+        let next = self.model.predict_next_byte("The sky is")?;
+        println!("Predicted next byte after 'The sky is': {:?}", next as char);
+
+        // Persistence
+        let path = Path::new("maslow_v05.safetensors");
+        self.model.save_weights(path)?;
+        println!("Weights saved to maslow_v05.safetensors");
         Ok(())
     }
 }

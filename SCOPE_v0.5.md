@@ -1,24 +1,24 @@
-# Maslow v0.5 Scope — LOCKED: Actual Language Learning & Generation
+# Maslow v0.5 Scope — Actual Language Learning & Generation
 
-**Status:** Locked. Implementation begun.
+**Locked:** 2026-11-29
 
 ## Objective
-Move from architectural correctness to demonstrated language capability on the custom 84.8k-parameter causal byte-level transformer. Real text, actual predictions, persistence. Gate remains the control plane.
+Move from architectural correctness to demonstrated language capability. Replace synthetic sequences with real text, produce actual next-byte predictions, restore weight persistence, and explicitly initialize embeddings. The ~84.8k-parameter causal byte-level transformer and the budget-aware gate remain the foundation. Scaling is deferred.
 
-## Clarified Constraints
-- All weights initialized and trained by us (no external pre-trained checkpoints of any kind)
+## In Scope
+1. Real-text training (actual UTF-8 text samples, next-byte cross-entropy)
+2. Actual token predictions (argmax next-byte from final position logits; short autoregressive generation)
+3. Weight persistence restored (save/load on the new architecture; verify reload)
+4. Explicit embedding initialization (Init::Randn mean=0.0 stdev=0.02)
+5. Context length discipline (max_seq field; .take(max_seq))
+6. Minimal validation suite (embedding differentiation, training convergence on fixed text, persistence check, one generation example)
+
+## Constraints
+- All weights initialized and trained by us (no external checkpoints)
 - Specialist construction remains exclusive to the Maslow gate under residual budget
-- Current ~84.8k parameter size is for development and testing only; deliberate scaling is deferred
+- Current model size (~84.8k) is for development and testing only; scaling deferred
 - Clean cargo build --release + cargo run on the IdeaPad
 - Tag: v0.5.0-language-learning
-
-## In Scope (High Priority)
-1. Real-text next-byte cross-entropy training (replace synthetic sequences)
-2. Actual next-byte token predictions (argmax from final position) + short autoregressive generation
-3. Weight save/load restored and verified
-4. Explicit Randn initialization for token and positional embeddings
-5. max_seq stored and enforced (context discipline)
-6. Minimal validation suite (embedding differentiation, training convergence, persistence, generation example)
 
 ## Success Criteria
 - Training uses real text and loss decreases
@@ -27,6 +27,3 @@ Move from architectural correctness to demonstrated language capability on the c
 - Embeddings randomly initialized
 - Context respects max_seq
 - Gate residual budget and brain refusal remain intact
-- Clean release build and harness
-
-**Locked.** Implementation started.
