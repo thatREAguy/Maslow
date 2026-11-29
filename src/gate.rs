@@ -25,12 +25,12 @@ impl MaslowGate {
         let mut cost = 0u64;
 
         if required_levels.contains(&3) && self.remaining_budget > cost + 15_000 {
-            let lang = LanguageSpecialist::new();
+            let lang = LanguageSpecialist::new()?;
             outputs.push(lang.run(task)?);
             cost += 15_000;
         }
         if required_levels.contains(&4) && self.remaining_budget > cost + 12_000 {
-            let plan = PlanningSpecialist::new();
+            let plan = PlanningSpecialist::new()?;
             outputs.push(plan.run(task)?);
             cost += 12_000;
         }
