@@ -1,13 +1,12 @@
-// Language specialist: v0.5.1 methodology corrections
-// Distinct strategies, identical weights support, byte-correct generation
-// Instantiated only by the Maslow gate under residual budget where practical.
+//! Language specialist: v0.5.1 methodology corrections
+//! Distinct strategies, identical weights support, byte-correct generation
+//! Instantiated only by the Maslow gate under residual budget where practical.
 
 use super::Specialist;
 use candle_core::{Device, DType, Tensor, Result as CandleResult, D};
 use candle_nn::{linear, Linear, Module, VarBuilder, VarMap, LayerNorm, ops, Embedding, AdamW, Optimizer, Init};
 use anyhow::Result;
 use std::path::Path;
-use rand::Rng;
 
 #[derive(Clone, Copy, Debug)]
 pub enum LrStrategy {
@@ -43,16 +42,8 @@ impl TinyTransformer {
         let norm_weight = Tensor::ones(d_model, DType::F32, device)?;
         let norm_bias = Tensor::zeros(d_model, DType::F32, device)?;
 
-        let tok_emb_weights = vb.get_with_hints(
-            (vocab, d_model),
-            "tok_emb",
-            Init::Randn { mean: 0.0, stdev: 0.02 },
-        )?;
-        let pos_emb_weights = vb.get_with_hints(
-            (max_seq, d_model),
-            "pos_emb",
-            Init::Randn { mean: 0.0, stdev: 0.02 },
-        )?;
+        let tok_emb_weights = vb.get_with_hints((vocab, d_model), "tok_emb", Init::Randn { mean: 0.0, stdev: 0.02 })?;
+        let pos_emb_weights = vb.get_with_hints((max_seq, d_model), "pos_emb", Init::Randn { mean: 0.0, stdev: 0.02 })?;
 
         Ok(Self {
             token_embed: Embedding::new(tok_emb_weights, d_model),
@@ -141,8 +132,8 @@ impl TinyTransformer {
                 let start = (epoch * steps_per_epoch + step) % window_count;
                 let end = (start + window).min(bytes.len());
                 if end - start < 2 { continue; }
-                let input_ids = Tensor::new(&bytes[start..end-1], &device)?.unsqueeze(0)?;
-                let target = Tensor::new(&bytes[start+1..end], &device)?;
+                let input_ids = Tensor::from_slice(&bytes[start..end-1], (1, end-start-1), &device)?;
+                let target = Tensor::from_slice(&bytes[start+1..end], (end-start-1,), &device)?;
 
                 let logits = self.forward(&input_ids)?;
                 let loss = candle_nn::loss::cross_entropy(&logits.squeeze(0)?, &target)?;
@@ -156,7 +147,6 @@ impl TinyTransformer {
                     println!("  epoch {} step {:4}: loss = {:.4}", epoch + 1, step, loss_val);
                 }
 
-                // Plateau detection on average behavior
                 if loss_val < best_loss - 0.01 {
                     best_loss = loss_val;
                     plateau_count = 0;
@@ -202,27 +192,26 @@ impl TinyTransformer {
         Ok((losses, epoch_avgs))
     }
 
+    /// Robust greedy next-byte prediction
     pub fn predict_next_byte_greedy(&self, input_bytes: &[u8]) -> CandleResult<u8> {
+        if input_bytes.is_empty() {
+            return Ok(b' ');
+        }
         let bytes: Vec<u32> = input_bytes.iter().take(self.max_seq).map(|&b| b as u32).collect();
-        if bytes.is_empty() { return Ok(b' '); }
-        let ids = Tensor::new(bytes.as_slice(), &Device::Cpu)?.unsqueeze(0)?;
+        let ids = Tensor::from_slice(&bytes, (1, bytes.len()), &Device::Cpu)?;
         let logits = self.forward(&ids)?;
-        let last = logits.narrow(1, bytes.len() - 1, 1)?.squeeze(0)?.squeeze(0)?;
-        let next = last.argmax(D::Minus1)?.to_vec1::<u32>()?[0] as u8;
-        Ok(next)
+        // Ensure we get a 1D tensor
+        let last = logits.narrow(1, bytes.len() - 1, 1)?.flatten_all()?;
+        let pred = last.argmax(D::Minus1)?.to_scalar::<u32>()? as u8;
+        Ok(pred)
     }
 
-    pub fn generate_bytes(&self, prompt: &str, max_new: usize, temperature: f32) -> CandleResult<String> {
+    pub fn generate_bytes(&self, prompt: &str, max_new: usize, _temperature: f32) -> CandleResult<String> {
         let mut current = prompt.as_bytes().to_vec();
         for _ in 0..max_new {
-            let next = if temperature < 0.1 {
-                self.predict_next_byte_greedy(&current)?
-            } else {
-                // Simplified temperature path for generation demo
-                self.predict_next_byte_greedy(&current)?
-            };
+            if current.len() >= self.max_seq { break; }
+            let next = self.predict_next_byte_greedy(&current)?;
             current.push(next);
-            if current.len() > self.max_seq { break; }
         }
         Ok(String::from_utf8_lossy(&current).into_owned())
     }
@@ -250,7 +239,6 @@ impl LanguageSpecialist {
 
     pub fn train_with_strategy_report(&mut self, strategy: LrStrategy) -> Result<()> {
         println!("\n=== Strategy {:?} ===", strategy);
-        // Training corpus without the evaluation sentence
         let train_corpus = "Water is frozen. The dog chased the cat. The cat chased the dog. Science is fun for children. Soccer is exciting. Softball is great. Maslow learns language from real text. Evelyn likes science. Nora likes soccer. Reagan likes softball. The library has many books. The doctor helps people. The lawyer studies the law. Modular design is important for systems.";
         let (losses, epoch_avgs) = self.model.train_with_strategy(train_corpus, 8, 120, strategy)?;
         if losses.len() >= 2 {
@@ -258,7 +246,6 @@ impl LanguageSpecialist {
         }
         println!("Epoch averages: {:?}", epoch_avgs.iter().map(|l| format!("{:.3}", l)).collect::<Vec<_>>());
 
-        // True held-out evaluation (not in training corpus)
         let held_out = "The sky is blue";
         let mut correct = 0;
         let mut total = 0;
@@ -271,7 +258,7 @@ impl LanguageSpecialist {
         }
         println!("Held-out greedy accuracy on '{}': {}/{} = {:.1}%", held_out, correct, total, 100.0 * correct as f64 / total as f64);
 
-        let generated = self.model.generate_bytes("The sky is", 20, 0.7)?;
+        let generated = self.model.generate_bytes("The sky is", 16, 0.0)?;
         println!("Generation: {}", generated);
 
         Ok(())
