@@ -30,7 +30,7 @@ impl MaslowGate {
             cost += 15_000;
         }
         if required_levels.contains(&4) && self.remaining_budget > cost + 12_000 {
-            let plan = PlanningSpecialist::new()?;
+            let plan = PlanningSpecialist::new();
             outputs.push(plan.run(task)?);
             cost += 12_000;
         }
