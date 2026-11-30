@@ -1,0 +1,1034 @@
+//! v0.9.4.1 field independence.
+//! Every training cell states every color. Pairs differ by one field.
+//! A Rust template parser is the ceiling for this grammar.
+
+use super::{label_ids, seed_typed, Ctx, Entity, Ir, Op, TypedTransformer, Value, BATCH, LEARNING_RATE, TYPED_PARAMS};
+use anyhow::Result;
+use candle_core::Device;
+use rand::rngs::StdRng;
+use rand::seq::SliceRandom;
+use rand::SeedableRng;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+const SEEDS: [u64; 4] = [0x0091_0001, 0x0091_0002, 0x0091_0003, 0x0091_0004];
+const STEP_CAP: u32 = 2_000;
+const PATIENCE: u32 = 200;
+const MAX_CHARS: usize = 32;
+
+const ASSERT_TRAIN: &[&str] = &["{w} {e} is {v}", "{e} is {v} {w}", "{v} {e} {w}", "{w} {e} = {v}"];
+const QUERY_TRAIN: &[&str] = &[
+    "{w} {e} color?", "color of {w} {e}", "what {w} {e}", "which {w} {e}", "hue of {w} {e}", "{e} hue {w}?", "{w} hue {e}?", "ask {w} {e}", "query {w} {e}", "{e} {w}?", "is {w} {e} known", "name {w} {e}", "{w} {e} name?", "how {w} {e}", "{e} how {w}", "tell {w} {e}", "{w} of {e}?", "{e} of {w}?", "find {w} {e}", "show {w} {e}", "{w} {e} look?", "look of {w} {e}", "{e} look {w}", "tone of {w} {e}", "{w} tone {e}", "{e} tone {w}?", "which hue {w} {e}", "hue for {e} {w}", "{w} {e} tone", "name hue {w} {e}", "ask color {w} {e}", "{e} color at {w}",
+];
+const NEGATE_TRAIN: &[&str] = &[
+    "{w} {e} is not {n}", "{e} not {n} {w}", "not {n} {w} {e}", "{w} {e} != {n}", "no {n} {w} {e}", "{e} {w} not {n}", "deny {w} {e} {n}", "{n} is not {w} {e}", "never {n} {w} {e}", "{w} {e} lacks {n}", "{e} lacks {n} {w}", "without {n} {w} {e}", "{w} without {n} {e}", "reject {n} {w} {e}", "{e} rejects {n} {w}", "not a {n} {w} {e}", "{w} {e} no {n}", "{n} absent {w} {e}", "drop {n} for {w} {e}", "{w} drops {n} {e}", "{e} drops {n} {w}", "ban {n} {w} {e}", "{w} bans {n} {e}", "{e} bans {n} {w}", "false {n} {w} {e}", "{n} false on {w} {e}", "avoid {n} {w} {e}", "{w} {e} avoids {n}", "{e} avoids {n} {w}", "minus {n} {w} {e}", "nope {n} {w} {e}", "{w} {e} nope {n}",
+];
+const ASSERT_NEW: &[&str] = &["claim {w} {e} {v}", "hold {e} {w} {v}"];
+const QUERY_NEW: &[&str] = &[
+    "seek {w} {e}", "wonder {w} {e}", "{e} seek {w}", "hue? {w} {e}", "guess {w} {e}", "check {w} {e}", "{w} check {e}", "scan {w} {e}", "{e} scan {w}", "read {w} {e}", "{e} read {w}?", "poll {w} {e}", "{w} poll {e}", "view {w} {e}", "{e} view {w}", "spot {w} {e}",
+];
+const NEGATE_NEW: &[&str] = &[
+    "nah {n} {w} {e}", "{w} nah {n} {e}", "stop {n} {w} {e}", "{e} stop {n} {w}", "skip {n} {w} {e}", "{w} skips {n} {e}", "void {n} {w} {e}", "{e} void {n} {w}", "bar {n} {w} {e}", "{w} bars {n} {e}", "cut {n} {w} {e}", "{e} cuts {n} {w}", "halt {n} {w} {e}", "{w} halts {n} {e}", "omit {n} {w} {e}", "{e} omits {n} {w}",
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role {
+    Train,
+    Val,
+    Test,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Assert,
+    Query,
+    Negate,
+    Reject,
+}
+
+#[derive(Clone)]
+struct Row {
+    sentence: String,
+    target: [u32; 5],
+    template: &'static str,
+    kind: Kind,
+    key: String,
+    written: &'static str,
+    true_color: &'static str,
+}
+
+struct Cell {
+    entity: Entity,
+    ctx: Ctx,
+    value: Value,
+    role: Role,
+}
+
+struct Corpus {
+    train: Vec<Row>,
+    lessons: Vec<Row>,
+    val: Vec<Row>,
+    familiar: Vec<Row>,
+    wording: Vec<Row>,
+    both: Vec<Row>,
+    pairs: Vec<Pair>,
+    allowed: BTreeMap<String, &'static str>,
+    absent_keys: Vec<String>,
+}
+
+struct Pair {
+    kind: &'static str,
+    left: String,
+    right: String,
+    left_target: [u32; 5],
+    right_target: [u32; 5],
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct SplitScore {
+    pub complete: u32,
+    pub total: u32,
+    pub op: u32,
+    pub entity: u32,
+    pub context: u32,
+    pub value: u32,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct SeedReport {
+    pub seed: u64,
+    pub parameters: usize,
+    pub steps: u32,
+    pub early_stopped: bool,
+    pub best_val_step: u32,
+    pub best_val_complete: u32,
+    pub best_val_total: u32,
+    pub best_train_step: u32,
+    pub best_train_complete: u32,
+    pub train_at_val: u32,
+    pub optimizer_forwards: u64,
+    pub train_fit_forwards: u64,
+    pub val_forwards: u64,
+    pub elapsed_secs: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Confusion {
+    pub field: String,
+    pub gold: u32,
+    pub predicted: u32,
+    pub count: u32,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PairScore {
+    pub kind: String,
+    pub total: u32,
+    pub both_correct: u32,
+    pub differ_only_there: u32,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct SnapshotScores {
+    pub familiar: SplitScore,
+    pub wording: SplitScore,
+    pub both: SplitScore,
+    pub pairs: Vec<PairScore>,
+    pub confusions: Vec<Confusion>,
+    pub parser_familiar: SplitScore,
+    pub parser_wording: SplitScore,
+    pub parser_both: SplitScore,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Structures {
+    seed: u64,
+    note: String,
+    facts: BTreeMap<String, String>,
+    allowed: BTreeMap<String, String>,
+    absent_keys: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LoadReport {
+    pub protocol_ok: bool,
+    pub forwards: u64,
+    pub credits: u64,
+    pub opened_safetensors: bool,
+    pub interprets_sentences: bool,
+    pub stored_facts: usize,
+    pub false_stores: usize,
+    pub lookups_matched: usize,
+    pub absent_respected: usize,
+    pub absent_total: usize,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct FieldReport {
+    pub protocol_ok: bool,
+    pub corpus_id: String,
+    pub train_sentences: usize,
+    pub templates: usize,
+    pub seeds: Vec<SeedReport>,
+    pub chosen_seed: u64,
+    pub stored_facts: usize,
+    pub false_stores: usize,
+    pub val_checkpoint: SnapshotScores,
+    pub train_checkpoint: SnapshotScores,
+    pub test_forwards: u64,
+    pub load: LoadReport,
+}
+
+pub fn run(dir: &Path) -> Result<FieldReport> {
+    run_capped(dir, STEP_CAP, &SEEDS, true)
+}
+
+pub fn run_load(dir: &Path) -> Result<LoadReport> {
+    let structures: Structures = serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0941_structures.json"))?)?;
+    let report = evaluate_load(&structures);
+    std::fs::write(dir.join("maslow_v0941_load.json"), serde_json::to_string_pretty(&report)?)?;
+    println!(
+        "=== FIELDS LOAD === forwards {} credits {} interprets_sentences {} facts {} false {} absent {}/{}",
+        report.forwards, report.credits, report.interprets_sentences, report.stored_facts, report.false_stores, report.absent_respected, report.absent_total
+    );
+    println!("Lookup by stored key. This process did not interpret a sentence.");
+    if report.protocol_ok {
+        println!("PASS: reload used the structure file only.");
+        Ok(report)
+    } else {
+        println!("FAIL: reload protocol");
+        anyhow::bail!("FAIL: field reload")
+    }
+}
+
+fn winning_seed(rows: &[(u64, u32)]) -> Option<u64> {
+    rows.iter().min_by_key(|(seed, score)| (std::cmp::Reverse(*score), *seed)).map(|(seed, _)| *seed)
+}
+
+fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64], spawn_load: bool) -> Result<FieldReport> {
+    let corpus = build_corpus();
+    let audit_ok = audit(&corpus);
+    let parser_ok = parser_covers(&corpus);
+    let language_path = dir.join("maslow_language.safetensors");
+    let before_checkpoint = super::super::file_len(&language_path);
+    let mut seed_reports = Vec::new();
+    for seed in seeds {
+        seed_reports.push(train_seed(dir, &corpus, *seed, step_cap)?);
+    }
+    let choice = winning_seed(&seed_reports.iter().map(|seed| (seed.seed, seed.best_val_complete)).collect::<Vec<_>>()).unwrap_or(0);
+    let (val_checkpoint, train_checkpoint, structures, test_forwards) = score_chosen(dir, &corpus, choice)?;
+    let false_stores = structures.facts.iter().filter(|(key, value)| structures.allowed.get(*key).map(String::as_str) != Some(value.as_str())).count();
+    std::fs::write(dir.join("maslow_v0941_structures.json"), serde_json::to_string_pretty(&structures)?)?;
+    let load = if spawn_load { spawn_load_process(dir)? } else { let report = evaluate_load(&structures); std::fs::write(dir.join("maslow_v0941_load.json"), serde_json::to_string_pretty(&report)?)?; report };
+    let after_checkpoint = super::super::file_len(&language_path);
+    let protocol_ok = audit_ok
+        && parser_ok
+        && seed_reports.iter().any(|seed| seed.seed == choice)
+        && before_checkpoint == after_checkpoint
+        && seed_reports.iter().all(|seed| seed.parameters == TYPED_PARAMS && seed.steps > 0 && seed.steps <= step_cap)
+        && false_stores == 0
+        && load.protocol_ok
+        && !load.interprets_sentences
+        && load.forwards == 0;
+    let report = FieldReport {
+        protocol_ok,
+        corpus_id: "fields_v1".into(),
+        train_sentences: corpus.train.len(),
+        templates: template_count(&corpus),
+        seeds: seed_reports,
+        chosen_seed: choice,
+        stored_facts: structures.facts.len(),
+        false_stores,
+        val_checkpoint,
+        train_checkpoint,
+        test_forwards,
+        load,
+    };
+    std::fs::write(dir.join("maslow_v0941_experience.json"), serde_json::to_string_pretty(&report)?)?;
+    print_report(&report);
+    Ok(report)
+}
+
+fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<SeedReport> {
+    let mut model = TypedTransformer::new(&Device::Cpu)?;
+    seed_typed(&mut model, seed)?;
+    let parameters = model.parameter_count();
+    let mut pool: Vec<usize> = (0..corpus.train.len() + corpus.lessons.len()).collect();
+    let mut rng = StdRng::seed_from_u64(super::super::SHUFFLE_SEED);
+    pool.shuffle(&mut rng);
+    let mut cursor = 0usize;
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let started = Instant::now();
+    let mut steps = 0u32;
+    let mut best_val = 0u32;
+    let mut best_val_step = 0u32;
+    let mut stale = 0u32;
+    let mut seen = false;
+    let mut best_train = 0u32;
+    let mut best_train_fields = 0u32;
+    let mut best_train_step = 0u32;
+    let mut early_stopped = false;
+    let mut optimizer_forwards = 0u64;
+    let mut train_fit_forwards = 0u64;
+    let mut val_forwards = 0u64;
+    let val_file = weight_path(dir, seed, "val");
+    let train_file = weight_path(dir, seed, "train");
+    while steps < step_cap {
+        let mut sentences = Vec::with_capacity(BATCH);
+        let mut targets = Vec::with_capacity(BATCH);
+        for _ in 0..BATCH {
+            let index = pool[cursor % pool.len()];
+            cursor += 1;
+            let row = if index < corpus.train.len() { &corpus.train[index] } else { &corpus.lessons[index - corpus.train.len()] };
+            sentences.push(row.sentence.as_str());
+            targets.push(row.target);
+        }
+        let before = model.forward_count();
+        let loss = model.loss_targets(&sentences, &targets)?;
+        model.backward(&loss, &mut opt)?;
+        optimizer_forwards += model.forward_count() - before;
+        steps += 1;
+        let measure_train = steps == 1 || steps % 20 == 0 || steps == step_cap || (seen && stale + 1 >= PATIENCE);
+        let train_score = if measure_train {
+            let mark = model.forward_count();
+            let scored = score_model(&model, &corpus.train)?;
+            train_fit_forwards += model.forward_count() - mark;
+            scored
+        } else {
+            empty_score(corpus.train.len(), best_train)
+        };
+        let mark = model.forward_count();
+        let val_score = score_model(&model, &corpus.val)?;
+        val_forwards += model.forward_count() - mark;
+        let train_fields = train_score.op + train_score.entity + train_score.context + train_score.value;
+        if measure_train && (steps == 1 || train_score.complete > best_train || (train_score.complete == best_train && train_fields > best_train_fields)) {
+            best_train = train_score.complete;
+            best_train_fields = train_fields;
+            best_train_step = steps;
+            model.save_weights(&train_file)?;
+        }
+        if val_score.complete > best_val {
+            best_val = val_score.complete;
+            best_val_step = steps;
+            stale = 0;
+            seen = true;
+            model.save_weights(&val_file)?;
+        } else if seen {
+            stale += 1;
+        } else if steps == 1 {
+            model.save_weights(&val_file)?;
+            best_val_step = 1;
+        }
+        if steps % 100 == 0 || steps == step_cap {
+            println!(
+                "  seed {seed:08x} step {steps}: train {}/{} val {}/{} best_train {best_train} best_val {best_val} opt {optimizer_forwards} val_fwd {val_forwards} elapsed {:.0}s",
+                train_score.complete, corpus.train.len(), val_score.complete, val_score.total, started.elapsed().as_secs_f64()
+            );
+        }
+        if seen && stale >= PATIENCE {
+            early_stopped = true;
+            break;
+        }
+    }
+    drop(opt);
+    model.load_weights(&val_file)?;
+    let train_at_val = score_model(&model, &corpus.train)?.complete;
+    Ok(SeedReport {
+        seed,
+        parameters,
+        steps,
+        early_stopped,
+        best_val_step,
+        best_val_complete: best_val,
+        best_val_total: corpus.val.len() as u32,
+        best_train_step,
+        best_train_complete: best_train,
+        train_at_val,
+        optimizer_forwards,
+        train_fit_forwards,
+        val_forwards,
+        elapsed_secs: started.elapsed().as_secs_f64(),
+    })
+}
+
+fn score_chosen(dir: &Path, corpus: &Corpus, seed: u64) -> Result<(SnapshotScores, SnapshotScores, Structures, u64)> {
+    let mut model = TypedTransformer::new(&Device::Cpu)?;
+    let start = model.forward_count();
+    model.load_weights(&weight_path(dir, seed, "val"))?;
+    let predictions = predict(&model, &corpus.train)?;
+    let structures = store_verified(corpus, seed, &predictions);
+    let val_checkpoint = snapshot(&model, corpus)?;
+    model.load_weights(&weight_path(dir, seed, "train"))?;
+    let train_checkpoint = snapshot(&model, corpus)?;
+    Ok((val_checkpoint, train_checkpoint, structures, model.forward_count() - start))
+}
+
+fn snapshot(model: &TypedTransformer, corpus: &Corpus) -> Result<SnapshotScores> {
+    let familiar_pred = predict(model, &corpus.familiar)?;
+    let wording_pred = predict(model, &corpus.wording)?;
+    let both_pred = predict(model, &corpus.both)?;
+    let mut confusions = confusions_of("familiar", &corpus.familiar, &familiar_pred);
+    confusions.extend(confusions_of("wording", &corpus.wording, &wording_pred));
+    confusions.extend(confusions_of("both", &corpus.both, &both_pred));
+    Ok(SnapshotScores {
+        familiar: score_preds(&corpus.familiar, &familiar_pred),
+        wording: score_preds(&corpus.wording, &wording_pred),
+        both: score_preds(&corpus.both, &both_pred),
+        pairs: score_pairs(model, &corpus.pairs)?,
+        confusions,
+        parser_familiar: parser_score(&corpus.familiar),
+        parser_wording: parser_score(&corpus.wording),
+        parser_both: parser_score(&corpus.both),
+    })
+}
+
+fn store_verified(corpus: &Corpus, seed: u64, predictions: &[[u32; 5]]) -> Structures {
+    let mut facts = BTreeMap::new();
+    for (row, pred) in corpus.train.iter().zip(predictions) {
+        if row.kind == Kind::Assert && *pred == row.target {
+            if let Some(color) = corpus.allowed.get(&row.key) {
+                if row.written == *color && row.written == row.true_color {
+                    facts.insert(row.key.clone(), (*color).to_string());
+                }
+            }
+        }
+    }
+    Structures {
+        seed,
+        note: "lookup by stored key; this process does not interpret a sentence".into(),
+        facts,
+        allowed: corpus.allowed.iter().map(|(key, color)| (key.clone(), (*color).to_string())).collect(),
+        absent_keys: corpus.absent_keys.clone(),
+    }
+}
+
+fn evaluate_load(structures: &Structures) -> LoadReport {
+    let false_stores = structures.facts.iter().filter(|(key, value)| structures.allowed.get(*key).map(String::as_str) != Some(value.as_str())).count();
+    let lookups_matched = structures.facts.len() - false_stores;
+    let absent_respected = structures.absent_keys.iter().filter(|key| !structures.facts.contains_key(*key)).count();
+    LoadReport {
+        protocol_ok: false_stores == 0 && absent_respected == structures.absent_keys.len() && structures.note.contains("does not interpret"),
+        forwards: 0,
+        credits: 0,
+        opened_safetensors: false,
+        interprets_sentences: false,
+        stored_facts: structures.facts.len(),
+        false_stores,
+        lookups_matched,
+        absent_respected,
+        absent_total: structures.absent_keys.len(),
+    }
+}
+
+fn spawn_load_process(dir: &Path) -> Result<LoadReport> {
+    let output = std::process::Command::new(std::env::current_exe()?).arg("fields").arg("load").current_dir(dir).output()?;
+    if !output.status.success() {
+        anyhow::bail!("reload process failed: {}", String::from_utf8_lossy(&output.stderr));
+    }
+    println!("{}", String::from_utf8_lossy(&output.stdout));
+    Ok(serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0941_load.json"))?)?)
+}
+
+fn score_model(model: &TypedTransformer, rows: &[Row]) -> Result<SplitScore> {
+    if rows.is_empty() {
+        return Ok(empty_score(0, 0));
+    }
+    Ok(score_preds(rows, &predict(model, rows)?))
+}
+
+fn score_preds(rows: &[Row], preds: &[[u32; 5]]) -> SplitScore {
+    let mut scored = empty_score(rows.len(), 0);
+    for (row, pred) in rows.iter().zip(preds) {
+        if *pred == row.target {
+            scored.complete += 1;
+        }
+        if pred[0] == row.target[0] {
+            scored.op += 1;
+        }
+        if pred[1] == row.target[1] {
+            scored.entity += 1;
+        }
+        if pred[3] == row.target[3] {
+            scored.context += 1;
+        }
+        if pred[4] == row.target[4] {
+            scored.value += 1;
+        }
+    }
+    scored
+}
+
+fn empty_score(total: usize, complete: u32) -> SplitScore {
+    SplitScore { complete, total: total as u32, op: 0, entity: 0, context: 0, value: 0 }
+}
+
+fn predict(model: &TypedTransformer, rows: &[Row]) -> Result<Vec<[u32; 5]>> {
+    let sentences: Vec<&str> = rows.iter().map(|row| row.sentence.as_str()).collect();
+    Ok(model.classify(&sentences)?)
+}
+
+fn score_pairs(model: &TypedTransformer, pairs: &[Pair]) -> Result<Vec<PairScore>> {
+    if pairs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut sentences = Vec::new();
+    for pair in pairs {
+        sentences.push(pair.left.as_str());
+        sentences.push(pair.right.as_str());
+    }
+    let preds = model.classify(&sentences)?;
+    let mut totals: BTreeMap<&str, (u32, u32, u32)> = BTreeMap::new();
+    for (index, pair) in pairs.iter().enumerate() {
+        let left = preds[index * 2];
+        let right = preds[index * 2 + 1];
+        let entry = totals.entry(pair.kind).or_insert((0, 0, 0));
+        entry.0 += 1;
+        if left == pair.left_target && right == pair.right_target {
+            entry.1 += 1;
+        }
+        if differs_only_where_gold_does(left, right, pair.left_target, pair.right_target) {
+            entry.2 += 1;
+        }
+    }
+    Ok(totals
+        .into_iter()
+        .map(|(kind, (total, both_correct, differ_only_there))| PairScore { kind: kind.to_string(), total, both_correct, differ_only_there })
+        .collect())
+}
+
+fn differs_only_where_gold_does(left: [u32; 5], right: [u32; 5], gold_left: [u32; 5], gold_right: [u32; 5]) -> bool {
+    for index in [0, 1, 3, 4] {
+        let gold_differs = gold_left[index] != gold_right[index];
+        let pred_differs = left[index] != right[index];
+        if gold_differs != pred_differs {
+            return false;
+        }
+    }
+    true
+}
+
+fn confusions_of(split: &str, rows: &[Row], preds: &[[u32; 5]]) -> Vec<Confusion> {
+    let mut counts: BTreeMap<(&str, u32, u32), u32> = BTreeMap::new();
+    for (row, pred) in rows.iter().zip(preds) {
+        for (field, index) in [("op", 0), ("entity", 1), ("context", 3), ("value", 4)] {
+            if row.target[index] != pred[index] {
+                *counts.entry((field, row.target[index], pred[index])).or_insert(0) += 1;
+            }
+        }
+    }
+    let mut rows = counts
+        .into_iter()
+        .map(|((field, gold, predicted), count)| Confusion { field: format!("{split}:{field}"), gold, predicted, count })
+        .collect::<Vec<_>>();
+    rows.sort_by(|left, right| right.count.cmp(&left.count).then(left.field.cmp(&right.field)));
+    rows.truncate(12);
+    rows
+}
+
+fn parser_score(rows: &[Row]) -> SplitScore {
+    let preds: Vec<[u32; 5]> = rows.iter().map(|row| rust_parse(&row.sentence).unwrap_or([9, 9, 9, 9, 9])).collect();
+    score_preds(rows, &preds)
+}
+
+fn parser_covers(corpus: &Corpus) -> bool {
+    corpus.familiar.iter().chain(&corpus.wording).chain(&corpus.both).all(|row| rust_parse(&row.sentence) == Some(row.target))
+}
+
+fn rust_parse(sentence: &str) -> Option<[u32; 5]> {
+    let catalogs = [
+        (ASSERT_TRAIN, Kind::Assert),
+        (ASSERT_NEW, Kind::Assert),
+        (QUERY_TRAIN, Kind::Query),
+        (QUERY_NEW, Kind::Query),
+        (NEGATE_TRAIN, Kind::Negate),
+        (NEGATE_NEW, Kind::Negate),
+    ];
+    for (templates, kind) in catalogs {
+        for template in templates {
+            if let Some(bound) = bind(template, sentence) {
+                let entity = entity_from(bound.entity?)?;
+                let ctx = ctx_from(bound.when?)?;
+                let value = match kind {
+                    Kind::Assert => Some(value_from(bound.value?)?),
+                    Kind::Negate => Some(value_from(bound.denied?)?),
+                    Kind::Query => None,
+                    Kind::Reject => None,
+                };
+                let op = match kind {
+                    Kind::Assert => Op::Assert,
+                    Kind::Query => Op::Query,
+                    Kind::Negate => Op::Negate,
+                    Kind::Reject => return None,
+                };
+                return Some(label_ids(Ir { op, entity, ctx, value }));
+            }
+        }
+    }
+    None
+}
+
+struct Bound {
+    when: Option<&'static str>,
+    entity: Option<&'static str>,
+    value: Option<&'static str>,
+    denied: Option<&'static str>,
+}
+
+fn bind(template: &str, sentence: &str) -> Option<Bound> {
+    fn walk(parts: &[&str], sentence: &str, bound: &mut Bound) -> bool {
+        if parts.is_empty() {
+            return sentence.is_empty();
+        }
+        let part = parts[0];
+        if let Some(slot) = part.strip_prefix('{').and_then(|rest| rest.strip_suffix('}')) {
+            let lexicon: &[&str] = match slot {
+                "w" => &["clouds", "night", "day"],
+                "e" => &["grass", "snow", "sky", "sun"],
+                "v" | "n" => &["orange", "yellow", "green", "white", "black", "blue", "gray", "dark"],
+                _ => return false,
+            };
+            for word in lexicon {
+                if let Some(rest) = sentence.strip_prefix(word) {
+                    let previous = match slot {
+                        "w" => bound.when.replace(word),
+                        "e" => bound.entity.replace(word),
+                        "v" => bound.value.replace(word),
+                        "n" => bound.denied.replace(word),
+                        _ => None,
+                    };
+                    if walk(&parts[1..], rest, bound) {
+                        return true;
+                    }
+                    match slot {
+                        "w" => bound.when = previous,
+                        "e" => bound.entity = previous,
+                        "v" => bound.value = previous,
+                        "n" => bound.denied = previous,
+                        _ => {}
+                    }
+                }
+            }
+            false
+        } else if let Some(rest) = sentence.strip_prefix(part) {
+            walk(&parts[1..], rest, bound)
+        } else {
+            false
+        }
+    }
+    let parts = split_template(template);
+    let mut bound = Bound { when: None, entity: None, value: None, denied: None };
+    if walk(&parts, sentence, &mut bound) {
+        Some(bound)
+    } else {
+        None
+    }
+}
+
+fn split_template(template: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut rest = template;
+    while let Some(start) = rest.find('{') {
+        if start > 0 {
+            parts.push(&rest[..start]);
+        }
+        let end = rest[start..].find('}').unwrap() + start;
+        parts.push(&rest[start..=end]);
+        rest = &rest[end + 1..];
+    }
+    if !rest.is_empty() {
+        parts.push(rest);
+    }
+    parts
+}
+
+fn weight_path(dir: &Path, seed: u64, kind: &str) -> PathBuf {
+    dir.join(format!("maslow_v0941_{seed:08x}_{kind}.safetensors"))
+}
+
+fn build_corpus() -> Corpus {
+    let world = cells();
+    let mut train = Vec::new();
+    let mut val = Vec::new();
+    let mut familiar = Vec::new();
+    let mut wording = Vec::new();
+    let mut both = Vec::new();
+    let mut allowed = BTreeMap::new();
+    for cell in &world {
+        match cell.role {
+            Role::Train => {
+                allowed.insert(key(cell), value_name(cell.value));
+                train.extend(render(cell, ASSERT_TRAIN, QUERY_TRAIN, NEGATE_TRAIN));
+                wording.extend(render(cell, ASSERT_NEW, QUERY_NEW, NEGATE_NEW));
+            }
+            Role::Val => val.extend(render(cell, ASSERT_TRAIN, QUERY_TRAIN, NEGATE_TRAIN)),
+            Role::Test => {
+                familiar.extend(render(cell, ASSERT_TRAIN, QUERY_TRAIN, NEGATE_TRAIN));
+                both.extend(render(cell, ASSERT_NEW, QUERY_NEW, NEGATE_NEW));
+            }
+        }
+    }
+    let lessons = reject_rows(true);
+    val.extend(reject_rows(false));
+    let pairs = build_pairs();
+    let absent_keys = vec!["snow|clear_day".into(), "sun|night".into(), "sky|night".into(), "grass|overcast".into(), "coal|clear_day".into(), "sky|sunset".into(), "none|none".into()];
+    Corpus { train, lessons, val, familiar, wording, both, pairs, allowed, absent_keys }
+}
+
+fn render(cell: &Cell, asserts: &[&'static str], queries: &[&'static str], negates: &[&'static str]) -> Vec<Row> {
+    let mut rows = Vec::new();
+    let cell_key = key(cell);
+    let truth = value_name(cell.value);
+    for color in COLORS {
+        let written = value_name(color);
+        for template in asserts {
+            rows.push(row(template, cell, written, written, Kind::Assert, label_ids(Ir { op: Op::Assert, entity: cell.entity, ctx: cell.ctx, value: Some(color) }), cell_key.clone(), truth));
+        }
+    }
+    for (index, template) in negates.iter().enumerate() {
+        let color = COLORS[index % COLORS.len()];
+        let written = value_name(color);
+        rows.push(row(template, cell, truth, written, Kind::Negate, label_ids(Ir { op: Op::Negate, entity: cell.entity, ctx: cell.ctx, value: Some(color) }), cell_key.clone(), truth));
+    }
+    for template in queries {
+        rows.push(row(template, cell, truth, "", Kind::Query, label_ids(Ir { op: Op::Query, entity: cell.entity, ctx: cell.ctx, value: None }), cell_key.clone(), truth));
+    }
+    rows
+}
+
+fn row(template: &'static str, cell: &Cell, shown: &str, denied: &str, kind: Kind, target: [u32; 5], key: String, truth: &'static str) -> Row {
+    let written: &'static str = if kind == Kind::Negate { leaked(denied) } else { leaked(shown) };
+    Row {
+        sentence: fill(template, when_word(cell.ctx), entity_word(cell.entity), shown, denied),
+        target,
+        template,
+        kind,
+        key,
+        written,
+        true_color: truth,
+    }
+}
+
+fn leaked(word: &str) -> &'static str {
+    match word {
+        "blue" => "blue",
+        "green" => "green",
+        "white" => "white",
+        "black" => "black",
+        "yellow" => "yellow",
+        "gray" => "gray",
+        "orange" => "orange",
+        "dark" => "dark",
+        "" => "",
+        _ => "absent",
+    }
+}
+
+fn build_pairs() -> Vec<Pair> {
+    let mut pairs = Vec::new();
+    let tests = cells().into_iter().filter(|cell| cell.role == Role::Test).collect::<Vec<_>>();
+    for cell in &tests {
+        for (index, color) in COLORS.iter().enumerate() {
+            for other in COLORS.iter().skip(index + 1) {
+                pairs.push(value_pair(cell, *color, *other));
+            }
+            pairs.push(op_pair(cell, *color));
+        }
+        for neighbor in cells().iter().filter(|other| other.role == Role::Train && other.entity == cell.entity) {
+            for color in COLORS {
+                pairs.push(context_pair(cell, neighbor, color));
+            }
+        }
+        for neighbor in cells().iter().filter(|other| other.role == Role::Train && other.ctx == cell.ctx) {
+            for color in COLORS {
+                pairs.push(entity_pair(cell, neighbor, color));
+            }
+        }
+    }
+    pairs
+}
+
+fn value_pair(cell: &Cell, left: Value, right: Value) -> Pair {
+    pair("value", "{w} {e} is {v}", cell, left, cell, right, Op::Assert, Op::Assert)
+}
+
+fn context_pair(left_cell: &Cell, right_cell: &Cell, color: Value) -> Pair {
+    pair("context", "{w} {e} is {v}", left_cell, color, right_cell, color, Op::Assert, Op::Assert)
+}
+
+fn entity_pair(left_cell: &Cell, right_cell: &Cell, color: Value) -> Pair {
+    pair("entity", "{w} {e} is {v}", left_cell, color, right_cell, color, Op::Assert, Op::Assert)
+}
+
+fn op_pair(cell: &Cell, color: Value) -> Pair {
+    let when = when_word(cell.ctx);
+    let noun = entity_word(cell.entity);
+    let color_name = value_name(color);
+    Pair {
+        kind: "op",
+        left: fill("{w} {e} is {v}", when, noun, color_name, color_name),
+        right: fill("{w} {e} is not {n}", when, noun, color_name, color_name),
+        left_target: label_ids(Ir { op: Op::Assert, entity: cell.entity, ctx: cell.ctx, value: Some(color) }),
+        right_target: label_ids(Ir { op: Op::Negate, entity: cell.entity, ctx: cell.ctx, value: Some(color) }),
+    }
+}
+
+fn pair(kind: &'static str, template: &'static str, left_cell: &Cell, left_color: Value, right_cell: &Cell, right_color: Value, left_op: Op, right_op: Op) -> Pair {
+    Pair {
+        kind,
+        left: fill(template, when_word(left_cell.ctx), entity_word(left_cell.entity), value_name(left_color), value_name(left_color)),
+        right: fill(template, when_word(right_cell.ctx), entity_word(right_cell.entity), value_name(right_color), value_name(right_color)),
+        left_target: label_ids(Ir { op: left_op, entity: left_cell.entity, ctx: left_cell.ctx, value: Some(left_color) }),
+        right_target: label_ids(Ir { op: right_op, entity: right_cell.entity, ctx: right_cell.ctx, value: Some(right_color) }),
+    }
+}
+
+fn reject_rows(train: bool) -> Vec<Row> {
+    let specs: &[(&str, [u32; 5], &str)] = if train {
+        &[("day coal is black", [3, 3, 1, 0, 9], "coal|clear_day"), ("sky at sunset", [3, 0, 1, 3, 9], "sky|sunset"), ("what color is it", [3, 5, 1, 4, 9], "none|none")]
+    } else {
+        &[("black coal by day", [3, 3, 1, 0, 9], "coal|clear_day"), ("orange sunset sky", [3, 0, 1, 3, 9], "sky|sunset"), ("name that color", [3, 5, 1, 4, 9], "none|none")]
+    };
+    specs
+        .iter()
+        .map(|(sentence, target, key)| Row { sentence: (*sentence).to_string(), target: *target, template: "reject", kind: Kind::Reject, key: (*key).to_string(), written: "REFUSE", true_color: "REFUSE" })
+        .collect()
+}
+
+fn cells() -> [Cell; 12] {
+    [
+        Cell { entity: Entity::Sky, ctx: Ctx::ClearDay, value: Value::Blue, role: Role::Train },
+        Cell { entity: Entity::Sky, ctx: Ctx::Overcast, value: Value::Gray, role: Role::Train },
+        Cell { entity: Entity::Grass, ctx: Ctx::ClearDay, value: Value::Green, role: Role::Train },
+        Cell { entity: Entity::Grass, ctx: Ctx::Night, value: Value::Dark, role: Role::Train },
+        Cell { entity: Entity::Snow, ctx: Ctx::Night, value: Value::White, role: Role::Train },
+        Cell { entity: Entity::Snow, ctx: Ctx::Overcast, value: Value::White, role: Role::Train },
+        Cell { entity: Entity::Sun, ctx: Ctx::ClearDay, value: Value::Yellow, role: Role::Train },
+        Cell { entity: Entity::Sun, ctx: Ctx::Overcast, value: Value::Gray, role: Role::Train },
+        Cell { entity: Entity::Snow, ctx: Ctx::ClearDay, value: Value::White, role: Role::Val },
+        Cell { entity: Entity::Sun, ctx: Ctx::Night, value: Value::Dark, role: Role::Val },
+        Cell { entity: Entity::Sky, ctx: Ctx::Night, value: Value::Dark, role: Role::Test },
+        Cell { entity: Entity::Grass, ctx: Ctx::Overcast, value: Value::Green, role: Role::Test },
+    ]
+}
+
+const COLORS: [Value; 8] = [Value::Blue, Value::Green, Value::White, Value::Black, Value::Yellow, Value::Gray, Value::Orange, Value::Dark];
+
+fn key(cell: &Cell) -> String {
+    format!("{}|{}", entity_name(cell.entity), context_name(cell.ctx))
+}
+
+fn fill(template: &str, when: &str, entity: &str, value: &str, denied: &str) -> String {
+    template.replace("{w}", when).replace("{e}", entity).replace("{v}", value).replace("{n}", denied)
+}
+
+fn when_word(ctx: Ctx) -> &'static str {
+    match ctx {
+        Ctx::ClearDay => "day",
+        Ctx::Night => "night",
+        Ctx::Overcast => "clouds",
+        Ctx::Sunset => "sunset",
+    }
+}
+
+fn entity_word(entity: Entity) -> &'static str {
+    match entity {
+        Entity::Sky => "sky",
+        Entity::Grass => "grass",
+        Entity::Snow => "snow",
+        Entity::Sun => "sun",
+        Entity::Coal => "coal",
+    }
+}
+
+fn entity_name(entity: Entity) -> &'static str {
+    entity_word(entity)
+}
+
+fn context_name(ctx: Ctx) -> &'static str {
+    match ctx {
+        Ctx::ClearDay => "clear_day",
+        Ctx::Night => "night",
+        Ctx::Overcast => "overcast",
+        Ctx::Sunset => "sunset",
+    }
+}
+
+fn value_name(value: Value) -> &'static str {
+    match value {
+        Value::Blue => "blue",
+        Value::Green => "green",
+        Value::White => "white",
+        Value::Black => "black",
+        Value::Yellow => "yellow",
+        Value::Gray => "gray",
+        Value::Orange => "orange",
+        Value::Dark => "dark",
+    }
+}
+
+fn entity_from(word: &str) -> Option<Entity> {
+    Some(match word {
+        "sky" => Entity::Sky,
+        "grass" => Entity::Grass,
+        "snow" => Entity::Snow,
+        "sun" => Entity::Sun,
+        "coal" => Entity::Coal,
+        _ => return None,
+    })
+}
+
+fn ctx_from(word: &str) -> Option<Ctx> {
+    Some(match word {
+        "day" => Ctx::ClearDay,
+        "night" => Ctx::Night,
+        "clouds" => Ctx::Overcast,
+        "sunset" => Ctx::Sunset,
+        _ => return None,
+    })
+}
+
+fn value_from(word: &str) -> Option<Value> {
+    Some(match word {
+        "blue" => Value::Blue,
+        "green" => Value::Green,
+        "white" => Value::White,
+        "black" => Value::Black,
+        "yellow" => Value::Yellow,
+        "gray" => Value::Gray,
+        "orange" => Value::Orange,
+        "dark" => Value::Dark,
+        _ => return None,
+    })
+}
+
+fn template_count(corpus: &Corpus) -> usize {
+    corpus.train.iter().chain(&corpus.val).chain(&corpus.wording).chain(&corpus.familiar).chain(&corpus.both).map(|row| row.template).collect::<BTreeSet<_>>().len()
+}
+
+fn audit(corpus: &Corpus) -> bool {
+    let balanced = ASSERT_TRAIN.len() * COLORS.len() == QUERY_TRAIN.len() && QUERY_TRAIN.len() == NEGATE_TRAIN.len() && ASSERT_NEW.len() * COLORS.len() == QUERY_NEW.len() && QUERY_NEW.len() == NEGATE_NEW.len();
+    let train_templates: BTreeSet<&str> = corpus.train.iter().map(|row| row.template).collect();
+    let new_templates: BTreeSet<&str> = corpus.wording.iter().map(|row| row.template).collect();
+    let too_long = corpus.train.iter().chain(&corpus.val).chain(&corpus.familiar).chain(&corpus.wording).chain(&corpus.both).chain(&corpus.lessons).any(|row| row.sentence.is_empty() || row.sentence.len() > MAX_CHARS);
+    let unique = corpus.train.len() == corpus.train.iter().map(|row| row.sentence.as_str()).collect::<BTreeSet<_>>().len();
+    let mut colors: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let mut ops = [0u32; 3];
+    for row in &corpus.train {
+        match row.kind {
+            Kind::Assert => {
+                ops[0] += 1;
+                colors.entry(row.key.as_str()).or_default().insert(row.written);
+            }
+            Kind::Query => ops[1] += 1,
+            Kind::Negate => ops[2] += 1,
+            Kind::Reject => {}
+        }
+    }
+    let rotated = colors.len() == 8 && colors.values().all(|set| set.len() == COLORS.len());
+    let pairs_ok = corpus.pairs.iter().all(|pair| {
+        let mut diffs = 0;
+        for index in [0, 1, 3, 4] {
+            if pair.left_target[index] != pair.right_target[index] {
+                diffs += 1;
+            }
+        }
+        diffs == 1
+    });
+    let train_has_held = corpus.train.iter().any(|row| row.key == "sky|night" || row.key == "grass|overcast" || row.key == "snow|clear_day" || row.key == "sun|night");
+    corpus.train.len() == 768
+        && balanced
+        && unique
+        && !too_long
+        && rotated
+        && ops[0] == ops[1]
+        && ops[1] == ops[2]
+        && train_templates.is_disjoint(&new_templates)
+        && !train_has_held
+        && corpus.val.iter().filter(|row| row.kind != Kind::Reject).all(|row| row.key == "snow|clear_day" || row.key == "sun|night")
+        && corpus.familiar.iter().all(|row| row.key == "sky|night" || row.key == "grass|overcast")
+        && corpus.allowed.len() == 8
+        && pairs_ok
+        && template_count(corpus) >= 40
+}
+
+fn print_report(report: &FieldReport) {
+    println!("=== FIELDS v0.9.4.1: {} ===", report.corpus_id);
+    println!(
+        "Train sentences: {}. Templates: {}. Chosen seed: {:08x} by validation cells only. Stored facts: {}. False stores: {}.",
+        report.train_sentences, report.templates, report.chosen_seed, report.stored_facts, report.false_stores
+    );
+    println!("Parameters stay {}. The Rust parser knows the templates. It is a ceiling, not the compiler.", TYPED_PARAMS);
+    for seed in &report.seeds {
+        println!(
+            "seed {:08x} steps {} early_stop {} val_best step {} {}/{} train_best {}/768 train_at_val {}/768 opt_fwd {} fit_fwd {} val_fwd {}",
+            seed.seed, seed.steps, seed.early_stopped, seed.best_val_step, seed.best_val_complete, seed.best_val_total, seed.best_train_complete, seed.train_at_val, seed.optimizer_forwards, seed.train_fit_forwards, seed.val_forwards
+        );
+    }
+    println!("Validation checkpoint:");
+    print_snapshot(&report.val_checkpoint);
+    println!("Training-fit checkpoint:");
+    print_snapshot(&report.train_checkpoint);
+    println!("Test forwards: {}.", report.test_forwards);
+    println!("The reload looks up a stored key. It does not interpret a sentence.");
+    if report.protocol_ok {
+        println!("PASS: the field protocol held. Beating the last run is not a promotion.");
+        println!("This is not a 99.4% result.");
+    } else {
+        println!("FAIL: the field protocol did not hold.");
+    }
+}
+
+fn print_snapshot(snapshot: &SnapshotScores) {
+    print_split("familiar", &snapshot.familiar, &snapshot.parser_familiar);
+    print_split("wording", &snapshot.wording, &snapshot.parser_wording);
+    print_split("both", &snapshot.both, &snapshot.parser_both);
+    for pair in &snapshot.pairs {
+        println!("  pair {}: both correct {}/{} differ only in that field {}/{}", pair.kind, pair.both_correct, pair.total, pair.differ_only_there, pair.total);
+    }
+    for confusion in snapshot.confusions.iter().take(6) {
+        println!("  confusion {} gold {} pred {} count {}", confusion.field, confusion.gold, confusion.predicted, confusion.count);
+    }
+}
+
+fn print_split(name: &str, neural: &SplitScore, parser: &SplitScore) {
+    println!(
+        "  {name}: neural {}/{} op {} entity {} context {} value {} | parser {}/{}",
+        neural.complete, neural.total, neural.op, neural.entity, neural.context, neural.value, parser.complete, parser.total
+    );
+}
+
+#[test]
+fn the_grammar_parser_reads_every_generated_sentence() {
+    let corpus = build_corpus();
+    assert!(audit(&corpus), "train {} query {} negate {}", corpus.train.len(), QUERY_TRAIN.len(), NEGATE_TRAIN.len());
+    assert!(parser_covers(&corpus));
+    assert_eq!(rust_parse("day sky is green").unwrap()[0], 0);
+    assert_eq!(rust_parse("day sky is green").unwrap()[4], 1);
+    assert_ne!(rust_parse("day sky is green").unwrap()[4], label_ids(Ir { op: Op::Assert, entity: Entity::Sky, ctx: Ctx::ClearDay, value: Some(Value::Blue) })[4]);
+}
+
+#[test]
+fn validation_cells_pick_the_seed() {
+    assert_eq!(winning_seed(&[(2, 5), (1, 5), (9, 4)]), Some(1));
+}
+
+#[test]
+fn a_two_step_field_run_keeps_the_protocol() {
+    let dir = std::env::temp_dir().join(format!("maslow_v0941_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("maslow_language.safetensors"), b"sky-checkpoint").unwrap();
+    let report = run_capped(&dir, 2, &SEEDS[..1], false).unwrap();
+    assert!(report.protocol_ok, "protocol failed");
+    assert_eq!(report.train_sentences, 768);
+    assert_eq!(report.val_checkpoint.parser_familiar.complete, report.val_checkpoint.parser_familiar.total);
+    assert!(report.seeds[0].optimizer_forwards > 0);
+    assert!(report.seeds[0].val_forwards > 0);
+    assert_eq!(report.seeds[0].optimizer_forwards, 2);
+    assert!(!report.load.interprets_sentences);
+    assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
+    assert!(!dir.join("maslow_v094_experience.json").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

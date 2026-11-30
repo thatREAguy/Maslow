@@ -483,6 +483,24 @@ fn cmd_compose_load() -> anyhow::Result<()> {
     }
 }
 
+fn cmd_fields() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_fields(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: field protocol")
+    }
+}
+
+fn cmd_fields_load() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_fields_load(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: field reload")
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("save") => cmd_save(),
@@ -516,6 +534,13 @@ fn main() -> anyhow::Result<()> {
                 cmd_compose()
             }
         }
+        Some("fields") => {
+            if std::env::args().nth(2).as_deref() == Some("load") {
+                cmd_fields_load()
+            } else {
+                cmd_fields()
+            }
+        }
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -534,6 +559,8 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe generalize load");
             println!("  maslow.exe compose");
             println!("  maslow.exe compose load");
+            println!("  maslow.exe fields");
+            println!("  maslow.exe fields load");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }

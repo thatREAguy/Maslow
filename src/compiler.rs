@@ -8,6 +8,8 @@ pub use typed::run_generalize;
 pub use typed::run_generalize_load;
 pub use typed::run_compose;
 pub use typed::run_compose_load;
+pub use typed::run_fields;
+pub use typed::run_fields_load;
 
 #[path = "typed.rs"]
 mod typed;
