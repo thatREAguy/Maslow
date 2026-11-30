@@ -67,22 +67,24 @@ fn print_outcome(outcome: &maslow::gate::ExtremeOutcome) {
     println!("  accuracy_before: {:?}", outcome.accuracy_before);
     println!("  accuracy_after: {:?}", outcome.accuracy_after);
     println!("  improvement_per_step: {:?}", outcome.improvement_per_step);
+    println!("  validation_predictions: {:?}", outcome.validation_predictions);
     println!("  elapsed_ms: {}", outcome.elapsed_ms);
+    println!("  inference_credits_used: {}", outcome.inference_credits_used);
     println!("  learning_steps_used: {}", outcome.learning_steps_used);
     println!("  checkpoint_id: {:?}", outcome.checkpoint_id);
+    println!("  note: {:?}", outcome.note);
 }
 
 fn cmd_save() -> anyhow::Result<()> {
-    println!("=== SAVE PROCESS: train once, write weights, logits, and measured experience ===");
+    println!("=== SAVE PROCESS: train once from new weights ===");
     let mut gate = MaslowGate::with_learning_steps(100_000, 960);
     println!("{}", gate.attempt(PROMPT, &[3])?);
     let outcome = gate.train_language(LrStrategy::Constant)?;
     let logits = gate.language_logits(PROMPT)?;
-    gate.save_language_weights(Path::new(WEIGHTS))?;
-    gate.save_experience(Path::new(EXPERIENCE))?;
+    gate.commit_checkpoint(Path::new(WEIGHTS), Path::new(EXPERIENCE))?;
     let stamped = gate.extreme_outcomes().last().cloned();
 
-    println!("Measured experience (not a handwritten note):");
+    println!("Measured experience:");
     print_outcome(stamped.as_ref().unwrap_or(&outcome));
     match gate.assess_experience("Constant", CORPUS_ID) {
         Ok(()) => println!("Experience rule: further training on this corpus would be authorized."),
@@ -95,6 +97,42 @@ fn cmd_save() -> anyhow::Result<()> {
     println!("Logit count: {}", logits.len());
     println!("Logit checksum: {:.8}", checksum(&logits));
     write_f32(Path::new(LOGITS), &logits)?;
+    Ok(())
+}
+
+fn cmd_resume() -> anyhow::Result<()> {
+    println!("=== RESUME PROCESS: continue from the saved checkpoint ===");
+    let mut gate = MaslowGate::with_learning_steps(100_000, 960);
+    gate.load_experience(Path::new(EXPERIENCE))?;
+    gate.load_language_weights(Path::new(WEIGHTS))?;
+    println!("Checkpoint and experience loaded.");
+    if let Some(previous) = gate.extreme_outcomes().last() {
+        println!("Previous cycle:");
+        print_outcome(previous);
+    }
+    match gate.learning_decision(960, "Constant", CORPUS_ID) {
+        Err(error) => {
+            println!("{error}");
+            println!("Learning steps remaining: {}", gate.remaining_learning_steps());
+            println!("Checkpoint preserved. No training.");
+            return Ok(());
+        }
+        Ok(()) => println!("Allocation authorized for another 960 Constant steps."),
+    }
+    let outcome = gate.train_language(LrStrategy::Constant)?;
+    if outcome.success {
+        gate.commit_checkpoint(Path::new(WEIGHTS), Path::new(EXPERIENCE))?;
+        println!("Checkpoint replaced.");
+    } else {
+        gate.record_experience_keeping_checkpoint(Path::new(EXPERIENCE))?;
+        println!("Checkpoint preserved.");
+    }
+    println!("This cycle:");
+    if let Some(recorded) = gate.extreme_outcomes().last() {
+        print_outcome(recorded);
+    }
+    println!("Learning steps remaining: {}", gate.remaining_learning_steps());
+    println!("Inference budget remaining: {}", gate.remaining());
     Ok(())
 }
 
@@ -204,13 +242,15 @@ fn cmd_protect() -> anyhow::Result<()> {
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("save") => cmd_save(),
+        Some("resume") => cmd_resume(),
         Some("load") => cmd_load(),
         Some("allocate") => cmd_allocate(),
         Some("errors") => cmd_errors(),
         Some("protect") => cmd_protect(),
         _ => {
             println!("Usage:");
-            println!("  maslow.exe save       train, save weights, logits, and measured experience");
+            println!("  maslow.exe save       train once from new weights");
+            println!("  maslow.exe resume     continue from the saved checkpoint if authorized");
             println!("  maslow.exe load       new process: compare full logits and experience");
             println!("  maslow.exe allocate   decide from the loaded record without spending steps");
             println!("  maslow.exe errors     missing and corrupt checkpoint handling");
