@@ -10,6 +10,8 @@ pub use typed::run_compose;
 pub use typed::run_compose_load;
 pub use typed::run_fields;
 pub use typed::run_fields_load;
+pub use typed::run_roles;
+pub use typed::run_roles_load;
 
 #[path = "typed.rs"]
 mod typed;

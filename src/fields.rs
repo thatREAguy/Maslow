@@ -2,7 +2,7 @@
 //! Every training cell states every color. Pairs differ by one field.
 //! A Rust template parser is the ceiling for this grammar.
 
-use super::{label_ids, seed_typed, Ctx, Entity, Ir, Op, TypedTransformer, Value, BATCH, LEARNING_RATE, TYPED_PARAMS};
+use super::{label_ids, seed_roles, seed_typed, Ctx, Entity, Ir, Op, TypedTransformer, Value, BATCH, LEARNING_RATE, ROLE_PARAMS, TYPED_PARAMS};
 use anyhow::Result;
 use candle_core::Device;
 use rand::rngs::StdRng;
@@ -165,6 +165,31 @@ pub struct LoadReport {
     pub absent_total: usize,
 }
 
+#[derive(Clone, Copy)]
+struct Experiment {
+    roles: bool,
+    stem: &'static str,
+    command: &'static str,
+    corpus_id: &'static str,
+    params: usize,
+}
+
+fn fields_experiment() -> Experiment {
+    Experiment { roles: false, stem: "maslow_v0941", command: "fields", corpus_id: "fields_v1", params: TYPED_PARAMS }
+}
+
+fn roles_experiment() -> Experiment {
+    Experiment { roles: true, stem: "maslow_v0942", command: "roles", corpus_id: "roles_v1", params: ROLE_PARAMS }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PeakNote {
+    pub sentence: String,
+    pub role: String,
+    pub index: usize,
+    pub mark: String,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct FieldReport {
     pub protocol_ok: bool,
@@ -178,19 +203,33 @@ pub struct FieldReport {
     pub val_checkpoint: SnapshotScores,
     pub train_checkpoint: SnapshotScores,
     pub test_forwards: u64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub peaks: Vec<PeakNote>,
     pub load: LoadReport,
 }
 
 pub fn run(dir: &Path) -> Result<FieldReport> {
-    run_capped(dir, STEP_CAP, &SEEDS, true)
+    run_capped(dir, STEP_CAP, &SEEDS, fields_experiment(), true)
+}
+
+pub fn run_roles(dir: &Path) -> Result<FieldReport> {
+    run_capped(dir, STEP_CAP, &SEEDS, roles_experiment(), true)
 }
 
 pub fn run_load(dir: &Path) -> Result<LoadReport> {
-    let structures: Structures = serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0941_structures.json"))?)?;
+    load_stem(dir, "maslow_v0941", "FIELDS")
+}
+
+pub fn run_roles_load(dir: &Path) -> Result<LoadReport> {
+    load_stem(dir, "maslow_v0942", "ROLES")
+}
+
+fn load_stem(dir: &Path, stem: &str, label: &str) -> Result<LoadReport> {
+    let structures: Structures = serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{stem}_structures.json")))?)?;
     let report = evaluate_load(&structures);
-    std::fs::write(dir.join("maslow_v0941_load.json"), serde_json::to_string_pretty(&report)?)?;
+    std::fs::write(dir.join(format!("{stem}_load.json")), serde_json::to_string_pretty(&report)?)?;
     println!(
-        "=== FIELDS LOAD === forwards {} credits {} interprets_sentences {} facts {} false {} absent {}/{}",
+        "=== {label} LOAD === forwards {} credits {} interprets_sentences {} facts {} false {} absent {}/{}",
         report.forwards, report.credits, report.interprets_sentences, report.stored_facts, report.false_stores, report.absent_respected, report.absent_total
     );
     println!("Lookup by stored key. This process did not interpret a sentence.");
@@ -207,7 +246,7 @@ fn winning_seed(rows: &[(u64, u32)]) -> Option<u64> {
     rows.iter().min_by_key(|(seed, score)| (std::cmp::Reverse(*score), *seed)).map(|(seed, _)| *seed)
 }
 
-fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64], spawn_load: bool) -> Result<FieldReport> {
+fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64], experiment: Experiment, spawn_load: bool) -> Result<FieldReport> {
     let corpus = build_corpus();
     let audit_ok = audit(&corpus);
     let parser_ok = parser_covers(&corpus);
@@ -215,26 +254,34 @@ fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64], spawn_load: bool) -> Res
     let before_checkpoint = super::super::file_len(&language_path);
     let mut seed_reports = Vec::new();
     for seed in seeds {
-        seed_reports.push(train_seed(dir, &corpus, *seed, step_cap)?);
+        seed_reports.push(train_seed(dir, &corpus, *seed, step_cap, experiment)?);
     }
     let choice = winning_seed(&seed_reports.iter().map(|seed| (seed.seed, seed.best_val_complete)).collect::<Vec<_>>()).unwrap_or(0);
-    let (val_checkpoint, train_checkpoint, structures, test_forwards) = score_chosen(dir, &corpus, choice)?;
+    let (val_checkpoint, train_checkpoint, structures, test_forwards, peaks) = score_chosen(dir, &corpus, choice, experiment)?;
     let false_stores = structures.facts.iter().filter(|(key, value)| structures.allowed.get(*key).map(String::as_str) != Some(value.as_str())).count();
-    std::fs::write(dir.join("maslow_v0941_structures.json"), serde_json::to_string_pretty(&structures)?)?;
-    let load = if spawn_load { spawn_load_process(dir)? } else { let report = evaluate_load(&structures); std::fs::write(dir.join("maslow_v0941_load.json"), serde_json::to_string_pretty(&report)?)?; report };
+    std::fs::write(dir.join(format!("{}_structures.json", experiment.stem)), serde_json::to_string_pretty(&structures)?)?;
+    let load = if spawn_load {
+        spawn_load_process(dir, experiment)?
+    } else {
+        let report = evaluate_load(&structures);
+        std::fs::write(dir.join(format!("{}_load.json", experiment.stem)), serde_json::to_string_pretty(&report)?)?;
+        report
+    };
     let after_checkpoint = super::super::file_len(&language_path);
+    let peaks_ok = !experiment.roles || (!peaks.is_empty() && peaks.iter().all(|peak| peak.index < peak.sentence.len()));
     let protocol_ok = audit_ok
         && parser_ok
+        && peaks_ok
         && seed_reports.iter().any(|seed| seed.seed == choice)
         && before_checkpoint == after_checkpoint
-        && seed_reports.iter().all(|seed| seed.parameters == TYPED_PARAMS && seed.steps > 0 && seed.steps <= step_cap)
+        && seed_reports.iter().all(|seed| seed.parameters == experiment.params && seed.steps > 0 && seed.steps <= step_cap)
         && false_stores == 0
         && load.protocol_ok
         && !load.interprets_sentences
         && load.forwards == 0;
     let report = FieldReport {
         protocol_ok,
-        corpus_id: "fields_v1".into(),
+        corpus_id: experiment.corpus_id.into(),
         train_sentences: corpus.train.len(),
         templates: template_count(&corpus),
         seeds: seed_reports,
@@ -244,16 +291,21 @@ fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64], spawn_load: bool) -> Res
         val_checkpoint,
         train_checkpoint,
         test_forwards,
+        peaks,
         load,
     };
-    std::fs::write(dir.join("maslow_v0941_experience.json"), serde_json::to_string_pretty(&report)?)?;
+    std::fs::write(dir.join(format!("{}_experience.json", experiment.stem)), serde_json::to_string_pretty(&report)?)?;
     print_report(&report);
     Ok(report)
 }
 
-fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<SeedReport> {
-    let mut model = TypedTransformer::new(&Device::Cpu)?;
-    seed_typed(&mut model, seed)?;
+fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32, experiment: Experiment) -> Result<SeedReport> {
+    let mut model = if experiment.roles { TypedTransformer::with_roles(&Device::Cpu)? } else { TypedTransformer::new(&Device::Cpu)? };
+    if experiment.roles {
+        seed_roles(&mut model, seed)?;
+    } else {
+        seed_typed(&mut model, seed)?;
+    }
     let parameters = model.parameter_count();
     let mut pool: Vec<usize> = (0..corpus.train.len() + corpus.lessons.len()).collect();
     let mut rng = StdRng::seed_from_u64(super::super::SHUFFLE_SEED);
@@ -273,8 +325,8 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<S
     let mut optimizer_forwards = 0u64;
     let mut train_fit_forwards = 0u64;
     let mut val_forwards = 0u64;
-    let val_file = weight_path(dir, seed, "val");
-    let train_file = weight_path(dir, seed, "train");
+    let val_file = weight_path(dir, seed, "val", experiment.stem);
+    let train_file = weight_path(dir, seed, "train", experiment.stem);
     while steps < step_cap {
         let mut sentences = Vec::with_capacity(BATCH);
         let mut targets = Vec::with_capacity(BATCH);
@@ -353,16 +405,38 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<S
     })
 }
 
-fn score_chosen(dir: &Path, corpus: &Corpus, seed: u64) -> Result<(SnapshotScores, SnapshotScores, Structures, u64)> {
-    let mut model = TypedTransformer::new(&Device::Cpu)?;
+fn score_chosen(dir: &Path, corpus: &Corpus, seed: u64, experiment: Experiment) -> Result<(SnapshotScores, SnapshotScores, Structures, u64, Vec<PeakNote>)> {
+    let mut model = if experiment.roles { TypedTransformer::with_roles(&Device::Cpu)? } else { TypedTransformer::new(&Device::Cpu)? };
     let start = model.forward_count();
-    model.load_weights(&weight_path(dir, seed, "val"))?;
+    model.load_weights(&weight_path(dir, seed, "val", experiment.stem))?;
     let predictions = predict(&model, &corpus.train)?;
     let structures = store_verified(corpus, seed, &predictions);
     let val_checkpoint = snapshot(&model, corpus)?;
-    model.load_weights(&weight_path(dir, seed, "train"))?;
+    let peaks = if experiment.roles { probe_peaks(&model, corpus)? } else { Vec::new() };
+    model.load_weights(&weight_path(dir, seed, "train", experiment.stem))?;
     let train_checkpoint = snapshot(&model, corpus)?;
-    Ok((val_checkpoint, train_checkpoint, structures, model.forward_count() - start))
+    Ok((val_checkpoint, train_checkpoint, structures, model.forward_count() - start, peaks))
+}
+
+fn probe_peaks(model: &TypedTransformer, corpus: &Corpus) -> Result<Vec<PeakNote>> {
+    let mut sentences = Vec::new();
+    for kind in ["value", "context", "entity", "op"] {
+        if let Some(pair) = corpus.pairs.iter().find(|pair| pair.kind == kind) {
+            sentences.push(pair.left.clone());
+            sentences.push(pair.right.clone());
+        }
+    }
+    let refs: Vec<&str> = sentences.iter().map(String::as_str).collect();
+    let peaks = model.role_peaks(&refs)?;
+    let roles = ["op", "entity", "relation", "context", "value"];
+    let mut notes = Vec::new();
+    for (sentence, slot) in sentences.iter().zip(peaks) {
+        for (role, index) in roles.iter().zip(slot) {
+            let mark = sentence.as_bytes().get(index).map(|byte| (*byte as char).to_string()).unwrap_or_else(|| "pad".into());
+            notes.push(PeakNote { sentence: sentence.clone(), role: (*role).to_string(), index, mark });
+        }
+    }
+    Ok(notes)
 }
 
 fn snapshot(model: &TypedTransformer, corpus: &Corpus) -> Result<SnapshotScores> {
@@ -422,13 +496,13 @@ fn evaluate_load(structures: &Structures) -> LoadReport {
     }
 }
 
-fn spawn_load_process(dir: &Path) -> Result<LoadReport> {
-    let output = std::process::Command::new(std::env::current_exe()?).arg("fields").arg("load").current_dir(dir).output()?;
+fn spawn_load_process(dir: &Path, experiment: Experiment) -> Result<LoadReport> {
+    let output = std::process::Command::new(std::env::current_exe()?).arg(experiment.command).arg("load").current_dir(dir).output()?;
     if !output.status.success() {
         anyhow::bail!("reload process failed: {}", String::from_utf8_lossy(&output.stderr));
     }
     println!("{}", String::from_utf8_lossy(&output.stdout));
-    Ok(serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0941_load.json"))?)?)
+    Ok(serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{}_load.json", experiment.stem)))?)?)
 }
 
 fn score_model(model: &TypedTransformer, rows: &[Row]) -> Result<SplitScore> {
@@ -643,8 +717,8 @@ fn split_template(template: &str) -> Vec<&str> {
     parts
 }
 
-fn weight_path(dir: &Path, seed: u64, kind: &str) -> PathBuf {
-    dir.join(format!("maslow_v0941_{seed:08x}_{kind}.safetensors"))
+fn weight_path(dir: &Path, seed: u64, kind: &str, stem: &str) -> PathBuf {
+    dir.join(format!("{stem}_{seed:08x}_{kind}.safetensors"))
 }
 
 fn build_corpus() -> Corpus {
@@ -954,12 +1028,18 @@ fn audit(corpus: &Corpus) -> bool {
 }
 
 fn print_report(report: &FieldReport) {
-    println!("=== FIELDS v0.9.4.1: {} ===", report.corpus_id);
+    let title = if report.corpus_id.starts_with("roles") { "ROLES v0.9.4.2" } else { "FIELDS v0.9.4.1" };
+    println!("=== {title}: {} ===", report.corpus_id);
     println!(
         "Train sentences: {}. Templates: {}. Chosen seed: {:08x} by validation cells only. Stored facts: {}. False stores: {}.",
         report.train_sentences, report.templates, report.chosen_seed, report.stored_facts, report.false_stores
     );
-    println!("Parameters stay {}. The Rust parser knows the templates. It is a ceiling, not the compiler.", TYPED_PARAMS);
+    let parameters = report.seeds.first().map(|seed| seed.parameters).unwrap_or(TYPED_PARAMS);
+    if report.corpus_id.starts_with("roles") {
+        println!("Role queries add 320 parameters. Total {parameters}. The backbone is unchanged. The Rust parser is the ceiling.");
+    } else {
+        println!("Parameters stay {parameters}. The Rust parser knows the templates. It is a ceiling, not the compiler.");
+    }
     for seed in &report.seeds {
         println!(
             "seed {:08x} steps {} early_stop {} val_best step {} {}/{} train_best {}/768 train_at_val {}/768 opt_fwd {} fit_fwd {} val_fwd {}",
@@ -971,6 +1051,17 @@ fn print_report(report: &FieldReport) {
     println!("Training-fit checkpoint:");
     print_snapshot(&report.train_checkpoint);
     println!("Test forwards: {}.", report.test_forwards);
+    if !report.peaks.is_empty() {
+        println!("Register peaks on one pair of each kind. The character is the token that register attended to.");
+        let mut current = "";
+        for peak in &report.peaks {
+            if peak.sentence != current {
+                current = &peak.sentence;
+                println!("  '{}'", peak.sentence);
+            }
+            println!("    {} @{} '{}'", peak.role, peak.index, peak.mark);
+        }
+    }
     println!("The reload looks up a stored key. It does not interpret a sentence.");
     if report.protocol_ok {
         println!("PASS: the field protocol held. Beating the last run is not a promotion.");
@@ -1020,7 +1111,7 @@ fn a_two_step_field_run_keeps_the_protocol() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("maslow_language.safetensors"), b"sky-checkpoint").unwrap();
-    let report = run_capped(&dir, 2, &SEEDS[..1], false).unwrap();
+    let report = run_capped(&dir, 2, &SEEDS[..1], fields_experiment(), false).unwrap();
     assert!(report.protocol_ok, "protocol failed");
     assert_eq!(report.train_sentences, 768);
     assert_eq!(report.val_checkpoint.parser_familiar.complete, report.val_checkpoint.parser_familiar.total);
@@ -1030,5 +1121,34 @@ fn a_two_step_field_run_keeps_the_protocol() {
     assert!(!report.load.interprets_sentences);
     assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
     assert!(!dir.join("maslow_v094_experience.json").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_role_register_does_not_read_padding() {
+    let mut model = TypedTransformer::with_roles(&candle_core::Device::Cpu).unwrap();
+    seed_roles(&mut model, 1).unwrap();
+    assert_eq!(model.parameter_count(), ROLE_PARAMS);
+    assert_eq!(TypedTransformer::new(&candle_core::Device::Cpu).unwrap().parameter_count(), TYPED_PARAMS);
+    let sentences = ["ab", "abcdefghij"];
+    let peaks = model.role_peaks(&sentences).unwrap();
+    assert!(peaks[0].iter().all(|index| *index < 2), "{:?}", peaks[0]);
+    assert!(peaks[1].iter().all(|index| *index < 10), "{:?}", peaks[1]);
+}
+
+#[test]
+fn a_two_step_role_run_keeps_the_registers() {
+    let dir = std::env::temp_dir().join(format!("maslow_v0942_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("maslow_language.safetensors"), b"sky-checkpoint").unwrap();
+    let report = run_capped(&dir, 2, &SEEDS[..1], roles_experiment(), false).unwrap();
+    assert!(report.protocol_ok, "protocol failed");
+    assert_eq!(report.seeds[0].parameters, ROLE_PARAMS);
+    assert!(!report.peaks.is_empty());
+    assert!(report.peaks.iter().all(|peak| peak.index < peak.sentence.len()));
+    assert_eq!(report.val_checkpoint.parser_both.complete, report.val_checkpoint.parser_both.total);
+    assert!(!dir.join("maslow_v0941_experience.json").exists());
+    assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
     let _ = std::fs::remove_dir_all(&dir);
 }

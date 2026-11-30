@@ -10,6 +10,7 @@ use candle_core::{DType, Device, IndexOp, Tensor, D};
 use candle_nn::{linear, ops, AdamW, Embedding, Init, LayerNorm, Linear, Module, Optimizer, VarBuilder, VarMap};
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
+use rand::Rng;
 use rand::SeedableRng;
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +33,8 @@ pub use compose::run as run_compose;
 pub use compose::run_load as run_compose_load;
 pub use fields::run as run_fields;
 pub use fields::run_load as run_fields_load;
+pub use fields::run_roles;
+pub use fields::run_roles_load;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -54,6 +57,7 @@ const BACKBONE: &[&str] = &[
 ];
 
 const TYPED_PARAMS: usize = 69_915;
+const ROLE_PARAMS: usize = TYPED_PARAMS + 5 * 64;
 const TRAIN_COUNT: usize = 35;
 const HELD_OUT_COUNT: usize = 4;
 const NEURAL_REQUESTS: usize = TRAIN_COUNT + HELD_OUT_COUNT + 2;
@@ -74,6 +78,7 @@ struct TypedTransformer {
     head_relation: Linear,
     head_context: Linear,
     head_value: Linear,
+    role_q: Option<Tensor>,
     varmap: VarMap,
     n_heads: usize,
     head_dim: usize,
@@ -111,6 +116,7 @@ impl TypedTransformer {
             head_relation: linear(d_model, 2, vb.pp("head_relation"))?,
             head_context: linear(d_model, 5, vb.pp("head_context"))?,
             head_value: linear(d_model, 10, vb.pp("head_value"))?,
+            role_q: None,
             varmap,
             n_heads,
             head_dim,
@@ -118,6 +124,13 @@ impl TypedTransformer {
             forwards: std::cell::Cell::new(0),
             tokens: std::cell::Cell::new(0),
         })
+    }
+
+    fn with_roles(device: &Device) -> candle_core::Result<Self> {
+        let mut model = Self::new(device)?;
+        let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, device);
+        model.role_q = Some(vb.get_with_hints((5, 64), "role_q", Init::Const(0.0))?);
+        Ok(model)
     }
 
     fn parameter_count(&self) -> usize {
@@ -189,6 +202,9 @@ impl TypedTransformer {
     }
 
     fn classify(&self, sentences: &[&str]) -> candle_core::Result<Vec<[u32; 5]>> {
+        if self.role_q.is_some() {
+            return self.classify_registers(sentences);
+        }
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         let last = last_positions(&hidden, &lengths)?;
@@ -239,6 +255,9 @@ impl TypedTransformer {
     }
 
     fn loss_targets(&self, sentences: &[&str], targets: &[[u32; 5]]) -> candle_core::Result<Tensor> {
+        if self.role_q.is_some() {
+            return self.loss_registers(sentences, targets);
+        }
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         let last = last_positions(&hidden, &lengths)?;
@@ -264,6 +283,98 @@ impl TypedTransformer {
         }
         total.ok_or_else(|| candle_core::Error::Msg("empty typed loss".into()))
     }
+
+    fn classify_registers(&self, sentences: &[&str]) -> candle_core::Result<Vec<[u32; 5]>> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let registers = self.role_registers(&hidden, &lengths)?;
+        let columns = self.heads_from_registers(&registers)?;
+        let mut rows = Vec::with_capacity(sentences.len());
+        for row in 0..sentences.len() {
+            let mut ids = [0u32; 5];
+            for (field, logits) in columns.iter().enumerate() {
+                ids[field] = logits.i((row,))?.argmax(D::Minus1)?.to_scalar::<u32>()?;
+            }
+            rows.push(ids);
+        }
+        Ok(rows)
+    }
+
+    fn loss_registers(&self, sentences: &[&str], targets: &[[u32; 5]]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let registers = self.role_registers(&hidden, &lengths)?;
+        let device = registers.device().clone();
+        let mut total: Option<Tensor> = None;
+        for (field, logits) in self.heads_from_registers(&registers)?.into_iter().enumerate() {
+            let target: Vec<u32> = targets.iter().map(|row| row[field]).collect();
+            let target = Tensor::new(&target[..], &device)?;
+            let loss = candle_nn::loss::cross_entropy(&logits, &target)?;
+            total = Some(match total {
+                None => loss,
+                Some(previous) => (previous + loss)?,
+            });
+        }
+        total.ok_or_else(|| candle_core::Error::Msg("empty role loss".into()))
+    }
+
+    fn heads_from_registers(&self, registers: &Tensor) -> candle_core::Result<Vec<Tensor>> {
+        let mut columns = Vec::with_capacity(5);
+        for (field, head) in [
+            &self.head_op,
+            &self.head_entity,
+            &self.head_relation,
+            &self.head_context,
+            &self.head_value,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let input = registers.narrow(1, field, 1)?.squeeze(1)?;
+            columns.push(head.forward(&input)?);
+        }
+        Ok(columns)
+    }
+
+    fn role_registers(&self, hidden: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(hidden, role_q, lengths)?;
+        weights.matmul(hidden)
+    }
+
+    fn role_peaks(&self, sentences: &[&str]) -> candle_core::Result<Vec<[usize; 5]>> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &lengths)?;
+        let mut peaks = Vec::with_capacity(sentences.len());
+        for row in 0..sentences.len() {
+            let mut slot = [0usize; 5];
+            for role in 0..5 {
+                slot[role] = weights.i((row, role))?.argmax(D::Minus1)?.to_scalar::<u32>()? as usize;
+            }
+            peaks.push(slot);
+        }
+        Ok(peaks)
+    }
+}
+
+fn role_weights(hidden: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+    let (batch, seq, dim) = hidden.dims3()?;
+    let flat = hidden.reshape((batch * seq, dim))?.contiguous()?;
+    let scores = flat.matmul(&role_q.t()?.contiguous()?)?.reshape((batch, seq, 5))?.transpose(1, 2)?.contiguous()?;
+    let scores = (scores / (dim as f64).sqrt())?;
+    ops::softmax(&scores.broadcast_add(&pad_mask(lengths, seq, hidden.device())?)?, D::Minus1)
+}
+
+fn pad_mask(lengths: &[usize], seq: usize, device: &Device) -> candle_core::Result<Tensor> {
+    let mut mask = vec![0.0f32; lengths.len() * seq];
+    for (row, len) in lengths.iter().enumerate() {
+        for col in *len..seq {
+            mask[row * seq + col] = f32::NEG_INFINITY;
+        }
+    }
+    Tensor::from_vec(mask, (lengths.len(), 1, seq), device)
 }
 
 fn causal_mask(seq: usize, device: &Device) -> candle_core::Result<Tensor> {
@@ -821,6 +932,24 @@ fn training_pair(item: &Labeled) -> (Vec<u32>, usize) {
 fn seed_typed(model: &mut TypedTransformer, seed: u64) -> Result<()> {
     let mut byte = TinyTransformer::new(64, 256, 32, 4, &Device::Cpu)?;
     converge::seed_pair(&mut byte, model, seed)
+}
+
+fn seed_roles(model: &mut TypedTransformer, seed: u64) -> Result<()> {
+    seed_typed(model, seed)?;
+    let mut rng = StdRng::seed_from_u64(seed ^ 0x501E);
+    let mut values = Vec::with_capacity(320);
+    while values.len() < 320 {
+        let u1 = rng.gen::<f32>().clamp(1e-7, 1.0 - 1e-7);
+        let u2 = rng.gen::<f32>();
+        let mag = (-2.0 * u1.ln()).sqrt() * 0.02;
+        let angle = 2.0 * std::f32::consts::PI * u2;
+        values.push(mag * angle.cos());
+        if values.len() < 320 {
+            values.push(mag * angle.sin());
+        }
+    }
+    model.write_tensor("role_q", &Tensor::from_vec(values, (5, 64), &Device::Cpu)?)?;
+    Ok(())
 }
 
 fn score_byte(model: &TinyTransformer, gate: &mut MaslowGate) -> Result<Score> {

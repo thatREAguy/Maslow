@@ -501,6 +501,24 @@ fn cmd_fields_load() -> anyhow::Result<()> {
     }
 }
 
+fn cmd_roles() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_roles(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: role protocol")
+    }
+}
+
+fn cmd_roles_load() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_roles_load(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: role reload")
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("save") => cmd_save(),
@@ -541,6 +559,13 @@ fn main() -> anyhow::Result<()> {
                 cmd_fields()
             }
         }
+        Some("roles") => {
+            if std::env::args().nth(2).as_deref() == Some("load") {
+                cmd_roles_load()
+            } else {
+                cmd_roles()
+            }
+        }
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -561,6 +586,8 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe compose load");
             println!("  maslow.exe fields");
             println!("  maslow.exe fields load");
+            println!("  maslow.exe roles");
+            println!("  maslow.exe roles load");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }
