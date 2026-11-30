@@ -1,6 +1,5 @@
-// Language specialist: v0.5.1 methodology corrections (IndexOp fix)
-// Distinct strategies, identical weights support, byte-correct generation
-// Instantiated only by the Maslow gate under residual budget where practical.
+// Language specialist
+// Instantiated only by the Maslow gate under residual budget.
 
 use super::Specialist;
 use candle_core::{Device, DType, Tensor, Result as CandleResult, D, IndexOp};
@@ -8,8 +7,16 @@ use candle_nn::{linear, Linear, Module, VarBuilder, VarMap, LayerNorm, ops, Embe
 use anyhow::Result;
 use std::path::Path;
 
-pub const VALIDATION_TEXT: &str = "The sky is blue";
 pub const CORPUS_ID: &str = "sky_corpus_v1";
+
+/// Held-out sentences. None of these are copies of the training corpus.
+pub const VALIDATION_TEXTS: &[&str] = &[
+    "The sky is blue.",
+    "Nora plays soccer.",
+    "The doctor reads.",
+    "Reagan likes animals.",
+    "Cold water sits.",
+];
 
 #[derive(Clone, Copy, Debug)]
 pub enum LrStrategy {
@@ -247,40 +254,59 @@ impl TinyTransformer {
 
 pub struct LanguageSpecialist {
     model: TinyTransformer,
-    device: Device,
 }
 
 impl LanguageSpecialist {
     pub(crate) fn new() -> Result<Self> {
         let device = Device::Cpu;
         let model = TinyTransformer::new(64, 256, 32, 4, &device)?;
-        Ok(Self { model, device })
+        Ok(Self { model })
     }
 
-    pub(crate) fn probe(&self, text: &str) -> Result<(f64, f64)> {
-        let bytes: Vec<u32> = text.bytes().map(|b| b as u32).collect();
-        if bytes.len() < 2 {
-            return Ok((0.0, 0.0));
+    /// One forward pass. Returns loss, next-byte accuracy, and prediction count.
+    pub(crate) fn probe(&self, text: &str) -> Result<(f64, f64, usize)> {
+        let raw = text.as_bytes();
+        let seq = raw.len().min(self.model.max_seq);
+        if seq < 2 {
+            return Ok((0.0, 0.0, 0));
         }
+        let bytes: Vec<u32> = raw.iter().take(seq).map(|&b| b as u32).collect();
         let device = Device::Cpu;
         let input_ids = Tensor::new(&bytes[..bytes.len() - 1], &device)?.unsqueeze(0)?;
         let target = Tensor::new(&bytes[1..], &device)?;
         let logits = self.model.forward(&input_ids)?;
-        let loss = candle_nn::loss::cross_entropy(&logits.squeeze(0)?, &target)?;
+        let flat = logits.squeeze(0)?;
+        let loss = candle_nn::loss::cross_entropy(&flat, &target)?;
         let loss_val = loss.to_scalar::<f32>()? as f64;
-
-        let raw = text.as_bytes();
-        let mut correct = 0;
-        let mut total = 0;
-        for i in 1..raw.len() {
-            let predicted = self.model.predict_next_byte_greedy(&raw[..i])?;
-            if predicted == raw[i] {
+        let predicted = flat.argmax(D::Minus1)?.to_vec1::<u32>()?;
+        let mut correct = 0usize;
+        for (pred, actual) in predicted.iter().zip(bytes[1..].iter()) {
+            if pred == actual {
                 correct += 1;
             }
-            total += 1;
         }
-        let accuracy = if total == 0 { 0.0 } else { correct as f64 / total as f64 };
-        Ok((loss_val, accuracy))
+        let n = bytes.len() - 1;
+        let accuracy = if n == 0 { 0.0 } else { correct as f64 / n as f64 };
+        Ok((loss_val, accuracy, n))
+    }
+
+    pub(crate) fn probe_validation(&self) -> Result<(f64, f64, usize)> {
+        let mut loss_weighted = 0.0;
+        let mut correct = 0.0;
+        let mut total = 0usize;
+        for text in VALIDATION_TEXTS {
+            let (loss, accuracy, n) = self.probe(text)?;
+            if n == 0 {
+                continue;
+            }
+            loss_weighted += loss * n as f64;
+            correct += accuracy * n as f64;
+            total += n;
+        }
+        if total == 0 {
+            return Ok((0.0, 0.0, 0));
+        }
+        Ok((loss_weighted / total as f64, correct / total as f64, total))
     }
 
     pub(crate) fn train_with_strategy_report(&mut self, strategy: LrStrategy) -> Result<(f64, f64, f64)> {
@@ -294,10 +320,10 @@ impl LanguageSpecialist {
         }
         println!("Epoch averages: {:?}", epoch_avgs.iter().map(|l| format!("{:.3}", l)).collect::<Vec<_>>());
 
-        let (validation_loss, accuracy) = self.probe(VALIDATION_TEXT)?;
+        let (validation_loss, accuracy, predictions) = self.probe_validation()?;
         println!(
-            "Held-out validation on '{}': loss={:.4} accuracy={:.1}%",
-            VALIDATION_TEXT, validation_loss, 100.0 * accuracy
+            "Held-out validation across {} sentences ({} predictions): loss={:.4} accuracy={:.1}%",
+            VALIDATION_TEXTS.len(), predictions, validation_loss, 100.0 * accuracy
         );
 
         let generated = self.model.generate_bytes("The sky is", 20, 0.7)?;
