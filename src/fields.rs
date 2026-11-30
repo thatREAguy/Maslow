@@ -191,6 +191,15 @@ pub struct PeakNote {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub struct RegisterHits {
+    pub familiar_asserts: u32,
+    pub value_on_color: u32,
+    pub entity_on_word: u32,
+    pub context_on_word: u32,
+    pub value_on_last: u32,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct FieldReport {
     pub protocol_ok: bool,
     pub corpus_id: String,
@@ -205,6 +214,7 @@ pub struct FieldReport {
     pub test_forwards: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub peaks: Vec<PeakNote>,
+    pub hits: RegisterHits,
     pub load: LoadReport,
 }
 
@@ -257,7 +267,7 @@ fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64], experiment: Experiment, 
         seed_reports.push(train_seed(dir, &corpus, *seed, step_cap, experiment)?);
     }
     let choice = winning_seed(&seed_reports.iter().map(|seed| (seed.seed, seed.best_val_complete)).collect::<Vec<_>>()).unwrap_or(0);
-    let (val_checkpoint, train_checkpoint, structures, test_forwards, peaks) = score_chosen(dir, &corpus, choice, experiment)?;
+    let (val_checkpoint, train_checkpoint, structures, test_forwards, peaks, hits) = score_chosen(dir, &corpus, choice, experiment)?;
     let false_stores = structures.facts.iter().filter(|(key, value)| structures.allowed.get(*key).map(String::as_str) != Some(value.as_str())).count();
     std::fs::write(dir.join(format!("{}_structures.json", experiment.stem)), serde_json::to_string_pretty(&structures)?)?;
     let load = if spawn_load {
@@ -292,6 +302,7 @@ fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64], experiment: Experiment, 
         train_checkpoint,
         test_forwards,
         peaks,
+        hits,
         load,
     };
     std::fs::write(dir.join(format!("{}_experience.json", experiment.stem)), serde_json::to_string_pretty(&report)?)?;
@@ -405,17 +416,17 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32, experiment:
     })
 }
 
-fn score_chosen(dir: &Path, corpus: &Corpus, seed: u64, experiment: Experiment) -> Result<(SnapshotScores, SnapshotScores, Structures, u64, Vec<PeakNote>)> {
+fn score_chosen(dir: &Path, corpus: &Corpus, seed: u64, experiment: Experiment) -> Result<(SnapshotScores, SnapshotScores, Structures, u64, Vec<PeakNote>, RegisterHits)> {
     let mut model = if experiment.roles { TypedTransformer::with_roles(&Device::Cpu)? } else { TypedTransformer::new(&Device::Cpu)? };
     let start = model.forward_count();
     model.load_weights(&weight_path(dir, seed, "val", experiment.stem))?;
     let predictions = predict(&model, &corpus.train)?;
     let structures = store_verified(corpus, seed, &predictions);
     let val_checkpoint = snapshot(&model, corpus)?;
-    let peaks = if experiment.roles { probe_peaks(&model, corpus)? } else { Vec::new() };
+    let (peaks, hits) = if experiment.roles { (probe_peaks(&model, corpus)?, register_hits(&model, corpus)?) } else { (Vec::new(), RegisterHits { familiar_asserts: 0, value_on_color: 0, entity_on_word: 0, context_on_word: 0, value_on_last: 0 }) };
     model.load_weights(&weight_path(dir, seed, "train", experiment.stem))?;
     let train_checkpoint = snapshot(&model, corpus)?;
-    Ok((val_checkpoint, train_checkpoint, structures, model.forward_count() - start, peaks))
+    Ok((val_checkpoint, train_checkpoint, structures, model.forward_count() - start, peaks, hits))
 }
 
 fn probe_peaks(model: &TypedTransformer, corpus: &Corpus) -> Result<Vec<PeakNote>> {
@@ -437,6 +448,39 @@ fn probe_peaks(model: &TypedTransformer, corpus: &Corpus) -> Result<Vec<PeakNote
         }
     }
     Ok(notes)
+}
+
+fn register_hits(model: &TypedTransformer, corpus: &Corpus) -> Result<RegisterHits> {
+    let rows: Vec<&Row> = corpus.familiar.iter().filter(|row| row.kind == Kind::Assert).collect();
+    let refs: Vec<&str> = rows.iter().map(|row| row.sentence.as_str()).collect();
+    let peaks = model.role_peaks(&refs)?;
+    let mut hits = RegisterHits { familiar_asserts: rows.len() as u32, value_on_color: 0, entity_on_word: 0, context_on_word: 0, value_on_last: 0 };
+    for (row, slot) in rows.iter().zip(peaks) {
+        let entity = row.key.split('|').next().unwrap_or("");
+        let context = match row.key.split('|').nth(1).unwrap_or("") {
+            "clear_day" => "day",
+            "night" => "night",
+            "overcast" => "clouds",
+            other => other,
+        };
+        if in_word(&row.sentence, row.written, slot[4]) {
+            hits.value_on_color += 1;
+        }
+        if in_word(&row.sentence, entity, slot[1]) {
+            hits.entity_on_word += 1;
+        }
+        if in_word(&row.sentence, context, slot[3]) {
+            hits.context_on_word += 1;
+        }
+        if slot[4] + 1 == row.sentence.len() {
+            hits.value_on_last += 1;
+        }
+    }
+    Ok(hits)
+}
+
+fn in_word(sentence: &str, word: &str, index: usize) -> bool {
+    sentence.find(word).map(|start| index >= start && index < start + word.len()).unwrap_or(false)
 }
 
 fn snapshot(model: &TypedTransformer, corpus: &Corpus) -> Result<SnapshotScores> {
@@ -1052,6 +1096,10 @@ fn print_report(report: &FieldReport) {
     print_snapshot(&report.train_checkpoint);
     println!("Test forwards: {}.", report.test_forwards);
     if !report.peaks.is_empty() {
+        println!(
+            "Familiar asserts: value on the color word {}/{}, entity on its word {}/{}, context on its word {}/{}, value still on the last token {}/{}.",
+            report.hits.value_on_color, report.hits.familiar_asserts, report.hits.entity_on_word, report.hits.familiar_asserts, report.hits.context_on_word, report.hits.familiar_asserts, report.hits.value_on_last, report.hits.familiar_asserts
+        );
         println!("Register peaks on one pair of each kind. The character is the token that register attended to.");
         let mut current = "";
         for peak in &report.peaks {
@@ -1146,6 +1194,7 @@ fn a_two_step_role_run_keeps_the_registers() {
     assert!(report.protocol_ok, "protocol failed");
     assert_eq!(report.seeds[0].parameters, ROLE_PARAMS);
     assert!(!report.peaks.is_empty());
+    assert_eq!(report.hits.familiar_asserts, 64);
     assert!(report.peaks.iter().all(|peak| peak.index < peak.sentence.len()));
     assert_eq!(report.val_checkpoint.parser_both.complete, report.val_checkpoint.parser_both.total);
     assert!(!dir.join("maslow_v0941_experience.json").exists());

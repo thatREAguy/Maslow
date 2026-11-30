@@ -12,7 +12,7 @@ If each field has its own register, does a one-field change leave the other fiel
 
 The same three test splits, the same one-field pairs, and the same Rust parser ceiling.
 
-Also, for one sentence of each pair: the token index each register attends to, and the character at that index. A register that always lands on the last token has not kept a separate role.
+Also, on the familiar held-out asserts: how often the value register lands inside the color word, the entity register inside the entity word, and the context register inside the context word. The same count includes how often the value register still lands on the last token. For one sentence of each pair, the report also prints the token index and the character there.
 
 Validation on the two unseen cells is still the only way to choose a checkpoint or a seed. Optimizer forwards and validation forwards stay separate.
 
