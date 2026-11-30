@@ -7,5 +7,6 @@ pub mod gate;
 pub mod specialists;
 pub mod brains;
 pub mod structure;
+pub mod compiler;
 
 pub use gate::MaslowGate;

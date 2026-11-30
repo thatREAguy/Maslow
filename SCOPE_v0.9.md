@@ -37,7 +37,20 @@ Context is required. It is part of the key. These are different facts:
 
 The clear-day fact must not answer a night, overcast, or sunset question. A sentence that does not support a context does not default to clear day. `The sky is ____` is refused, not completed with "blue". Equivalent questions that do support the same context compile to the same typed value. Wording is not stored as the knowledge.
 
-Serialization for the byte model is the ASCII form above. All four arms keep vocabulary 256 so the output layer stays the same size. A string that does not parse as one IR value is refused. It is not repaired into the nearest fact.
+Serialization is the fixed 10-byte record in the next section, not the readable sentence above. A string that does not parse as one record is refused. It is not repaired into the nearest fact. Reports expand a record to the readable form, for example `Qskyday---` prints as `QUERY(sky, typical_color, clear_day)`.
+
+## Byte serialization
+
+`TinyTransformer::new(64, 256, 32, 4)` keeps positional embeddings of length 32 inside the 84,800 parameters. The sequence length cannot be raised without changing that count. `QUERY(sky, typical_color, clear_day)` does not fit in a 32-byte window beside a sentence, so the model is trained on this record:
+
+| Field | Bytes | Codes |
+|---|---|---|
+| Operation | 1 | `A` assert, `Q` query, `N` negate |
+| Entity | 3 | `sky` `gra` `sno` `coa` `sun` |
+| Context | 3 | `day` clear day, `nit` night, `ovr` overcast, `set` sunset |
+| Value | 3 | `blu` `grn` `wht` `blk` `yel` `gry` `org` `drk`, or `---` on a query |
+
+The relation is `typical_color` for every example in this corpus, and the expanded form always prints it. Training sentences are at most 21 bytes, so `sentence + newline + record` is at most 32. `daytime`, `coal`, `sunset`, `why`, and `____` do not appear in training text. Early-stop loss uses two validation paraphrases that are not the four generalization probes.
 
 ## What a compiled value may do
 
@@ -82,7 +95,7 @@ Each arm starts from its own freshly initialized weights. Same constructor: `Tin
 | C — Compiler | Next byte of the serialized IR target | Same optimized loop, on language-to-IR pairs |
 | D — Hybrid | Alternating steps of B and C | Same optimized loop, one next-byte step then one IR step |
 
-A against B measures the loop. C against B measures the objective. D reports whether the extra next-byte steps help or hurt the same structural suite. If validation does not improve for 80 consecutive steps, that arm stops. Remaining steps are reported and are not spent. Stopping is not a strategy change.
+A against B measures the loop. C against B measures the objective. D reports whether the extra next-byte steps help or hurt the same structural suite. If held-out loss does not improve for 80 consecutive steps, that arm stops. Remaining steps are reported and are not spent. Stopping is not a strategy change. The loss used for that decision is not the exact-match score printed at the end.
 
 Optimizer moments are kept if a later version changes the learning rate. v0.9 does not change it, so no arm rebuilds AdamW.
 

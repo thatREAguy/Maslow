@@ -420,6 +420,15 @@ fn cmd_structures_load() -> anyhow::Result<()> {
     }
 }
 
+fn cmd_compiler() -> anyhow::Result<()> {
+    let report = maslow::compiler::run(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: compiler protocol")
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("save") => cmd_save(),
@@ -436,6 +445,7 @@ fn main() -> anyhow::Result<()> {
                 cmd_structures()
             }
         }
+        Some("compiler") => cmd_compiler(),
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -447,6 +457,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe protect");
             println!("  maslow.exe structures");
             println!("  maslow.exe structures load");
+            println!("  maslow.exe compiler");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }

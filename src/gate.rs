@@ -255,6 +255,17 @@ impl MaslowGate {
         self.charge(50, "arithmetic executor")
     }
 
+    /// Authorize one compiler read. This does not construct the sky-corpus language specialist.
+    pub fn authorize_compiler(&mut self, checkpoint_load: bool) -> Result<()> {
+        if self.active_language_parameters() != 0 {
+            anyhow::bail!("REFUSE: language specialist is resident; compiler authorization refused.");
+        }
+        if checkpoint_load {
+            self.charge(CHECKPOINT_LOAD_COST, "compiler checkpoint")?;
+        }
+        self.charge(LOGIT_PROBE_COST, "compiler forward")
+    }
+
     fn language_request_cost(&self) -> u64 {
         if self.language.is_some() {
             LOGIT_PROBE_COST

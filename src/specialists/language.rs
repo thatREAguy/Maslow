@@ -106,16 +106,16 @@ impl TinyTransformer {
         let residual = x.clone();
         x = self.norm1.forward(&x)?;
 
-        let q = self.attn_q.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?;
-        let k = self.attn_k.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?;
-        let v = self.attn_v.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?;
+        let q = self.attn_q.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?.contiguous()?;
+        let k = self.attn_k.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?.contiguous()?;
+        let v = self.attn_v.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?.contiguous()?;
 
         let scale = (self.head_dim as f64).sqrt();
-        let scores = (q.matmul(&k.transpose(D::Minus2, D::Minus1)?)? / scale)?;
+        let scores = (q.matmul(&k.transpose(D::Minus2, D::Minus1)?.contiguous()?)? / scale)?;
         let mask = Self::causal_mask(seq, token_ids.device())?;
         let scores = scores.broadcast_add(&mask)?;
         let attn = ops::softmax(&scores, D::Minus1)?;
-        let attn_out = attn.matmul(&v)?.transpose(1, 2)?.reshape((b, seq, self.n_heads * self.head_dim))?;
+        let attn_out = attn.matmul(&v)?.transpose(1, 2)?.contiguous()?.reshape((b, seq, self.n_heads * self.head_dim))?;
         let attn_out = self.attn_out.forward(&attn_out)?;
         x = (residual + attn_out)?;
 
@@ -126,7 +126,7 @@ impl TinyTransformer {
         let ffn = self.ffn2.forward(&ffn)?;
         x = (residual + ffn)?;
 
-        self.lm_head.forward(&x)
+        self.lm_head.forward(&x)?.contiguous()
     }
 
     pub(crate) fn flat_logits(&self, input_bytes: &[u8]) -> CandleResult<Vec<f32>> {
@@ -139,6 +139,97 @@ impl TinyTransformer {
         let logits = self.forward(&ids)?;
         let n = logits.elem_count();
         logits.reshape((n,))?.to_vec1::<f32>()
+    }
+
+    pub(crate) fn new_optimizer(&self, lr: f64) -> CandleResult<AdamW> {
+        AdamW::new_lr(self.varmap.all_vars(), lr)
+    }
+
+    /// Next-byte loss. `target_start` is the first token index included in the target.
+    pub(crate) fn loss_tokens(&self, tokens: &[u32], target_start: usize) -> CandleResult<Tensor> {
+        if tokens.len() < 2 || target_start == 0 || target_start >= tokens.len() {
+            candle_core::bail!("empty loss span");
+        }
+        let device = Device::Cpu;
+        let input = Tensor::new(&tokens[..tokens.len() - 1], &device)?.unsqueeze(0)?;
+        let logits = self.forward(&input)?;
+        let span = tokens.len() - target_start;
+        let sliced = logits.narrow(1, target_start - 1, span)?.squeeze(0)?;
+        let target = Tensor::new(&tokens[target_start..], &device)?;
+        candle_nn::loss::cross_entropy(&sliced, &target)
+    }
+
+    pub(crate) fn loss_batch(&self, sequences: &[Vec<u32>], target_starts: &[usize]) -> CandleResult<Tensor> {
+        if sequences.is_empty() {
+            candle_core::bail!("empty batch");
+        }
+        let device = Device::Cpu;
+        let batch = sequences.len();
+        let input_len = sequences.iter().map(|seq| seq.len().saturating_sub(1)).max().unwrap_or(0);
+        if input_len == 0 {
+            candle_core::bail!("empty batch");
+        }
+        let mut ids = vec![0u32; batch * input_len];
+        for (row, seq) in sequences.iter().enumerate() {
+            let n = seq.len().saturating_sub(1);
+            ids[row * input_len..row * input_len + n].copy_from_slice(&seq[..n]);
+        }
+        let input = Tensor::new(&ids[..], &device)?.reshape((batch, input_len))?;
+        let logits = self.forward(&input)?;
+        let mut total: Option<Tensor> = None;
+        let mut count = 0u32;
+        for (row, seq) in sequences.iter().enumerate() {
+            let start = target_starts[row];
+            if seq.len() < 2 || start == 0 || start >= seq.len() {
+                continue;
+            }
+            let span = seq.len() - start;
+            let sliced = logits
+                .narrow(0, row, 1)?
+                .narrow(1, start - 1, span)?
+                .squeeze(0)?;
+            let target = Tensor::new(&seq[start..], &device)?;
+            let loss = candle_nn::loss::cross_entropy(&sliced, &target)?;
+            total = Some(match total {
+                None => loss,
+                Some(previous) => (previous + loss)?,
+            });
+            count += 1;
+        }
+        let Some(total) = total else {
+            candle_core::bail!("empty batch loss");
+        };
+        total / count as f64
+    }
+
+    pub(crate) fn backward(&mut self, loss: &Tensor, opt: &mut AdamW) -> CandleResult<()> {
+        opt.backward_step(loss)
+    }
+
+    pub(crate) fn next_byte_loss(&self, text: &str) -> CandleResult<f64> {
+        let mut tokens: Vec<u32> = text.bytes().map(|byte| byte as u32).collect();
+        if tokens.len() < 2 {
+            return Ok(0.0);
+        }
+        if tokens.len() > self.max_seq {
+            tokens.truncate(self.max_seq);
+        }
+        Ok(self.loss_tokens(&tokens, 1)?.to_scalar::<f32>()? as f64)
+    }
+
+    pub(crate) fn teacher_forced_loss(&self, tokens: &[u32], target_start: usize) -> CandleResult<f64> {
+        Ok(self.loss_tokens(tokens, target_start)?.to_scalar::<f32>()? as f64)
+    }
+
+    pub(crate) fn greedy_suffix(&self, prefix: &[u8], extra: usize) -> CandleResult<Vec<u8>> {
+        let mut current = prefix.to_vec();
+        for _ in 0..extra {
+            if current.len() >= self.max_seq {
+                break;
+            }
+            current.push(self.predict_next_byte_greedy(&current)?);
+        }
+        Ok(current[prefix.len()..].to_vec())
     }
 
     pub(crate) fn train_with_strategy(&mut self, text: &str, epochs: usize, steps_per_epoch: usize, strategy: LrStrategy) -> CandleResult<(Vec<f64>, Vec<f64>)> {
