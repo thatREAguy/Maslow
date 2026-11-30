@@ -1,4 +1,4 @@
-//! Maslow Gate v0.5.3 — persistent specialist ownership + training + restart persistence
+//! Maslow Gate — persistent specialists, measured experience, safe checkpoint restore
 
 use crate::specialists::{
     language::{LanguageSpecialist, LrStrategy},
@@ -6,7 +6,20 @@ use crate::specialists::{
     Specialist,
 };
 use anyhow::Result;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
+use std::time::Instant;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ExtremeOutcome {
+    pub task_type: String,
+    pub success: bool,
+    pub initial_loss: Option<f64>,
+    pub final_loss: Option<f64>,
+    pub elapsed_ms: u64,
+    pub inference_credits_used: u64,
+    pub learning_steps_used: u64,
+}
 
 pub struct MaslowGate {
     inference_budget: u64,
@@ -14,7 +27,7 @@ pub struct MaslowGate {
     core_reserve: u64,
     language: Option<LanguageSpecialist>,
     planning: Option<PlanningSpecialist>,
-    extreme_outcomes: Vec<String>,
+    extreme_outcomes: Vec<ExtremeOutcome>,
 }
 
 impl MaslowGate {
@@ -41,6 +54,18 @@ impl MaslowGate {
         self.learning_steps_remaining
     }
 
+    pub fn extreme_outcomes(&self) -> &[ExtremeOutcome] {
+        &self.extreme_outcomes
+    }
+
+    /// Further learning is allowed only when the last measured training outcome improved.
+    pub fn evidence_allows_further_learning(&self) -> bool {
+        match self.extreme_outcomes.last() {
+            Some(outcome) if outcome.task_type == "language_training" => outcome.success,
+            _ => true,
+        }
+    }
+
     fn ensure_language(&mut self) -> Result<()> {
         if self.language.is_none() {
             self.language = Some(LanguageSpecialist::new()?);
@@ -55,11 +80,14 @@ impl MaslowGate {
         Ok(())
     }
 
-    pub fn train_language(&mut self, strategy: LrStrategy) -> Result<()> {
+    pub fn train_language(&mut self, strategy: LrStrategy) -> Result<ExtremeOutcome> {
         const TRAINING_STEPS: u64 = 960;
-        let lang = self.language.as_mut().ok_or_else(|| {
-            anyhow::anyhow!("Language specialist must be activated before training.")
-        })?;
+        if !self.evidence_allows_further_learning() {
+            anyhow::bail!("Learning refused: last measured outcome did not improve.");
+        }
+        if self.language.is_none() {
+            anyhow::bail!("Language specialist must be activated before training.");
+        }
         if self.learning_steps_remaining < TRAINING_STEPS {
             anyhow::bail!(
                 "Insufficient learning budget: need {}, remaining {}.",
@@ -68,10 +96,37 @@ impl MaslowGate {
             );
         }
         self.learning_steps_remaining -= TRAINING_STEPS;
-        lang.train_with_strategy_report(strategy)
+        let started = Instant::now();
+        let (initial, final_loss) = self
+            .language
+            .as_mut()
+            .unwrap()
+            .train_with_strategy_report(strategy)?;
+        let outcome = ExtremeOutcome {
+            task_type: "language_training".to_string(),
+            success: final_loss < initial,
+            initial_loss: Some(initial),
+            final_loss: Some(final_loss),
+            elapsed_ms: started.elapsed().as_millis() as u64,
+            inference_credits_used: 0,
+            learning_steps_used: TRAINING_STEPS,
+        };
+        self.extreme_outcomes.push(outcome.clone());
+        Ok(outcome)
     }
 
-    /// Save retained language specialist weights for restart persistence.
+    pub fn save_experience(&self, path: &Path) -> Result<()> {
+        let file = std::fs::File::create(path)?;
+        serde_json::to_writer_pretty(file, &self.extreme_outcomes)?;
+        Ok(())
+    }
+
+    pub fn load_experience(&mut self, path: &Path) -> Result<()> {
+        let file = std::fs::File::open(path)?;
+        self.extreme_outcomes = serde_json::from_reader(file)?;
+        Ok(())
+    }
+
     pub fn save_language_weights(&self, path: &Path) -> Result<()> {
         if let Some(lang) = &self.language {
             lang.save_weights(path)?;
@@ -81,30 +136,39 @@ impl MaslowGate {
         }
     }
 
-    /// Load weights into the retained language specialist (creates it if needed).
+    /// Load a checkpoint. On failure, the specialist's previous weights are restored.
     pub fn load_language_weights(&mut self, path: &Path) -> Result<()> {
         self.ensure_language()?;
-        if let Some(lang) = &mut self.language {
-            lang.load_weights(path)?;
+        let backup = std::env::temp_dir().join(format!(
+            "maslow_weight_backup_{}.safetensors",
+            std::process::id()
+        ));
+        if let Some(lang) = &self.language {
+            lang.save_weights(&backup)?;
         }
+        let loaded = self
+            .language
+            .as_mut()
+            .expect("language specialist exists")
+            .load_weights(path);
+        if let Err(error) = loaded {
+            if let Some(lang) = &mut self.language {
+                lang.load_weights(&backup).map_err(|restore| {
+                    anyhow::anyhow!("checkpoint load failed ({error}); restore also failed: {restore}")
+                })?;
+            }
+            let _ = std::fs::remove_file(&backup);
+            return Err(error);
+        }
+        let _ = std::fs::remove_file(&backup);
         Ok(())
     }
 
-    /// Full output logits of the retained language specialist. No training.
     pub fn language_logits(&self, input: &str) -> Result<Vec<f32>> {
         let lang = self.language.as_ref().ok_or_else(|| {
             anyhow::anyhow!("No language specialist loaded.")
         })?;
         lang.flat_logits(input)
-    }
-
-    /// Snap an extreme outcome (massive success or failure) for reconstructive memory.
-    pub fn snap_extreme(&mut self, outcome: &str) {
-        self.extreme_outcomes.push(outcome.to_string());
-    }
-
-    pub fn extreme_outcomes(&self) -> &[String] {
-        &self.extreme_outcomes
     }
 
     pub fn attempt(&mut self, task: &str, required_levels: &[u8]) -> Result<String> {
