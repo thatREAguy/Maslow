@@ -1,5 +1,5 @@
 use maslow::gate::MaslowGate;
-use maslow::specialists::language::LrStrategy;
+use maslow::specialists::language::{LanguageSpecialist, LrStrategy};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -67,17 +67,15 @@ fn cmd_save() -> anyhow::Result<()> {
     println!("  success: {}", outcome.success);
     println!("  initial_loss: {:?}", outcome.initial_loss);
     println!("  final_loss: {:?}", outcome.final_loss);
+    println!("  held_out_accuracy: {:?}", outcome.held_out_accuracy);
     println!("  elapsed_ms: {}", outcome.elapsed_ms);
     println!("  inference_credits_used: {}", outcome.inference_credits_used);
     println!("  learning_steps_used: {}", outcome.learning_steps_used);
-    println!(
-        "Evidence allows further learning: {}",
-        gate.evidence_allows_further_learning()
-    );
-    println!(
-        "Learning steps remaining: {} (next training is budget-blocked)",
-        gate.remaining_learning_steps()
-    );
+    match gate.learning_decision(960) {
+        Ok(()) => println!("Next allocation: another 960 steps would be allowed."),
+        Err(error) => println!("Next allocation: {error}"),
+    }
+    println!("Learning steps remaining: {}", gate.remaining_learning_steps());
 
     let logits = gate.language_logits(PROMPT)?;
     gate.save_language_weights(Path::new(WEIGHTS))?;
@@ -104,6 +102,7 @@ fn cmd_load() -> anyhow::Result<()> {
         println!("  success: {}", outcome.success);
         println!("  initial_loss: {:?}", outcome.initial_loss);
         println!("  final_loss: {:?}", outcome.final_loss);
+        println!("  held_out_accuracy: {:?}", outcome.held_out_accuracy);
         println!("  elapsed_ms: {}", outcome.elapsed_ms);
         println!("  learning_steps_used: {}", outcome.learning_steps_used);
     } else {
@@ -122,6 +121,26 @@ fn cmd_load() -> anyhow::Result<()> {
         Ok(())
     } else {
         anyhow::bail!("FAIL: full logit tensor does not match the saved process");
+    }
+}
+
+fn cmd_allocate() -> anyhow::Result<()> {
+    println!("=== ALLOCATE PROCESS: loaded record decides, no training ===");
+    let mut gate = MaslowGate::with_learning_steps(50_000, 960);
+    gate.load_experience(Path::new(EXPERIENCE))?;
+    let before = gate.remaining_learning_steps();
+    println!("Learning steps available: {before}");
+    match gate.learning_decision(960) {
+        Ok(()) => anyhow::bail!("FAIL: another 960 steps were authorized"),
+        Err(error) => println!("{error}"),
+    }
+    let after = gate.remaining_learning_steps();
+    println!("Learning steps after refusal: {after}");
+    if after == before && after == 960 {
+        println!("PASS: refusal came from the loaded record and the learning budget was not spent.");
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: learning budget changed during a refused decision");
     }
 }
 
@@ -177,18 +196,71 @@ fn cmd_protect() -> anyhow::Result<()> {
     }
 }
 
+fn cmd_rollback() -> anyhow::Result<()> {
+    println!("=== ROLLBACK: a started write must be undone, and a truncated file must not commit ===");
+    let mut gate = MaslowGate::new(50_000);
+    gate.load_language_weights(Path::new(WEIGHTS))?;
+    let trained = gate.language_logits(PROMPT)?;
+
+    let decoy_path = Path::new("maslow_decoy.safetensors");
+    let decoy = LanguageSpecialist::new()?;
+    decoy.save_weights(decoy_path)?;
+
+    let (before, mid, after) = gate.demonstrate_interrupted_load(decoy_path, PROMPT)?;
+    let (changed, _) = mismatches(&before, &mid)?;
+    let (restored, max_abs) = mismatches(&before, &after)?;
+    let (still_trained, _) = mismatches(&trained, &after)?;
+    println!("Mismatches after applying the other checkpoint: {changed}");
+    println!("Mismatches after restore: {restored}");
+    println!("Max abs diff after restore: {max_abs:.8e}");
+    if changed == 0 {
+        anyhow::bail!("FAIL: the other checkpoint did not change the live tensor, so rollback was not tested");
+    }
+    if restored != 0 || still_trained != 0 {
+        anyhow::bail!("FAIL: restore did not return the trained tensor");
+    }
+    println!("PASS: live weights changed, then the backup restored the trained tensor.");
+
+    let bytes = std::fs::read(decoy_path)?;
+    if bytes.len() < 32 {
+        anyhow::bail!("decoy checkpoint is too small to truncate");
+    }
+    let truncated = Path::new("maslow_truncated.safetensors");
+    std::fs::write(truncated, &bytes[..bytes.len() / 2])?;
+    match gate.load_language_weights(truncated) {
+        Ok(()) => println!("FAIL: truncated checkpoint was committed"),
+        Err(error) => println!("CONTROLLED ERROR (truncated): {error}"),
+    }
+    let final_logits = gate.language_logits(PROMPT)?;
+    let (count, max_abs) = mismatches(&trained, &final_logits)?;
+    println!("Mismatches after truncated load: {count}");
+    println!("Max abs diff: {max_abs:.8e}");
+    let _ = std::fs::remove_file(decoy_path);
+    let _ = std::fs::remove_file(truncated);
+    if count == 0 {
+        println!("PASS: truncated checkpoint did not replace the trained specialist.");
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: truncated load changed the trained specialist");
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("save") => cmd_save(),
         Some("load") => cmd_load(),
+        Some("allocate") => cmd_allocate(),
         Some("errors") => cmd_errors(),
         Some("protect") => cmd_protect(),
+        Some("rollback") => cmd_rollback(),
         _ => {
             println!("Usage:");
-            println!("  maslow.exe save      train, save weights, logits, and measured experience");
-            println!("  maslow.exe load      new process: load only, compare full logits and experience");
-            println!("  maslow.exe errors    missing and corrupt checkpoint handling");
-            println!("  maslow.exe protect   corrupt load must not alter trained weights");
+            println!("  maslow.exe save       train, save weights, logits, and measured experience");
+            println!("  maslow.exe load       new process: compare full logits and experience");
+            println!("  maslow.exe allocate   refuse another 960 steps from the loaded record");
+            println!("  maslow.exe rollback   undo an applied checkpoint and reject a truncated file");
+            println!("  maslow.exe errors     missing and corrupt checkpoint handling");
+            println!("  maslow.exe protect    corrupt load must not alter trained weights");
             Ok(())
         }
     }
