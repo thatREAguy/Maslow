@@ -269,6 +269,16 @@ impl LanguageSpecialist {
 
         Ok(())
     }
+
+    pub fn save_weights(&self, path: &Path) -> Result<()> {
+        self.model.save_weights(path)?;
+        Ok(())
+    }
+
+    pub fn load_weights(&mut self, path: &Path) -> Result<()> {
+        self.model.load_weights(path)?;
+        Ok(())
+    }
 }
 
 impl Specialist for LanguageSpecialist {
