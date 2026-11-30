@@ -8,7 +8,7 @@ use anyhow::Result;
 pub struct PlanningSpecialist;
 
 impl PlanningSpecialist {
-    pub fn new() -> Self { Self }
+    pub(crate) fn new() -> Self { Self }
 
     fn forward(&self, input: &str) -> Result<String> {
         let device = Device::Cpu;
