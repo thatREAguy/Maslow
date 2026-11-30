@@ -168,6 +168,7 @@ pub struct LoadReport {
 #[derive(Clone, Copy)]
 struct Experiment {
     roles: bool,
+    point: bool,
     stem: &'static str,
     command: &'static str,
     corpus_id: &'static str,
@@ -175,11 +176,15 @@ struct Experiment {
 }
 
 fn fields_experiment() -> Experiment {
-    Experiment { roles: false, stem: "maslow_v0941", command: "fields", corpus_id: "fields_v1", params: TYPED_PARAMS }
+    Experiment { roles: false, point: false, stem: "maslow_v0941", command: "fields", corpus_id: "fields_v1", params: TYPED_PARAMS }
 }
 
 fn roles_experiment() -> Experiment {
-    Experiment { roles: true, stem: "maslow_v0942", command: "roles", corpus_id: "roles_v1", params: ROLE_PARAMS }
+    Experiment { roles: true, point: false, stem: "maslow_v0942", command: "roles", corpus_id: "roles_v1", params: ROLE_PARAMS }
+}
+
+fn pointers_experiment() -> Experiment {
+    Experiment { roles: true, point: true, stem: "maslow_v0943", command: "pointers", corpus_id: "pointers_v1", params: ROLE_PARAMS }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -226,12 +231,20 @@ pub fn run_roles(dir: &Path) -> Result<FieldReport> {
     run_capped(dir, STEP_CAP, &SEEDS, roles_experiment(), true)
 }
 
+pub fn run_pointers(dir: &Path) -> Result<FieldReport> {
+    run_capped(dir, STEP_CAP, &SEEDS, pointers_experiment(), true)
+}
+
 pub fn run_load(dir: &Path) -> Result<LoadReport> {
     load_stem(dir, "maslow_v0941", "FIELDS")
 }
 
 pub fn run_roles_load(dir: &Path) -> Result<LoadReport> {
     load_stem(dir, "maslow_v0942", "ROLES")
+}
+
+pub fn run_pointers_load(dir: &Path) -> Result<LoadReport> {
+    load_stem(dir, "maslow_v0943", "POINTERS")
 }
 
 fn load_stem(dir: &Path, stem: &str, label: &str) -> Result<LoadReport> {
@@ -341,15 +354,17 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32, experiment:
     while steps < step_cap {
         let mut sentences = Vec::with_capacity(BATCH);
         let mut targets = Vec::with_capacity(BATCH);
+        let mut spans = Vec::with_capacity(BATCH);
         for _ in 0..BATCH {
             let index = pool[cursor % pool.len()];
             cursor += 1;
             let row = if index < corpus.train.len() { &corpus.train[index] } else { &corpus.lessons[index - corpus.train.len()] };
             sentences.push(row.sentence.as_str());
             targets.push(row.target);
+            spans.push(content_spans(row));
         }
         let before = model.forward_count();
-        let loss = model.loss_targets(&sentences, &targets)?;
+        let loss = if experiment.point { model.loss_pointed(&sentences, &targets, &spans)? } else { model.loss_targets(&sentences, &targets)? };
         model.backward(&loss, &mut opt)?;
         optimizer_forwards += model.forward_count() - before;
         steps += 1;
@@ -479,8 +494,41 @@ fn register_hits(model: &TypedTransformer, corpus: &Corpus) -> Result<RegisterHi
     Ok(hits)
 }
 
+fn content_spans(row: &Row) -> [(usize, usize); 3] {
+    let entity = row.key.split('|').next().unwrap_or("");
+    let context = match row.key.split('|').nth(1).unwrap_or("") {
+        "clear_day" => "day",
+        "night" => "night",
+        "overcast" => "clouds",
+        "sunset" => "sunset",
+        _ => "",
+    };
+    let color = if row.kind == Kind::Assert || row.kind == Kind::Negate { row.written } else { "" };
+    [word_span(&row.sentence, entity), word_span(&row.sentence, context), word_span(&row.sentence, color)]
+}
+
+fn word_span(sentence: &str, word: &str) -> (usize, usize) {
+    if word.is_empty() {
+        return (0, 0);
+    }
+    let bytes = sentence.as_bytes();
+    let mut from = 0;
+    while let Some(found) = sentence[from..].find(word) {
+        let start = from + found;
+        let end = start + word.len();
+        let before = start == 0 || !bytes[start - 1].is_ascii_alphabetic();
+        let after = end == bytes.len() || !bytes[end].is_ascii_alphabetic();
+        if before && after {
+            return (start, end);
+        }
+        from = start + 1;
+    }
+    (0, 0)
+}
+
 fn in_word(sentence: &str, word: &str, index: usize) -> bool {
-    sentence.find(word).map(|start| index >= start && index < start + word.len()).unwrap_or(false)
+    let (start, end) = word_span(sentence, word);
+    end > start && index >= start && index < end
 }
 
 fn snapshot(model: &TypedTransformer, corpus: &Corpus) -> Result<SnapshotScores> {
@@ -1072,14 +1120,22 @@ fn audit(corpus: &Corpus) -> bool {
 }
 
 fn print_report(report: &FieldReport) {
-    let title = if report.corpus_id.starts_with("roles") { "ROLES v0.9.4.2" } else { "FIELDS v0.9.4.1" };
+    let title = if report.corpus_id.starts_with("pointers") {
+        "POINTERS v0.9.4.3"
+    } else if report.corpus_id.starts_with("roles") {
+        "ROLES v0.9.4.2"
+    } else {
+        "FIELDS v0.9.4.1"
+    };
     println!("=== {title}: {} ===", report.corpus_id);
     println!(
         "Train sentences: {}. Templates: {}. Chosen seed: {:08x} by validation cells only. Stored facts: {}. False stores: {}.",
         report.train_sentences, report.templates, report.chosen_seed, report.stored_facts, report.false_stores
     );
     let parameters = report.seeds.first().map(|seed| seed.parameters).unwrap_or(TYPED_PARAMS);
-    if report.corpus_id.starts_with("roles") {
+    if report.corpus_id.starts_with("pointers") {
+        println!("Pointer loss on the entity, context, and color words. Parameters stay {parameters}. No new weights.");
+    } else if report.corpus_id.starts_with("roles") {
         println!("Role queries add 320 parameters. Total {parameters}. The backbone is unchanged. The Rust parser is the ceiling.");
     } else {
         println!("Parameters stay {parameters}. The Rust parser knows the templates. It is a ceiling, not the compiler.");
@@ -1128,6 +1184,10 @@ fn print_snapshot(snapshot: &SnapshotScores) {
     }
     for confusion in snapshot.confusions.iter().take(6) {
         println!("  confusion {} gold {} pred {} count {}", confusion.field, confusion.gold, confusion.predicted, confusion.count);
+    }
+    let sky_as_grass = snapshot.confusions.iter().find(|confusion| confusion.field == "familiar:entity" && confusion.gold == 0 && confusion.predicted == 1).map(|confusion| confusion.count).unwrap_or(0);
+    if snapshot.familiar.total > 0 {
+        println!("  sky read as grass: {sky_as_grass}");
     }
 }
 
@@ -1198,6 +1258,50 @@ fn a_two_step_role_run_keeps_the_registers() {
     assert!(report.peaks.iter().all(|peak| peak.index < peak.sentence.len()));
     assert_eq!(report.val_checkpoint.parser_both.complete, report.val_checkpoint.parser_both.total);
     assert!(!dir.join("maslow_v0941_experience.json").exists());
+    assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn pointer_spans_name_the_words_in_the_sentence() {
+    let corpus = build_corpus();
+    let row = corpus.train.iter().find(|row| row.sentence == "day sky is blue").unwrap();
+    assert_eq!(content_spans(row), [(4, 7), (0, 3), (11, 15)]);
+    assert!(corpus.train.iter().filter(|row| row.kind == Kind::Assert).all(|row| content_spans(row).iter().all(|(start, end)| end > start)));
+    assert!(corpus.train.iter().filter(|row| row.kind == Kind::Query).all(|row| {
+        let spans = content_spans(row);
+        spans[0].1 > spans[0].0 && spans[1].1 > spans[1].0 && spans[2] == (0, 0)
+    }));
+}
+
+#[test]
+fn a_pointer_step_moves_the_role_queries() {
+    let mut model = TypedTransformer::with_roles(&Device::Cpu).unwrap();
+    seed_roles(&mut model, 1).unwrap();
+    let before = model.read_tensor("role_q").unwrap().to_vec2::<f32>().unwrap();
+    let row = build_corpus().train.into_iter().find(|row| row.sentence == "day sky is blue").unwrap();
+    let mut opt = model.optimizer(LEARNING_RATE).unwrap();
+    let loss = model.loss_pointed(&[&row.sentence], &[row.target], &[content_spans(&row)]).unwrap();
+    model.backward(&loss, &mut opt).unwrap();
+    let after = model.read_tensor("role_q").unwrap().to_vec2::<f32>().unwrap();
+    assert!(before.iter().flatten().zip(after.iter().flatten()).any(|(left, right)| (left - right).abs() > 1e-8));
+    assert_eq!(model.parameter_count(), ROLE_PARAMS);
+    assert_eq!(model.forward_count(), 1);
+}
+
+#[test]
+fn a_two_step_pointer_run_keeps_the_protocol() {
+    let dir = std::env::temp_dir().join(format!("maslow_v0943_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("maslow_language.safetensors"), b"sky-checkpoint").unwrap();
+    let report = run_capped(&dir, 2, &SEEDS[..1], pointers_experiment(), false).unwrap();
+    assert!(report.protocol_ok, "protocol failed");
+    assert_eq!(report.corpus_id, "pointers_v1");
+    assert_eq!(report.seeds[0].parameters, ROLE_PARAMS);
+    assert_eq!(report.seeds[0].optimizer_forwards, 2);
+    assert_eq!(report.hits.familiar_asserts, 64);
+    assert!(!dir.join("maslow_v0942_experience.json").exists());
     assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
     let _ = std::fs::remove_dir_all(&dir);
 }

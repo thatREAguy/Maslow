@@ -519,6 +519,24 @@ fn cmd_roles_load() -> anyhow::Result<()> {
     }
 }
 
+fn cmd_pointers() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_pointers(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: pointer protocol")
+    }
+}
+
+fn cmd_pointers_load() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_pointers_load(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: pointer reload")
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("save") => cmd_save(),
@@ -566,6 +584,13 @@ fn main() -> anyhow::Result<()> {
                 cmd_roles()
             }
         }
+        Some("pointers") => {
+            if std::env::args().nth(2).as_deref() == Some("load") {
+                cmd_pointers_load()
+            } else {
+                cmd_pointers()
+            }
+        }
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -588,6 +613,8 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe fields load");
             println!("  maslow.exe roles");
             println!("  maslow.exe roles load");
+            println!("  maslow.exe pointers");
+            println!("  maslow.exe pointers load");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }

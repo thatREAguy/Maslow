@@ -12,6 +12,8 @@ pub use typed::run_fields;
 pub use typed::run_fields_load;
 pub use typed::run_roles;
 pub use typed::run_roles_load;
+pub use typed::run_pointers;
+pub use typed::run_pointers_load;
 
 #[path = "typed.rs"]
 mod typed;

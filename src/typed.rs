@@ -35,6 +35,8 @@ pub use fields::run as run_fields;
 pub use fields::run_load as run_fields_load;
 pub use fields::run_roles;
 pub use fields::run_roles_load;
+pub use fields::run_pointers;
+pub use fields::run_pointers_load;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -318,6 +320,32 @@ impl TypedTransformer {
         total.ok_or_else(|| candle_core::Error::Msg("empty role loss".into()))
     }
 
+    fn loss_pointed(&self, sentences: &[&str], targets: &[[u32; 5]], spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &lengths)?;
+        let registers = weights.matmul(&hidden)?;
+        let class_loss = self.class_loss(&registers, targets)?;
+        let point_loss = pointer_nll(&weights, spans)?;
+        class_loss + point_loss
+    }
+
+    fn class_loss(&self, registers: &Tensor, targets: &[[u32; 5]]) -> candle_core::Result<Tensor> {
+        let device = registers.device().clone();
+        let mut total: Option<Tensor> = None;
+        for (field, logits) in self.heads_from_registers(registers)?.into_iter().enumerate() {
+            let target: Vec<u32> = targets.iter().map(|row| row[field]).collect();
+            let target = Tensor::new(&target[..], &device)?;
+            let loss = candle_nn::loss::cross_entropy(&logits, &target)?;
+            total = Some(match total {
+                None => loss,
+                Some(previous) => (previous + loss)?,
+            });
+        }
+        total.ok_or_else(|| candle_core::Error::Msg("empty class loss".into()))
+    }
+
     fn heads_from_registers(&self, registers: &Tensor) -> candle_core::Result<Vec<Tensor>> {
         let mut columns = Vec::with_capacity(5);
         for (field, head) in [
@@ -365,6 +393,44 @@ fn role_weights(hidden: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_c
     let scores = flat.matmul(&role_q.t()?.contiguous()?)?.reshape((batch, seq, 5))?.transpose(1, 2)?.contiguous()?;
     let scores = (scores / (dim as f64).sqrt())?;
     ops::softmax(&scores.broadcast_add(&pad_mask(lengths, seq, hidden.device())?)?, D::Minus1)
+}
+
+fn pointer_nll(weights: &Tensor, spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
+    let (batch, _, seq) = weights.dims3()?;
+    let mut total: Option<Tensor> = None;
+    for (span_index, role) in [1usize, 3, 4].into_iter().enumerate() {
+        let mut mask = vec![0.0f32; batch * seq];
+        let mut valid = vec![0.0f32; batch];
+        let mut count = 0.0f64;
+        for row in 0..batch {
+            let (start, end) = spans.get(row).copied().unwrap_or([(0, 0); 3])[span_index];
+            if end > start && end <= seq {
+                for col in start..end {
+                    mask[row * seq + col] = 1.0;
+                }
+                valid[row] = 1.0;
+                count += 1.0;
+            }
+        }
+        if count == 0.0 {
+            continue;
+        }
+        let device = weights.device();
+        let mask = Tensor::from_vec(mask, (batch, seq), device)?;
+        let valid = Tensor::from_vec(valid, (batch, 1), device)?;
+        let role_weights = weights.narrow(1, role, 1)?.squeeze(1)?;
+        let mass = role_weights.mul(&mask)?.sum_keepdim(D::Minus1)?;
+        let nll = mass.affine(1.0, 1e-8)?.log()?.neg()?.broadcast_mul(&valid)?;
+        let mean = (nll.sum_all()? / count)?;
+        total = Some(match total {
+            None => mean,
+            Some(previous) => (previous + mean)?,
+        });
+    }
+    match total {
+        Some(loss) => Ok(loss),
+        None => Tensor::zeros((), weights.dtype(), weights.device()),
+    }
 }
 
 fn pad_mask(lengths: &[usize], seq: usize, device: &Device) -> candle_core::Result<Tensor> {
