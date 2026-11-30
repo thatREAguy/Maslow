@@ -1,4 +1,4 @@
-//! Maslow Gate — experience-guided allocation and transactional checkpoints
+//! Maslow Gate — eligibility before allocation, then unload.
 
 use crate::specialists::{
     language::{self, LanguageSpecialist, LrStrategy},
@@ -13,6 +13,33 @@ use std::time::Instant;
 const CHECKPOINT_LOAD_COST: u64 = 2_000;
 const LOGIT_PROBE_COST: u64 = 1_000;
 const TRAINING_STEPS: u64 = 960;
+const LANGUAGE_ACTIVATION_COST: u64 = 15_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpecialistPhase {
+    Dormant,
+    Eligible,
+    Loading,
+    Active,
+    Learning,
+    Persisting,
+    Unloading,
+}
+
+impl std::fmt::Display for SpecialistPhase {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = match self {
+            Self::Dormant => "dormant",
+            Self::Eligible => "eligible",
+            Self::Loading => "loading",
+            Self::Active => "active",
+            Self::Learning => "learning",
+            Self::Persisting => "persisting",
+            Self::Unloading => "unloading",
+        };
+        f.write_str(name)
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ExtremeOutcome {
@@ -56,6 +83,8 @@ pub struct MaslowGate {
     extreme_outcomes: Vec<ExtremeOutcome>,
     loaded_checkpoint_id: Option<String>,
     fail_training: bool,
+    language_phase: SpecialistPhase,
+    planning_phase: SpecialistPhase,
 }
 
 impl MaslowGate {
@@ -73,6 +102,8 @@ impl MaslowGate {
             extreme_outcomes: Vec::new(),
             loaded_checkpoint_id: None,
             fail_training: false,
+            language_phase: SpecialistPhase::Dormant,
+            planning_phase: SpecialistPhase::Dormant,
         }
     }
 
@@ -86,6 +117,55 @@ impl MaslowGate {
 
     pub fn extreme_outcomes(&self) -> &[ExtremeOutcome] {
         &self.extreme_outcomes
+    }
+
+    pub fn language_phase(&self) -> SpecialistPhase {
+        self.language_phase
+    }
+
+    pub fn active_language_parameters(&self) -> usize {
+        self.language.as_ref().map(|lang| lang.parameter_count()).unwrap_or(0)
+    }
+
+    pub fn active_weight_bytes(&self) -> usize {
+        self.active_language_parameters() * std::mem::size_of::<f32>()
+    }
+
+    /// Construct language and keep it. Used when learning must follow immediately.
+    pub fn spawn_language(&mut self) -> Result<()> {
+        if self.language.is_some() {
+            self.language_phase = SpecialistPhase::Active;
+            return Ok(());
+        }
+        if self.inference_budget.saturating_sub(self.core_reserve) < LANGUAGE_ACTIVATION_COST {
+            anyhow::bail!(
+                "REFUSE: insufficient budget for language (need {}, remaining {}).",
+                LANGUAGE_ACTIVATION_COST, self.inference_budget
+            );
+        }
+        self.language_phase = SpecialistPhase::Eligible;
+        self.inference_budget -= LANGUAGE_ACTIVATION_COST;
+        self.language_phase = SpecialistPhase::Loading;
+        self.ensure_language()?;
+        self.language_phase = SpecialistPhase::Active;
+        Ok(())
+    }
+
+    pub fn run_language(&self, task: &str) -> Result<String> {
+        let lang = self.language.as_ref().ok_or_else(|| {
+            anyhow::anyhow!("REFUSE: language specialist is dormant.")
+        })?;
+        lang.run(task)
+    }
+
+    /// Drop the live specialist. The checkpoint id, if any, is kept.
+    pub fn release_language(&mut self) {
+        self.language_phase = SpecialistPhase::Unloading;
+        self.planning_phase = SpecialistPhase::Unloading;
+        self.language = None;
+        self.planning = None;
+        self.language_phase = SpecialistPhase::Dormant;
+        self.planning_phase = SpecialistPhase::Dormant;
     }
 
     #[cfg(test)]
@@ -106,8 +186,6 @@ impl MaslowGate {
         Ok(())
     }
 
-    /// The latest attempt of this strategy on this corpus. A failed strategy stays refused
-    /// even if a later, different strategy succeeded.
     pub fn assess_experience(&self, strategy: &str, corpus_id: &str) -> Result<()> {
         let Some(last) = self.extreme_outcomes.iter().rev().find(|outcome| {
             outcome.task_type == "language_training"
@@ -180,14 +258,13 @@ impl MaslowGate {
         Ok(())
     }
 
-    /// Success means the validation set improved. A failed or non-improving attempt
-    /// restores the pre-cycle weights and still records the spent steps.
     pub fn train_language(&mut self, strategy: LrStrategy) -> Result<ExtremeOutcome> {
         let strategy_name = format!("{strategy:?}");
         self.learning_decision(TRAINING_STEPS, &strategy_name, language::CORPUS_ID)?;
         if self.language.is_none() {
             anyhow::bail!("Language specialist must be activated before training.");
         }
+        self.language_phase = SpecialistPhase::Learning;
         let backup = std::env::temp_dir().join(format!(
             "maslow_cycle_backup_{}_{}.safetensors",
             std::process::id(),
@@ -286,6 +363,7 @@ impl MaslowGate {
         };
         let _ = std::fs::remove_file(&backup);
         self.extreme_outcomes.push(outcome.clone());
+        self.language_phase = SpecialistPhase::Active;
         Ok(outcome)
     }
 
@@ -304,6 +382,7 @@ impl MaslowGate {
                 if loaded != expected {
                     self.language = None;
                     self.loaded_checkpoint_id = None;
+                    self.language_phase = SpecialistPhase::Dormant;
                     anyhow::bail!(
                         "REFUSE: loaded checkpoint {loaded} does not match experience id {expected}. Specialist unloaded."
                     );
@@ -328,9 +407,8 @@ impl MaslowGate {
         Ok(())
     }
 
-    /// Write the weights and the experience record together. If the experience
-    /// replace fails, the previous weights file is put back.
     pub fn commit_checkpoint(&mut self, weights: &Path, experience: &Path) -> Result<()> {
+        self.language_phase = SpecialistPhase::Persisting;
         let weights_tmp = sibling(weights, ".tmp");
         let experience_tmp = sibling(experience, ".tmp");
         self.write_weights(&weights_tmp)?;
@@ -350,6 +428,7 @@ impl MaslowGate {
                 let _ = std::fs::remove_file(weights);
                 let _ = std::fs::rename(&bak, weights);
             }
+            self.language_phase = SpecialistPhase::Active;
             return Err(error);
         }
         if let Some(bak) = weights_bak {
@@ -358,10 +437,10 @@ impl MaslowGate {
         let experience_bak = sibling(experience, ".bak");
         let _ = std::fs::remove_file(experience_bak);
         self.loaded_checkpoint_id = Some(id);
+        self.language_phase = SpecialistPhase::Active;
         Ok(())
     }
 
-    /// Record the new experience without replacing the weights file.
     pub fn record_experience_keeping_checkpoint(&mut self, experience: &Path) -> Result<()> {
         if let Some(last) = self.extreme_outcomes.iter_mut().rev().find(|outcome| {
             outcome.task_type == "language_training" && outcome.checkpoint_id.is_none()
@@ -381,6 +460,7 @@ impl MaslowGate {
     }
 
     pub fn load_language_weights(&mut self, path: &Path) -> Result<()> {
+        self.language_phase = SpecialistPhase::Loading;
         self.charge(CHECKPOINT_LOAD_COST, "checkpoint load")?;
         if let Some(expected) = self
             .extreme_outcomes
@@ -388,25 +468,59 @@ impl MaslowGate {
             .rev()
             .find_map(|outcome| outcome.checkpoint_id.clone())
         {
-            let actual = file_id(path)?;
+            let actual = match file_id(path) {
+                Ok(id) => id,
+                Err(error) => {
+                    self.restore_phase_after_failed_load();
+                    return Err(error);
+                }
+            };
             if actual != expected {
+                self.restore_phase_after_failed_load();
                 anyhow::bail!(
                     "REFUSE: checkpoint id {actual} does not match experience id {expected}."
                 );
             }
         }
-        let mut staged = LanguageSpecialist::new()?;
-        staged.load_weights(path)?;
-        let id = file_id(path)?;
+        let mut staged = match LanguageSpecialist::new() {
+            Ok(specialist) => specialist,
+            Err(error) => {
+                self.restore_phase_after_failed_load();
+                return Err(error);
+            }
+        };
+        if let Err(error) = staged.load_weights(path) {
+            self.restore_phase_after_failed_load();
+            return Err(error);
+        }
+        let id = match file_id(path) {
+            Ok(id) => id,
+            Err(error) => {
+                self.restore_phase_after_failed_load();
+                return Err(error);
+            }
+        };
         self.language = Some(staged);
         self.loaded_checkpoint_id = Some(id);
+        self.language_phase = SpecialistPhase::Active;
         Ok(())
     }
 
+    fn restore_phase_after_failed_load(&mut self) {
+        self.language_phase = if self.language.is_some() {
+            SpecialistPhase::Active
+        } else {
+            SpecialistPhase::Dormant
+        };
+    }
+
     pub fn language_logits(&mut self, input: &str) -> Result<Vec<f32>> {
+        if self.language.is_none() {
+            anyhow::bail!("REFUSE: language specialist is dormant.");
+        }
         self.charge(LOGIT_PROBE_COST, "logit probe")?;
         let lang = self.language.as_ref().ok_or_else(|| {
-            anyhow::anyhow!("No language specialist loaded.")
+            anyhow::anyhow!("REFUSE: language specialist is dormant.")
         })?;
         lang.flat_logits(input)
     }
@@ -454,6 +568,12 @@ impl MaslowGate {
     }
 
     pub fn attempt(&mut self, task: &str, required_levels: &[u8]) -> Result<String> {
+        let result = self.attempt_held(task, required_levels);
+        self.release_language();
+        result
+    }
+
+    fn attempt_held(&mut self, task: &str, required_levels: &[u8]) -> Result<String> {
         let wants_language = required_levels.contains(&3);
         let wants_planning = required_levels.contains(&4);
 
@@ -461,18 +581,22 @@ impl MaslowGate {
             return Ok("REFUSE: planning requires language prerequisite (hierarchy violation).".into());
         }
 
-        let lang_cost = 15_000u64;
+        let lang_cost = LANGUAGE_ACTIVATION_COST;
         let plan_cost = 12_000u64;
         let mut activated = Vec::new();
 
         if wants_language {
+            self.language_phase = SpecialistPhase::Eligible;
             if self.inference_budget.saturating_sub(self.core_reserve) >= lang_cost {
                 self.inference_budget -= lang_cost;
+                self.language_phase = SpecialistPhase::Loading;
                 self.ensure_language()?;
+                self.language_phase = SpecialistPhase::Active;
                 if let Some(lang) = &self.language {
                     activated.push(lang.run(task)?);
                 }
             } else {
+                self.language_phase = SpecialistPhase::Dormant;
                 return Ok(format!(
                     "REFUSE: insufficient budget for language (need {}, remaining {}).",
                     lang_cost, self.inference_budget
@@ -481,9 +605,12 @@ impl MaslowGate {
         }
 
         if wants_planning && wants_language {
+            self.planning_phase = SpecialistPhase::Eligible;
             if self.inference_budget.saturating_sub(self.core_reserve) >= plan_cost {
                 self.inference_budget -= plan_cost;
+                self.planning_phase = SpecialistPhase::Loading;
                 self.ensure_planning()?;
+                self.planning_phase = SpecialistPhase::Active;
                 if let Some(plan) = &self.planning {
                     activated.push(plan.run(task)?);
                 }
@@ -538,7 +665,6 @@ fn sibling(path: &Path, suffix: &str) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// Move `tmp` onto `dest`. Returns the backup of the previous `dest`, if there was one.
 fn stage_replace(tmp: &Path, dest: &Path) -> Result<Option<PathBuf>> {
     if dest.exists() {
         let bak = sibling(dest, ".bak");
@@ -570,7 +696,7 @@ mod tests {
     #[test]
     fn restore_trained_weights_when_direct_apply_returns_an_error() -> Result<()> {
         let mut gate = MaslowGate::with_learning_steps(100_000, 0);
-        gate.attempt("The sky is", &[3])?;
+        gate.spawn_language()?;
         let original = std::env::temp_dir().join(format!(
             "maslow_original_{}.safetensors",
             std::process::id()
@@ -585,10 +711,7 @@ mod tests {
         let before = gate.language_logits("The sky is")?;
         let interrupted = gate.with_direct_apply(&other, |gate| {
             let mid = gate.language_logits("The sky is")?;
-            assert!(
-                mismatches(&before, &mid) > 0,
-                "direct apply did not change the live tensor"
-            );
+            assert!(mismatches(&before, &mid) > 0, "direct apply did not change the live tensor");
             anyhow::bail!("interrupted after the write");
         });
         assert!(interrupted.is_err(), "the interrupted body should return an error");
@@ -602,7 +725,7 @@ mod tests {
     #[test]
     fn record_failure_and_restore_weights_when_training_is_interrupted() -> Result<()> {
         let mut gate = MaslowGate::with_learning_steps(100_000, 960);
-        gate.attempt("The sky is", &[3])?;
+        gate.spawn_language()?;
         let before = gate.language_logits("The sky is")?;
         gate.fail_next_training();
         let outcome = gate.train_language(LrStrategy::Constant)?;
@@ -612,6 +735,41 @@ mod tests {
         assert_eq!(gate.remaining_learning_steps(), 0);
         let after = gate.language_logits("The sky is")?;
         assert_eq!(mismatches(&before, &after), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn attempt_releases_the_specialist() -> Result<()> {
+        let mut gate = MaslowGate::with_learning_steps(100_000, 0);
+        let message = gate.attempt("The sky is", &[3])?;
+        assert!(message.contains("Activated"), "{message}");
+        assert_eq!(gate.active_language_parameters(), 0);
+        assert_eq!(gate.language_phase(), SpecialistPhase::Dormant);
+        let refused = gate.language_logits("The sky is").unwrap_err().to_string();
+        assert!(refused.contains("dormant"), "{refused}");
+        Ok(())
+    }
+
+    #[test]
+    fn unloading_drops_parameters_and_reload_matches() -> Result<()> {
+        let mut gate = MaslowGate::with_learning_steps(100_000, 0);
+        gate.spawn_language()?;
+        let params = gate.active_language_parameters();
+        assert_eq!(params, 84_800, "live varmap parameter count");
+        let path = std::env::temp_dir().join(format!("maslow_dormant_{}.safetensors", std::process::id()));
+        gate.save_language_weights(&path)?;
+        let before = gate.language_logits("The sky is")?;
+        gate.release_language();
+        assert_eq!(gate.active_language_parameters(), 0);
+        assert_eq!(gate.active_weight_bytes(), 0);
+        assert_eq!(gate.language_phase(), SpecialistPhase::Dormant);
+        gate.load_language_weights(&path)?;
+        assert_eq!(gate.active_language_parameters(), params);
+        let after = gate.language_logits("The sky is")?;
+        assert_eq!(mismatches(&before, &after), 0);
+        gate.release_language();
+        assert_eq!(gate.active_language_parameters(), 0);
+        let _ = std::fs::remove_file(&path);
         Ok(())
     }
 }
