@@ -75,14 +75,25 @@ fn print_outcome(outcome: &maslow::gate::ExtremeOutcome) {
     println!("  note: {:?}", outcome.note);
 }
 
+fn print_activity(gate: &MaslowGate, label: &str) {
+    println!(
+        "{label}: phase={} active_parameters={} weight_bytes={}",
+        gate.language_phase(),
+        gate.active_language_parameters(),
+        gate.active_weight_bytes()
+    );
+}
+
 fn cmd_save() -> anyhow::Result<()> {
     println!("=== SAVE PROCESS: train once from new weights ===");
     let mut gate = MaslowGate::with_learning_steps(100_000, 960);
-    println!("{}", gate.attempt(PROMPT, &[3])?);
+    gate.spawn_language()?;
+    println!("{}", gate.run_language(PROMPT)?);
     let outcome = gate.train_language(LrStrategy::Constant)?;
     let logits = gate.language_logits(PROMPT)?;
     gate.commit_checkpoint(Path::new(WEIGHTS), Path::new(EXPERIENCE))?;
     let stamped = gate.extreme_outcomes().last().cloned();
+    gate.release_language();
 
     println!("Measured experience:");
     print_outcome(stamped.as_ref().unwrap_or(&outcome));
@@ -91,6 +102,7 @@ fn cmd_save() -> anyhow::Result<()> {
         Err(error) => println!("Experience rule: {error}"),
     }
     println!("Learning steps remaining: {}", gate.remaining_learning_steps());
+    print_activity(&gate, "After save");
     println!("Saved weights: {WEIGHTS}");
     println!("Saved full logits: {LOGITS}");
     println!("Saved experience: {EXPERIENCE}");
@@ -101,11 +113,10 @@ fn cmd_save() -> anyhow::Result<()> {
 }
 
 fn cmd_resume() -> anyhow::Result<()> {
-    println!("=== RESUME PROCESS: continue from the saved checkpoint ===");
+    println!("=== RESUME PROCESS: decide before loading ===");
     let mut gate = MaslowGate::with_learning_steps(100_000, 960);
     gate.load_experience(Path::new(EXPERIENCE))?;
-    gate.load_language_weights(Path::new(WEIGHTS))?;
-    println!("Checkpoint and experience loaded.");
+    print_activity(&gate, "Before decision");
     if let Some(previous) = gate.extreme_outcomes().last() {
         println!("Previous cycle:");
         print_outcome(previous);
@@ -114,11 +125,14 @@ fn cmd_resume() -> anyhow::Result<()> {
         Err(error) => {
             println!("{error}");
             println!("Learning steps remaining: {}", gate.remaining_learning_steps());
-            println!("Checkpoint preserved. No training.");
+            print_activity(&gate, "After refusal");
+            println!("Checkpoint preserved. Specialist stayed dormant.");
             return Ok(());
         }
         Ok(()) => println!("Allocation authorized for another 960 Constant steps."),
     }
+    gate.load_language_weights(Path::new(WEIGHTS))?;
+    print_activity(&gate, "Loaded for learning");
     let outcome = gate.train_language(LrStrategy::Constant)?;
     if outcome.success {
         gate.commit_checkpoint(Path::new(WEIGHTS), Path::new(EXPERIENCE))?;
@@ -131,8 +145,67 @@ fn cmd_resume() -> anyhow::Result<()> {
     if let Some(recorded) = gate.extreme_outcomes().last() {
         print_outcome(recorded);
     }
+    let before_release = gate.language_logits(PROMPT)?;
+    gate.release_language();
+    print_activity(&gate, "Unloaded after learning");
+    gate.load_language_weights(Path::new(WEIGHTS))?;
+    let after_reload = gate.language_logits(PROMPT)?;
+    let (count, max_abs) = mismatches(&before_release, &after_reload)?;
+    println!("Reload mismatches after unload: {count}");
+    println!("Max abs diff: {max_abs:.8e}");
+    gate.release_language();
+    print_activity(&gate, "Dormant again");
+    if count != 0 {
+        anyhow::bail!("FAIL: unloading did not preserve the learned tensor");
+    }
     println!("Learning steps remaining: {}", gate.remaining_learning_steps());
-    println!("Inference budget remaining: {}", gate.remaining());
+    Ok(())
+}
+
+fn cmd_lifecycle() -> anyhow::Result<()> {
+    println!("=== LIFECYCLE: eligibility, load, infer, unload, reload ===");
+    let mut gate = MaslowGate::with_learning_steps(100_000, 960);
+    print_activity(&gate, "Start");
+    let storage_before = std::fs::metadata(WEIGHTS)?.len();
+    println!("Storage bytes: {storage_before}");
+    gate.load_experience(Path::new(EXPERIENCE))?;
+    match gate.learning_decision(960, "Constant", CORPUS_ID) {
+        Ok(()) => println!("Learning decision: authorize. Specialist still dormant."),
+        Err(error) => println!("Learning decision: {error}"),
+    }
+    print_activity(&gate, "After decision");
+    if gate.active_language_parameters() != 0 {
+        anyhow::bail!("FAIL: a decision allocated the specialist");
+    }
+
+    gate.load_language_weights(Path::new(WEIGHTS))?;
+    print_activity(&gate, "Loaded for inference");
+    let first = gate.language_logits(PROMPT)?;
+    println!("Forward while active. Logit count: {}", first.len());
+    gate.release_language();
+    print_activity(&gate, "Unloaded");
+    match gate.language_logits(PROMPT) {
+        Ok(_) => anyhow::bail!("FAIL: a dormant specialist produced logits"),
+        Err(error) => println!("Dormant forward: {error}"),
+    }
+    let storage_after = std::fs::metadata(WEIGHTS)?.len();
+    println!("Storage bytes after unload: {storage_after}");
+    if storage_before != storage_after {
+        anyhow::bail!("FAIL: unloading changed the checkpoint file");
+    }
+
+    gate.load_language_weights(Path::new(WEIGHTS))?;
+    let second = gate.language_logits(PROMPT)?;
+    let (count, max_abs) = mismatches(&first, &second)?;
+    println!("Reload mismatches: {count}");
+    println!("Max abs diff: {max_abs:.8e}");
+    gate.release_language();
+    print_activity(&gate, "Dormant again");
+    if count != 0 || gate.active_language_parameters() != 0 {
+        anyhow::bail!("FAIL: learned weights did not survive unloading");
+    }
+    println!("PASS: the checkpoint survived unloading. Active parameters returned to 0.");
+    println!("This is a dormancy measurement, not a 99.4% result.");
     Ok(())
 }
 
@@ -158,6 +231,8 @@ fn cmd_load() -> anyhow::Result<()> {
     println!("Saved checksum:  {:.8}", checksum(&reference));
     println!("Bitwise mismatches: {count}");
     println!("Max abs diff: {max_abs:.8e}");
+    gate.release_language();
+    print_activity(&gate, "After load check");
     if count == 0 && gate.remaining_learning_steps() == 0 {
         println!("PASS: full output tensor matches. No retraining.");
         Ok(())
@@ -172,17 +247,18 @@ fn cmd_allocate() -> anyhow::Result<()> {
     gate.load_experience(Path::new(EXPERIENCE))?;
     let before = gate.remaining_learning_steps();
     println!("Learning steps available: {before}");
+    print_activity(&gate, "During decision");
     match gate.learning_decision(960, "Constant", CORPUS_ID) {
         Ok(()) => println!("AUTHORIZE from loaded record. This process will not spend the steps."),
         Err(error) => println!("{error}"),
     }
     let after = gate.remaining_learning_steps();
     println!("Learning steps after decision: {after}");
-    if after == before {
-        println!("PASS: the decision did not spend the learning budget.");
+    if after == before && gate.active_language_parameters() == 0 {
+        println!("PASS: the decision did not spend the learning budget or activate a specialist.");
         Ok(())
     } else {
-        anyhow::bail!("FAIL: learning budget changed during a read-only decision");
+        anyhow::bail!("FAIL: a read-only decision allocated resources");
     }
 }
 
@@ -231,6 +307,7 @@ fn cmd_protect() -> anyhow::Result<()> {
     let (count, max_abs) = mismatches(&before, &after)?;
     println!("Bitwise mismatches after failed load: {count}");
     println!("Max abs diff: {max_abs:.8e}");
+    gate.release_language();
     if count == 0 {
         println!("PASS: trained weights unchanged after failed checkpoint load.");
         Ok(())
@@ -243,18 +320,20 @@ fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("save") => cmd_save(),
         Some("resume") => cmd_resume(),
+        Some("lifecycle") => cmd_lifecycle(),
         Some("load") => cmd_load(),
         Some("allocate") => cmd_allocate(),
         Some("errors") => cmd_errors(),
         Some("protect") => cmd_protect(),
         _ => {
             println!("Usage:");
-            println!("  maslow.exe save       train once from new weights");
-            println!("  maslow.exe resume     continue from the saved checkpoint if authorized");
-            println!("  maslow.exe load       new process: compare full logits and experience");
-            println!("  maslow.exe allocate   decide from the loaded record without spending steps");
-            println!("  maslow.exe errors     missing and corrupt checkpoint handling");
-            println!("  maslow.exe protect    corrupt load must not alter trained weights");
+            println!("  maslow.exe save        train once from new weights, then unload");
+            println!("  maslow.exe resume      decide before loading; train only if authorized");
+            println!("  maslow.exe lifecycle   load, infer, unload, and reload the checkpoint");
+            println!("  maslow.exe load        new process: compare full logits and experience");
+            println!("  maslow.exe allocate    decide from the loaded record without spending steps");
+            println!("  maslow.exe errors      missing and corrupt checkpoint handling");
+            println!("  maslow.exe protect     corrupt load must not alter trained weights");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }
