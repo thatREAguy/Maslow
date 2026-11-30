@@ -573,6 +573,24 @@ fn cmd_words_load() -> anyhow::Result<()> {
     }
 }
 
+fn cmd_entity() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_entity(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: entity protocol")
+    }
+}
+
+fn cmd_entity_load() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_entity_load(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: entity reload")
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("save") => cmd_save(),
@@ -641,6 +659,13 @@ fn main() -> anyhow::Result<()> {
                 cmd_words()
             }
         }
+        Some("entity") => {
+            if std::env::args().nth(2).as_deref() == Some("load") {
+                cmd_entity_load()
+            } else {
+                cmd_entity()
+            }
+        }
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -669,6 +694,8 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe lambda load");
             println!("  maslow.exe words");
             println!("  maslow.exe words load");
+            println!("  maslow.exe entity");
+            println!("  maslow.exe entity load");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }

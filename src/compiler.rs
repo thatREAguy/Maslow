@@ -18,6 +18,8 @@ pub use typed::run_lambda;
 pub use typed::run_lambda_load;
 pub use typed::run_words;
 pub use typed::run_words_load;
+pub use typed::run_entity;
+pub use typed::run_entity_load;
 
 #[path = "typed.rs"]
 mod typed;

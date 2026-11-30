@@ -170,6 +170,7 @@ struct Experiment {
     roles: bool,
     point: bool,
     words: bool,
+    entity: bool,
     pointer_weight: f64,
     stem: &'static str,
     command: &'static str,
@@ -178,15 +179,15 @@ struct Experiment {
 }
 
 fn fields_experiment() -> Experiment {
-    Experiment { roles: false, point: false, words: false, pointer_weight: 0.0, stem: "maslow_v0941", command: "fields", corpus_id: "fields_v1", params: TYPED_PARAMS }
+    Experiment { roles: false, point: false, words: false, entity: false, pointer_weight: 0.0, stem: "maslow_v0941", command: "fields", corpus_id: "fields_v1", params: TYPED_PARAMS }
 }
 
 fn roles_experiment() -> Experiment {
-    Experiment { roles: true, point: false, words: false, pointer_weight: 0.0, stem: "maslow_v0942", command: "roles", corpus_id: "roles_v1", params: ROLE_PARAMS }
+    Experiment { roles: true, point: false, words: false, entity: false, pointer_weight: 0.0, stem: "maslow_v0942", command: "roles", corpus_id: "roles_v1", params: ROLE_PARAMS }
 }
 
 fn pointers_experiment() -> Experiment {
-    Experiment { roles: true, point: true, words: false, pointer_weight: 1.0, stem: "maslow_v0943", command: "pointers", corpus_id: "pointers_v1", params: ROLE_PARAMS }
+    Experiment { roles: true, point: true, words: false, entity: false, pointer_weight: 1.0, stem: "maslow_v0943", command: "pointers", corpus_id: "pointers_v1", params: ROLE_PARAMS }
 }
 
 fn lambda_experiment(millis: u32) -> Experiment {
@@ -196,16 +197,22 @@ fn lambda_experiment(millis: u32) -> Experiment {
         500 => ("maslow_v0944_l050", "lambda_0.50", true, 0.50),
         _ => ("maslow_v0944_l100", "lambda_1.00", true, 1.0),
     };
-    Experiment { roles: true, point, words: false, pointer_weight, stem, command: "lambda", corpus_id, params: ROLE_PARAMS }
+    Experiment { roles: true, point, words: false, entity: false, pointer_weight, stem, command: "lambda", corpus_id, params: ROLE_PARAMS }
 }
 
 fn words_experiment() -> Experiment {
-    Experiment { roles: true, point: true, words: true, pointer_weight: 0.50, stem: "maslow_v0945", command: "words", corpus_id: "words_v1", params: ROLE_PARAMS }
+    Experiment { roles: true, point: true, words: true, entity: false, pointer_weight: 0.50, stem: "maslow_v0945", command: "words", corpus_id: "words_v1", params: ROLE_PARAMS }
+}
+
+fn entity_experiment() -> Experiment {
+    Experiment { roles: true, point: true, words: false, entity: true, pointer_weight: 0.50, stem: "maslow_v0946", command: "entity", corpus_id: "entity_v1", params: ROLE_PARAMS }
 }
 
 fn open_model(experiment: Experiment) -> Result<TypedTransformer> {
     if experiment.words {
         Ok(TypedTransformer::with_words(&Device::Cpu)?)
+    } else if experiment.entity {
+        Ok(TypedTransformer::with_entity(&Device::Cpu)?)
     } else if experiment.roles {
         Ok(TypedTransformer::with_roles(&Device::Cpu)?)
     } else {
@@ -272,6 +279,10 @@ pub fn run_words(dir: &Path) -> Result<FieldReport> {
     run_capped(dir, STEP_CAP, &SEEDS, words_experiment(), true)
 }
 
+pub fn run_entity(dir: &Path) -> Result<FieldReport> {
+    run_capped(dir, STEP_CAP, &SEEDS, entity_experiment(), true)
+}
+
 pub fn run_lambda(dir: &Path) -> Result<LambdaReport> {
     run_lambda_capped(dir, STEP_CAP, &SEEDS, true)
 }
@@ -290,6 +301,10 @@ pub fn run_pointers_load(dir: &Path) -> Result<LoadReport> {
 
 pub fn run_words_load(dir: &Path) -> Result<LoadReport> {
     load_stem(dir, "maslow_v0945", "WORDS")
+}
+
+pub fn run_entity_load(dir: &Path) -> Result<LoadReport> {
+    load_stem(dir, "maslow_v0946", "ENTITY")
 }
 
 pub fn run_lambda_load(dir: &Path) -> Result<LoadReport> {
@@ -1244,7 +1259,9 @@ fn audit(corpus: &Corpus) -> bool {
 }
 
 fn print_report(report: &FieldReport) {
-    let title = if report.corpus_id.starts_with("words") {
+    let title = if report.corpus_id.starts_with("entity") {
+        "ENTITY v0.9.4.6"
+    } else if report.corpus_id.starts_with("words") {
         "WORDS v0.9.4.5"
     } else if report.corpus_id.starts_with("lambda") {
         "LAMBDA v0.9.4.4"
@@ -1261,7 +1278,9 @@ fn print_report(report: &FieldReport) {
         report.train_sentences, report.templates, report.chosen_seed, report.stored_facts, report.false_stores
     );
     let parameters = report.seeds.first().map(|seed| seed.parameters).unwrap_or(TYPED_PARAMS);
-    if report.corpus_id.starts_with("words") {
+    if report.corpus_id.starts_with("entity") {
+        println!("Only the entity register stores the token embedding. Pointer weight stays 0.50. Parameters stay {parameters}.");
+    } else if report.corpus_id.starts_with("words") {
         println!("The register stores the token embedding. Pointer weight stays 0.50. Parameters stay {parameters}.");
     } else if report.corpus_id.starts_with("lambda") {
         println!("Pointer weight is {}. Parameters stay {parameters}. Validation cells choose the weight.", report.corpus_id.trim_start_matches("lambda_"));
@@ -1546,6 +1565,37 @@ fn a_one_step_word_run_keeps_the_protocol() {
     assert_eq!(report.hits.familiar_asserts, 64);
     assert!(report.hits.entity_mass > 0.0 && report.hits.context_mass > 0.0 && report.hits.value_mass > 0.0);
     assert!(!dir.join("maslow_v0944_experience.json").exists());
+    assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_entity_register_is_the_only_word_store() {
+    let mut model = TypedTransformer::with_entity(&Device::Cpu).unwrap();
+    seed_roles(&mut model, 1).unwrap();
+    let (entity_token, entity_hidden, other_hidden, other_token) = model.entity_gap("night sky is blue").unwrap();
+    assert!(entity_token < 1e-5, "entity token {entity_token}");
+    assert!(entity_hidden > 1e-3, "entity hidden {entity_hidden}");
+    assert!(other_hidden < 1e-4, "other hidden {other_hidden}");
+    assert!(other_token > 1e-3, "other token {other_token}");
+    assert_eq!(model.parameter_count(), ROLE_PARAMS);
+    assert_eq!(entity_experiment().pointer_weight, 0.50);
+    assert!(!entity_experiment().words);
+}
+
+#[test]
+fn a_one_step_entity_run_keeps_the_protocol() {
+    let dir = std::env::temp_dir().join(format!("maslow_v0946_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("maslow_language.safetensors"), b"sky-checkpoint").unwrap();
+    let report = run_capped(&dir, 1, &SEEDS[..1], entity_experiment(), false).unwrap();
+    assert!(report.protocol_ok, "protocol failed");
+    assert_eq!(report.corpus_id, "entity_v1");
+    assert_eq!(report.seeds[0].parameters, ROLE_PARAMS);
+    assert_eq!(report.seeds[0].optimizer_forwards, 1);
+    assert_eq!(report.hits.familiar_asserts, 64);
+    assert!(!dir.join("maslow_v0945_experience.json").exists());
     assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
     let _ = std::fs::remove_dir_all(&dir);
 }

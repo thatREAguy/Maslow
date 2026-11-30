@@ -41,6 +41,8 @@ pub use fields::run_lambda;
 pub use fields::run_lambda_load;
 pub use fields::run_words;
 pub use fields::run_words_load;
+pub use fields::run_entity;
+pub use fields::run_entity_load;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -86,6 +88,7 @@ struct TypedTransformer {
     head_value: Linear,
     role_q: Option<Tensor>,
     word_store: bool,
+    entity_store: bool,
     varmap: VarMap,
     n_heads: usize,
     head_dim: usize,
@@ -125,6 +128,7 @@ impl TypedTransformer {
             head_value: linear(d_model, 10, vb.pp("head_value"))?,
             role_q: None,
             word_store: false,
+            entity_store: false,
             varmap,
             n_heads,
             head_dim,
@@ -144,6 +148,12 @@ impl TypedTransformer {
     fn with_words(device: &Device) -> candle_core::Result<Self> {
         let mut model = Self::with_roles(device)?;
         model.word_store = true;
+        Ok(model)
+    }
+
+    fn with_entity(device: &Device) -> candle_core::Result<Self> {
+        let mut model = Self::with_roles(device)?;
+        model.entity_store = true;
         Ok(model)
     }
 
@@ -381,8 +391,16 @@ impl TypedTransformer {
     fn role_bundle(&self, token_ids: &Tensor, hidden: &Tensor, lengths: &[usize]) -> candle_core::Result<(Tensor, Tensor)> {
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
         let weights = role_weights(hidden, role_q, lengths)?;
-        let content = if self.word_store { self.token_embed.forward(token_ids)? } else { hidden.clone() };
-        Ok((weights.matmul(&content)?, weights))
+        let contextual = weights.matmul(hidden)?;
+        let registers = if self.word_store {
+            weights.matmul(&self.token_embed.forward(token_ids)?)?
+        } else if self.entity_store {
+            let tokens = weights.matmul(&self.token_embed.forward(token_ids)?)?;
+            Tensor::cat(&[&contextual.narrow(1, 0, 1)?, &tokens.narrow(1, 1, 1)?, &contextual.narrow(1, 2, 3)?], 1)?
+        } else {
+            contextual
+        };
+        Ok((registers, weights))
     }
 
     fn role_peaks(&self, sentences: &[&str]) -> candle_core::Result<Vec<[usize; 5]>> {
@@ -433,6 +451,24 @@ impl TypedTransformer {
         let token_gap = mean_abs_diff(&registers, &weights.matmul(&tokens)?)?;
         let hidden_gap = mean_abs_diff(&registers, &weights.matmul(&hidden)?)?;
         Ok((token_gap, hidden_gap))
+    }
+
+    #[cfg(test)]
+    fn entity_gap(&self, sentence: &str) -> candle_core::Result<(f32, f32, f32, f32)> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &lengths)?;
+        let tokens = weights.matmul(&self.token_embed.forward(&ids)?)?;
+        let contextual = weights.matmul(&hidden)?;
+        let registers = self.role_registers(&ids, &hidden, &lengths)?;
+        let entity_token = mean_abs_diff(&registers.narrow(1, 1, 1)?, &tokens.narrow(1, 1, 1)?)?;
+        let entity_hidden = mean_abs_diff(&registers.narrow(1, 1, 1)?, &contextual.narrow(1, 1, 1)?)?;
+        let other_hidden = mean_abs_diff(&registers.narrow(1, 0, 1)?, &contextual.narrow(1, 0, 1)?)?
+            + mean_abs_diff(&registers.narrow(1, 2, 3)?, &contextual.narrow(1, 2, 3)?)?;
+        let other_token = mean_abs_diff(&registers.narrow(1, 0, 1)?, &tokens.narrow(1, 0, 1)?)?
+            + mean_abs_diff(&registers.narrow(1, 2, 3)?, &tokens.narrow(1, 2, 3)?)?;
+        Ok((entity_token, entity_hidden, other_hidden, other_token))
     }
 }
 
