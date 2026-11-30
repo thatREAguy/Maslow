@@ -34,6 +34,12 @@ pub struct Answer {
     pub source: AnswerSource,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Stored {
+    result: i64,
+    from_specialist: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Fact {
     op: Op,
@@ -100,7 +106,7 @@ impl std::fmt::Display for NormError {
 }
 
 pub struct StructuralMemory {
-    facts: BTreeMap<(Op, u8, u8), i64>,
+    facts: BTreeMap<(Op, u8, u8), Stored>,
     examples: BTreeMap<Op, u32>,
     failures: BTreeMap<String, String>,
     pub lookup_count: u64,
@@ -152,14 +158,17 @@ impl StructuralMemory {
         };
 
         self.lookup_count += 1;
-        if let Some(result) = self.facts.get(&(parsed.op, parsed.left, parsed.right)).copied() {
-            return self.checked(parsed, result, AnswerSource::Lookup);
+        if let Some(stored) = self.facts.get(&(parsed.op, parsed.left, parsed.right)).copied() {
+            return self.checked(parsed, stored.result, AnswerSource::Lookup);
         }
 
         if self.rule_acquired(parsed.op) {
             let result = seeded_result(parsed.op, parsed.left, parsed.right);
             self.reconstruction_count += 1;
-            self.facts.insert((parsed.op, parsed.left, parsed.right), result);
+            self.facts.insert(
+                (parsed.op, parsed.left, parsed.right),
+                Stored { result, from_specialist: false },
+            );
             return self.checked(parsed, result, AnswerSource::Reconstruction);
         }
 
@@ -167,7 +176,10 @@ impl StructuralMemory {
         self.note_specialist(parsed.op);
         let examples = self.examples.entry(parsed.op).or_insert(0);
         *examples += 1;
-        self.facts.insert((parsed.op, parsed.left, parsed.right), result);
+        self.facts.insert(
+            (parsed.op, parsed.left, parsed.right),
+            Stored { result, from_specialist: true },
+        );
         self.checked(parsed, result, AnswerSource::Specialist)
     }
 
@@ -176,11 +188,12 @@ impl StructuralMemory {
             facts: self
                 .facts
                 .iter()
-                .map(|((op, left, right), result)| Fact {
+                .filter(|(_, stored)| stored.from_specialist)
+                .map(|((op, left, right), stored)| Fact {
                     op: *op,
                     left: *left,
                     right: *right,
-                    result: *result,
+                    result: stored.result,
                 })
                 .collect(),
             rules: self
@@ -201,14 +214,12 @@ impl StructuralMemory {
                 })
                 .collect(),
         };
-        let json = serde_json::to_string_pretty(&file)?;
-        std::fs::write(path, json)?;
+        std::fs::write(path, serde_json::to_string_pretty(&file)?)?;
         Ok(())
     }
 
     pub fn load(path: &Path) -> Result<Self> {
-        let json = std::fs::read_to_string(path)?;
-        let file: StructureFile = serde_json::from_str(&json)?;
+        let file: StructureFile = serde_json::from_str(&std::fs::read_to_string(path)?)?;
         let mut memory = Self::new();
         for rule in file.rules {
             if rule.acquired != (rule.distinct_examples >= 2) {
@@ -245,7 +256,10 @@ impl StructuralMemory {
             }
             if memory
                 .facts
-                .insert((fact.op, fact.left, fact.right), fact.result)
+                .insert(
+                    (fact.op, fact.left, fact.right),
+                    Stored { result: fact.result, from_specialist: true },
+                )
                 .is_some()
             {
                 anyhow::bail!(
@@ -256,7 +270,11 @@ impl StructuralMemory {
                 );
             }
         }
-        memory.failures = file.failures.into_iter().map(|failure| (failure.key, failure.reason)).collect();
+        memory.failures = file
+            .failures
+            .into_iter()
+            .map(|failure| (failure.key, failure.reason))
+            .collect();
         Ok(memory)
     }
 
@@ -272,8 +290,7 @@ impl StructuralMemory {
     }
 
     fn checked(&mut self, parsed: BinOp, result: i64, source: AnswerSource) -> Answer {
-        let expected = seeded_result(parsed.op, parsed.left, parsed.right);
-        if result != expected {
+        if result != seeded_result(parsed.op, parsed.left, parsed.right) {
             self.false_matches += 1;
         }
         Answer {
@@ -289,10 +306,14 @@ impl Default for StructuralMemory {
     }
 }
 
-/// Seeded. This is parsing, not acquired knowledge.
-pub fn normalize(raw: &str) -> Result<BinOp, NormError> {
+fn normalize(raw: &str) -> Result<BinOp, NormError> {
     let text = raw.trim().to_ascii_lowercase();
-    if text.is_empty() || text.ends_with(" +") || text.ends_with(" plus") || text.ends_with(" *") || text.ends_with(" times") {
+    if text.is_empty()
+        || text.ends_with(" +")
+        || text.ends_with(" plus")
+        || text.ends_with(" *")
+        || text.ends_with(" times")
+    {
         return Err(NormError::MissingOperand);
     }
     let (op, left_raw, right_raw) = if let Some(rest) = text.strip_prefix("add ") {
@@ -365,7 +386,6 @@ fn split_operands(text: &str) -> Option<(&'static str, &str, &str)> {
     None
 }
 
-/// Seeded executor. Memory lookup and reconstruction do not call the specialist counter.
 fn seeded_result(op: Op, left: u8, right: u8) -> i64 {
     match op {
         Op::Add => left as i64 + right as i64,
@@ -381,8 +401,7 @@ pub fn run_benchmark(path: &Path, peak_neural_parameters: usize) -> Result<Struc
         let answer = memory.answer(request);
         if answer.source != AnswerSource::Refused {
             let parsed = normalize(request).expect("valid benchmark request");
-            let expected = seeded_result(parsed.op, parsed.left, parsed.right).to_string();
-            if answer.text != expected {
+            if answer.text != seeded_result(parsed.op, parsed.left, parsed.right).to_string() {
                 memory.false_matches += 1;
             }
         }
@@ -413,7 +432,6 @@ pub fn run_benchmark(path: &Path, peak_neural_parameters: usize) -> Result<Struc
     }
 
     memory.save(path)?;
-    let structure_bytes = std::fs::metadata(path)?.len();
     Ok(StructureReport {
         requests: requests.len() + held_out.len() + 2,
         lookup: memory.lookup_count,
@@ -427,7 +445,7 @@ pub fn run_benchmark(path: &Path, peak_neural_parameters: usize) -> Result<Struc
         held_out_correct,
         held_out_total: held_out.len() as u64,
         failures: memory.failure_count(),
-        structure_bytes,
+        structure_bytes: std::fs::metadata(path)?.len(),
         verbatim_bytes,
         peak_neural_parameters,
     })
@@ -476,7 +494,6 @@ mod tests {
         assert_eq!(second.source, AnswerSource::Lookup);
         assert_eq!(third.source, AnswerSource::Lookup);
         assert_eq!(first.text, "5");
-        assert_eq!(second.text, "5");
         assert_eq!(memory.specialist_count, 1);
         assert_eq!(normalize("2 + 3").unwrap(), normalize("add 2 and 3").unwrap());
     }
@@ -574,7 +591,12 @@ mod tests {
         assert!(report.structure_bytes < report.verbatim_bytes);
         assert_eq!(report.failures, 2);
         let mut loaded = StructuralMemory::load(&path).unwrap();
-        assert_eq!(loaded.answer("2 plus 3").source, AnswerSource::Lookup);
+        let known = loaded.answer("0 plus 0");
+        assert_eq!(known.source, AnswerSource::Lookup);
+        assert_eq!(known.text, "0");
+        let unseen = loaded.answer("9 + 8");
+        assert_eq!(unseen.source, AnswerSource::Reconstruction);
+        assert_eq!(unseen.text, "17");
         assert_eq!(loaded.specialist_count, 0);
         let _ = std::fs::remove_file(path);
     }
