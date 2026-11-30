@@ -90,6 +90,14 @@ impl MaslowGate {
         Ok(())
     }
 
+    /// Full output logits of the retained language specialist. No training.
+    pub fn language_logits(&self, input: &str) -> Result<Vec<f32>> {
+        let lang = self.language.as_ref().ok_or_else(|| {
+            anyhow::anyhow!("No language specialist loaded.")
+        })?;
+        lang.flat_logits(input)
+    }
+
     /// Snap an extreme outcome (massive success or failure) for reconstructive memory.
     pub fn snap_extreme(&mut self, outcome: &str) {
         self.extreme_outcomes.push(outcome.to_string());
