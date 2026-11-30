@@ -1,4 +1,4 @@
-//! Maslow Gate v0.5.2 — persistent specialist ownership + hierarchical prerequisites + gate-owned training
+//! Maslow Gate v0.5.3 — persistent specialist ownership + training + restart persistence
 
 use crate::specialists::{
     language::{LanguageSpecialist, LrStrategy},
@@ -6,6 +6,7 @@ use crate::specialists::{
     Specialist,
 };
 use anyhow::Result;
+use std::path::Path;
 
 pub struct MaslowGate {
     inference_budget: u64,
@@ -13,6 +14,7 @@ pub struct MaslowGate {
     core_reserve: u64,
     language: Option<LanguageSpecialist>,
     planning: Option<PlanningSpecialist>,
+    extreme_outcomes: Vec<String>,
 }
 
 impl MaslowGate {
@@ -27,6 +29,7 @@ impl MaslowGate {
             core_reserve: 1_000,
             language: None,
             planning: None,
+            extreme_outcomes: Vec::new(),
         }
     }
 
@@ -68,6 +71,34 @@ impl MaslowGate {
         lang.train_with_strategy_report(strategy)
     }
 
+    /// Save retained language specialist weights for restart persistence.
+    pub fn save_language_weights(&self, path: &Path) -> Result<()> {
+        if let Some(lang) = &self.language {
+            lang.save_weights(path)?;
+            Ok(())
+        } else {
+            anyhow::bail!("No language specialist to save.")
+        }
+    }
+
+    /// Load weights into the retained language specialist (creates it if needed).
+    pub fn load_language_weights(&mut self, path: &Path) -> Result<()> {
+        self.ensure_language()?;
+        if let Some(lang) = &mut self.language {
+            lang.load_weights(path)?;
+        }
+        Ok(())
+    }
+
+    /// Snap an extreme outcome (massive success or failure) for reconstructive memory.
+    pub fn snap_extreme(&mut self, outcome: &str) {
+        self.extreme_outcomes.push(outcome.to_string());
+    }
+
+    pub fn extreme_outcomes(&self) -> &[String] {
+        &self.extreme_outcomes
+    }
+
     pub fn attempt(&mut self, task: &str, required_levels: &[u8]) -> Result<String> {
         let wants_language = required_levels.contains(&3);
         let wants_planning = required_levels.contains(&4);
@@ -80,7 +111,6 @@ impl MaslowGate {
         let plan_cost = 12_000u64;
         let mut activated = Vec::new();
 
-        // Language: deduct before execution
         if wants_language {
             if self.inference_budget.saturating_sub(self.core_reserve) >= lang_cost {
                 self.inference_budget -= lang_cost;
@@ -96,7 +126,6 @@ impl MaslowGate {
             }
         }
 
-        // Planning: only if language was requested and budget allows
         if wants_planning && wants_language {
             if self.inference_budget.saturating_sub(self.core_reserve) >= plan_cost {
                 self.inference_budget -= plan_cost;
