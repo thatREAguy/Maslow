@@ -116,6 +116,18 @@ impl TinyTransformer {
         self.lm_head.forward(&x)
     }
 
+    pub fn flat_logits(&self, input_bytes: &[u8]) -> CandleResult<Vec<f32>> {
+        if input_bytes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let seq = input_bytes.len().min(self.max_seq);
+        let bytes: Vec<u32> = input_bytes.iter().take(seq).map(|&b| b as u32).collect();
+        let ids = Tensor::new(&bytes[..], &Device::Cpu)?.unsqueeze(0)?;
+        let logits = self.forward(&ids)?;
+        let n = logits.elem_count();
+        logits.reshape((n,))?.to_vec1::<f32>()
+    }
+
     pub fn train_with_strategy(&mut self, text: &str, epochs: usize, steps_per_epoch: usize, strategy: LrStrategy) -> CandleResult<(Vec<f64>, Vec<f64>)> {
         let device = Device::Cpu;
         let mut losses = Vec::new();
@@ -278,6 +290,10 @@ impl LanguageSpecialist {
     pub fn load_weights(&mut self, path: &Path) -> Result<()> {
         self.model.load_weights(path)?;
         Ok(())
+    }
+
+    pub fn flat_logits(&self, input: &str) -> Result<Vec<f32>> {
+        Ok(self.model.flat_logits(input.as_bytes())?)
     }
 }
 
