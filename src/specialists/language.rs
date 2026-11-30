@@ -478,9 +478,6 @@ impl Specialist for LanguageSpecialist {
 
     fn run(&self, input: &str) -> Result<String> {
         let next = self.model.predict_next_byte_greedy(input.as_bytes())?;
-        Ok(format!(
-            "Byte-level transformer: '{}' → next-byte {:?}",
-            input, next as char
-        ))
+        Ok(format!("Byte-level transformer: '{}' → next-byte {next}", input))
     }
 }

@@ -785,12 +785,22 @@ fn stage_replace(tmp: &Path, dest: &Path) -> Result<Option<PathBuf>> {
 fn next_byte(logits: &[f32], seq: usize) -> u8 {
     let start = (seq - 1) * 256;
     let row = &logits[start..start + 256];
-    let (index, _) = row
-        .iter()
-        .enumerate()
-        .max_by(|left, right| left.1.partial_cmp(right.1).unwrap_or(std::cmp::Ordering::Equal))
-        .unwrap_or((0, &0.0));
-    index as u8
+    let mut best_index = 0usize;
+    let mut best = f32::NEG_INFINITY;
+    for (index, value) in row.iter().enumerate() {
+        if *value > best {
+            best = *value;
+            best_index = index;
+        }
+    }
+    best_index as u8
+}
+
+#[cfg(test)]
+fn byte_from_attempt(message: &str) -> Option<u8> {
+    let rest = message.rsplit("next-byte ").next()?;
+    let digits: String = rest.chars().take_while(|ch| ch.is_ascii_digit()).collect();
+    digits.parse().ok()
 }
 
 #[cfg(test)]
@@ -899,8 +909,9 @@ mod tests {
         assert!(gate.registry()[0].checkpoint.is_some());
         assert_eq!(gate.registry()[1].phase, SpecialistPhase::Dormant);
         let message = gate.attempt("The sky is", &[3])?;
-        assert!(
-            message.contains(&format!("{:?}", expected as char)),
+        assert_eq!(
+            byte_from_attempt(&message),
+            Some(expected),
             "ordinary request did not use the checkpoint: {message}"
         );
         assert_eq!(gate.active_language_parameters(), 0);
@@ -911,6 +922,18 @@ mod tests {
         gate.release_language();
         let _ = std::fs::remove_file(&path);
         Ok(())
+    }
+
+    #[test]
+    fn a_nonprinting_byte_is_compared_as_a_number() {
+        let byte = 0x8du8;
+        let old_inner = format!("Byte-level transformer: 'The sky is' → next-byte {:?}", byte as char);
+        let old_message = format!("Activated. Remaining: 81000. Results: {:?}", vec![old_inner]);
+        let needle = format!("{:?}", byte as char);
+        assert!(!old_message.contains(&needle), "double Debug hides {needle}: {old_message}");
+        let inner = format!("Byte-level transformer: 'The sky is' → next-byte {byte}");
+        let message = format!("Activated. Remaining: 81000. Results: {:?}", vec![inner]);
+        assert_eq!(byte_from_attempt(&message), Some(byte));
     }
 
     #[test]
