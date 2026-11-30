@@ -43,6 +43,8 @@ pub use fields::run_words;
 pub use fields::run_words_load;
 pub use fields::run_entity;
 pub use fields::run_entity_load;
+pub use fields::run_local;
+pub use fields::run_local_load;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -89,6 +91,7 @@ struct TypedTransformer {
     role_q: Option<Tensor>,
     word_store: bool,
     entity_store: bool,
+    local_store: bool,
     varmap: VarMap,
     n_heads: usize,
     head_dim: usize,
@@ -129,6 +132,7 @@ impl TypedTransformer {
             role_q: None,
             word_store: false,
             entity_store: false,
+            local_store: false,
             varmap,
             n_heads,
             head_dim,
@@ -154,6 +158,12 @@ impl TypedTransformer {
     fn with_entity(device: &Device) -> candle_core::Result<Self> {
         let mut model = Self::with_roles(device)?;
         model.entity_store = true;
+        Ok(model)
+    }
+
+    fn with_local(device: &Device) -> candle_core::Result<Self> {
+        let mut model = Self::with_roles(device)?;
+        model.local_store = true;
         Ok(model)
     }
 
@@ -397,10 +407,65 @@ impl TypedTransformer {
         } else if self.entity_store {
             let tokens = weights.matmul(&self.token_embed.forward(token_ids)?)?;
             Tensor::cat(&[&contextual.narrow(1, 0, 1)?, &tokens.narrow(1, 1, 1)?, &contextual.narrow(1, 2, 3)?], 1)?
+        } else if self.local_store {
+            let lexical = weights.matmul(&self.local_content(token_ids, lengths)?)?;
+            Tensor::cat(
+                &[
+                    &contextual.narrow(1, 0, 1)?,
+                    &lexical.narrow(1, 1, 1)?,
+                    &contextual.narrow(1, 2, 1)?,
+                    &lexical.narrow(1, 3, 2)?,
+                ],
+                1,
+            )?
         } else {
             contextual
         };
         Ok((registers, weights))
+    }
+
+    fn local_content(&self, token_ids: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+        let (batch, seq) = token_ids.dims2()?;
+        let ids = token_ids.to_vec2::<u32>()?;
+        let mut words: Vec<(usize, usize, usize)> = Vec::new();
+        let mut index = vec![0u32; batch * seq];
+        for (row, len) in lengths.iter().enumerate() {
+            let mut cursor = 0usize;
+            while cursor < *len {
+                if ids[row][cursor] == b' ' as u32 {
+                    cursor += 1;
+                    continue;
+                }
+                let start = cursor;
+                while cursor < *len && ids[row][cursor] != b' ' as u32 {
+                    cursor += 1;
+                }
+                let slot = words.len() as u32 + 1;
+                for pos in start..cursor {
+                    index[row * seq + pos] = slot;
+                }
+                words.push((row, start, cursor));
+            }
+        }
+        let device = token_ids.device();
+        let mut rows = vec![Tensor::zeros((64,), DType::F32, device)?];
+        if !words.is_empty() {
+            let width = words.iter().map(|(_, start, end)| end - start).max().unwrap_or(1);
+            let mut packed = vec![0u32; words.len() * width];
+            for (n, (row, start, end)) in words.iter().enumerate() {
+                for (offset, pos) in (*start..*end).enumerate() {
+                    packed[n * width + offset] = ids[*row][pos];
+                }
+            }
+            let packed = Tensor::from_vec(packed, (words.len(), width), device)?;
+            let hidden = self.backbone(&packed)?;
+            for (n, (_, start, end)) in words.iter().enumerate() {
+                rows.push(hidden.i((n, *end - *start - 1))?);
+            }
+        }
+        let table = Tensor::stack(&rows, 0)?;
+        let index = Tensor::from_vec(index, (batch * seq,), device)?;
+        Ok(table.index_select(&index, 0)?.reshape((batch, seq, 64))?)
     }
 
     fn role_peaks(&self, sentences: &[&str]) -> candle_core::Result<Vec<[usize; 5]>> {
@@ -469,6 +534,30 @@ impl TypedTransformer {
         let other_token = mean_abs_diff(&registers.narrow(1, 0, 1)?, &tokens.narrow(1, 0, 1)?)?
             + mean_abs_diff(&registers.narrow(1, 2, 3)?, &tokens.narrow(1, 2, 3)?)?;
         Ok((entity_token, entity_hidden, other_hidden, other_token))
+    }
+
+    #[cfg(test)]
+    fn local_check(&self, night: &str, day: &str) -> candle_core::Result<(f32, f32, f32, f32)> {
+        let (night_ids, night_lengths) = batch_token_ids(&[night], self.max_seq)?;
+        let (day_ids, day_lengths) = batch_token_ids(&[day], self.max_seq)?;
+        let night_local = self.local_content(&night_ids, &night_lengths)?;
+        let day_local = self.local_content(&day_ids, &day_lengths)?;
+        let same_word = mean_abs_diff(&night_local.i((0, 6))?, &night_local.i((0, 8))?)?;
+        let same_sky = mean_abs_diff(&night_local.i((0, 8))?, &day_local.i((0, 6))?)?;
+        let different = mean_abs_diff(&night_local.i((0, 8))?, &night_local.i((0, 0))?)?;
+        let night_hidden = self.backbone(&night_ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&night_hidden, role_q, &night_lengths)?;
+        let registers = self.role_registers(&night_ids, &night_hidden, &night_lengths)?;
+        let contextual = weights.matmul(&night_hidden)?;
+        let lexical = weights.matmul(&night_local)?;
+        let op_gap = mean_abs_diff(&registers.narrow(1, 0, 1)?, &contextual.narrow(1, 0, 1)?)?;
+        let entity_gap = mean_abs_diff(&registers.narrow(1, 1, 1)?, &lexical.narrow(1, 1, 1)?)?;
+        let leaked = mean_abs_diff(&registers.narrow(1, 1, 1)?, &contextual.narrow(1, 1, 1)?)?;
+        if op_gap > 1e-5 || entity_gap > 1e-5 || leaked < 1e-3 {
+            candle_core::bail!("register split op {op_gap} entity {entity_gap} leaked {leaked}");
+        }
+        Ok((same_word, same_sky, different, leaked))
     }
 }
 
