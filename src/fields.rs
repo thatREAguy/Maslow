@@ -169,6 +169,7 @@ pub struct LoadReport {
 struct Experiment {
     roles: bool,
     point: bool,
+    words: bool,
     pointer_weight: f64,
     stem: &'static str,
     command: &'static str,
@@ -177,15 +178,15 @@ struct Experiment {
 }
 
 fn fields_experiment() -> Experiment {
-    Experiment { roles: false, point: false, pointer_weight: 0.0, stem: "maslow_v0941", command: "fields", corpus_id: "fields_v1", params: TYPED_PARAMS }
+    Experiment { roles: false, point: false, words: false, pointer_weight: 0.0, stem: "maslow_v0941", command: "fields", corpus_id: "fields_v1", params: TYPED_PARAMS }
 }
 
 fn roles_experiment() -> Experiment {
-    Experiment { roles: true, point: false, pointer_weight: 0.0, stem: "maslow_v0942", command: "roles", corpus_id: "roles_v1", params: ROLE_PARAMS }
+    Experiment { roles: true, point: false, words: false, pointer_weight: 0.0, stem: "maslow_v0942", command: "roles", corpus_id: "roles_v1", params: ROLE_PARAMS }
 }
 
 fn pointers_experiment() -> Experiment {
-    Experiment { roles: true, point: true, pointer_weight: 1.0, stem: "maslow_v0943", command: "pointers", corpus_id: "pointers_v1", params: ROLE_PARAMS }
+    Experiment { roles: true, point: true, words: false, pointer_weight: 1.0, stem: "maslow_v0943", command: "pointers", corpus_id: "pointers_v1", params: ROLE_PARAMS }
 }
 
 fn lambda_experiment(millis: u32) -> Experiment {
@@ -195,7 +196,25 @@ fn lambda_experiment(millis: u32) -> Experiment {
         500 => ("maslow_v0944_l050", "lambda_0.50", true, 0.50),
         _ => ("maslow_v0944_l100", "lambda_1.00", true, 1.0),
     };
-    Experiment { roles: true, point, pointer_weight, stem, command: "lambda", corpus_id, params: ROLE_PARAMS }
+    Experiment { roles: true, point, words: false, pointer_weight, stem, command: "lambda", corpus_id, params: ROLE_PARAMS }
+}
+
+fn words_experiment() -> Experiment {
+    Experiment { roles: true, point: true, words: true, pointer_weight: 0.50, stem: "maslow_v0945", command: "words", corpus_id: "words_v1", params: ROLE_PARAMS }
+}
+
+fn open_model(experiment: Experiment) -> Result<TypedTransformer> {
+    if experiment.words {
+        Ok(TypedTransformer::with_words(&Device::Cpu)?)
+    } else if experiment.roles {
+        Ok(TypedTransformer::with_roles(&Device::Cpu)?)
+    } else {
+        Ok(TypedTransformer::new(&Device::Cpu)?)
+    }
+}
+
+fn empty_hits() -> RegisterHits {
+    RegisterHits { familiar_asserts: 0, value_on_color: 0, entity_on_word: 0, context_on_word: 0, value_on_last: 0, entity_mass: 0.0, context_mass: 0.0, value_mass: 0.0 }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -213,6 +232,9 @@ pub struct RegisterHits {
     pub entity_on_word: u32,
     pub context_on_word: u32,
     pub value_on_last: u32,
+    pub entity_mass: f32,
+    pub context_mass: f32,
+    pub value_mass: f32,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -246,6 +268,10 @@ pub fn run_pointers(dir: &Path) -> Result<FieldReport> {
     run_capped(dir, STEP_CAP, &SEEDS, pointers_experiment(), true)
 }
 
+pub fn run_words(dir: &Path) -> Result<FieldReport> {
+    run_capped(dir, STEP_CAP, &SEEDS, words_experiment(), true)
+}
+
 pub fn run_lambda(dir: &Path) -> Result<LambdaReport> {
     run_lambda_capped(dir, STEP_CAP, &SEEDS, true)
 }
@@ -260,6 +286,10 @@ pub fn run_roles_load(dir: &Path) -> Result<LoadReport> {
 
 pub fn run_pointers_load(dir: &Path) -> Result<LoadReport> {
     load_stem(dir, "maslow_v0943", "POINTERS")
+}
+
+pub fn run_words_load(dir: &Path) -> Result<LoadReport> {
+    load_stem(dir, "maslow_v0945", "WORDS")
 }
 
 pub fn run_lambda_load(dir: &Path) -> Result<LoadReport> {
@@ -406,7 +436,7 @@ fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64], experiment: Experiment, 
 }
 
 fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32, experiment: Experiment) -> Result<SeedReport> {
-    let mut model = if experiment.roles { TypedTransformer::with_roles(&Device::Cpu)? } else { TypedTransformer::new(&Device::Cpu)? };
+    let mut model = open_model(experiment)?;
     if experiment.roles {
         seed_roles(&mut model, seed)?;
     } else {
@@ -514,13 +544,13 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32, experiment:
 }
 
 fn score_chosen(dir: &Path, corpus: &Corpus, seed: u64, experiment: Experiment) -> Result<(SnapshotScores, SnapshotScores, Structures, u64, Vec<PeakNote>, RegisterHits)> {
-    let mut model = if experiment.roles { TypedTransformer::with_roles(&Device::Cpu)? } else { TypedTransformer::new(&Device::Cpu)? };
+    let mut model = open_model(experiment)?;
     let start = model.forward_count();
     model.load_weights(&weight_path(dir, seed, "val", experiment.stem))?;
     let predictions = predict(&model, &corpus.train)?;
     let structures = store_verified(corpus, seed, &predictions);
     let val_checkpoint = snapshot(&model, corpus)?;
-    let (peaks, hits) = if experiment.roles { (probe_peaks(&model, corpus)?, register_hits(&model, corpus)?) } else { (Vec::new(), RegisterHits { familiar_asserts: 0, value_on_color: 0, entity_on_word: 0, context_on_word: 0, value_on_last: 0 }) };
+    let (peaks, hits) = if experiment.roles { (probe_peaks(&model, corpus)?, register_hits(&model, corpus)?) } else { (Vec::new(), empty_hits()) };
     model.load_weights(&weight_path(dir, seed, "train", experiment.stem))?;
     let train_checkpoint = snapshot(&model, corpus)?;
     Ok((val_checkpoint, train_checkpoint, structures, model.forward_count() - start, peaks, hits))
@@ -551,7 +581,19 @@ fn register_hits(model: &TypedTransformer, corpus: &Corpus) -> Result<RegisterHi
     let rows: Vec<&Row> = corpus.familiar.iter().filter(|row| row.kind == Kind::Assert).collect();
     let refs: Vec<&str> = rows.iter().map(|row| row.sentence.as_str()).collect();
     let peaks = model.role_peaks(&refs)?;
-    let mut hits = RegisterHits { familiar_asserts: rows.len() as u32, value_on_color: 0, entity_on_word: 0, context_on_word: 0, value_on_last: 0 };
+    let spans: Vec<[(usize, usize); 3]> = rows.iter().map(|row| content_spans(row)).collect();
+    let mass = model.span_mass(&refs, &spans)?;
+    let mean = |slot: usize| mass.iter().map(|row| row[slot]).sum::<f32>() / mass.len().max(1) as f32;
+    let mut hits = RegisterHits {
+        familiar_asserts: rows.len() as u32,
+        value_on_color: 0,
+        entity_on_word: 0,
+        context_on_word: 0,
+        value_on_last: 0,
+        entity_mass: mean(0),
+        context_mass: mean(1),
+        value_mass: mean(2),
+    };
     for (row, slot) in rows.iter().zip(peaks) {
         let entity = row.key.split('|').next().unwrap_or("");
         let context = match row.key.split('|').nth(1).unwrap_or("") {
@@ -1202,7 +1244,9 @@ fn audit(corpus: &Corpus) -> bool {
 }
 
 fn print_report(report: &FieldReport) {
-    let title = if report.corpus_id.starts_with("lambda") {
+    let title = if report.corpus_id.starts_with("words") {
+        "WORDS v0.9.4.5"
+    } else if report.corpus_id.starts_with("lambda") {
         "LAMBDA v0.9.4.4"
     } else if report.corpus_id.starts_with("pointers") {
         "POINTERS v0.9.4.3"
@@ -1217,7 +1261,9 @@ fn print_report(report: &FieldReport) {
         report.train_sentences, report.templates, report.chosen_seed, report.stored_facts, report.false_stores
     );
     let parameters = report.seeds.first().map(|seed| seed.parameters).unwrap_or(TYPED_PARAMS);
-    if report.corpus_id.starts_with("lambda") {
+    if report.corpus_id.starts_with("words") {
+        println!("The register stores the token embedding. Pointer weight stays 0.50. Parameters stay {parameters}.");
+    } else if report.corpus_id.starts_with("lambda") {
         println!("Pointer weight is {}. Parameters stay {parameters}. Validation cells choose the weight.", report.corpus_id.trim_start_matches("lambda_"));
     } else if report.corpus_id.starts_with("pointers") {
         println!("Pointer loss on the entity, context, and color words. Parameters stay {parameters}. No new weights.");
@@ -1241,6 +1287,10 @@ fn print_report(report: &FieldReport) {
         println!(
             "Familiar asserts: value on the color word {}/{}, entity on its word {}/{}, context on its word {}/{}, value still on the last token {}/{}.",
             report.hits.value_on_color, report.hits.familiar_asserts, report.hits.entity_on_word, report.hits.familiar_asserts, report.hits.context_on_word, report.hits.familiar_asserts, report.hits.value_on_last, report.hits.familiar_asserts
+        );
+        println!(
+            "Attention inside the word: entity {:.3} context {:.3} value {:.3}. Mass does not choose the seed.",
+            report.hits.entity_mass, report.hits.context_mass, report.hits.value_mass
         );
         println!("Register peaks on one pair of each kind. The character is the token that register attended to.");
         let mut current = "";
@@ -1462,6 +1512,40 @@ fn a_one_step_lambda_sweep_keeps_validation_in_charge() {
     assert_eq!(report.chosen_millis, winning_weight(&report.arms.iter().map(|arm| (arm_val(arm), weight_millis(arm))).collect::<Vec<_>>()).unwrap());
     assert!(report.arms.iter().all(|arm| arm.seeds[0].parameters == ROLE_PARAMS));
     assert!(!dir.join("maslow_v0943_experience.json").exists());
+    assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_word_register_stores_the_token_not_the_context() {
+    let mut words = TypedTransformer::with_words(&Device::Cpu).unwrap();
+    let mut roles = TypedTransformer::with_roles(&Device::Cpu).unwrap();
+    seed_roles(&mut words, 1).unwrap();
+    seed_roles(&mut roles, 1).unwrap();
+    let (token_gap, hidden_gap) = words.store_gap("night sky is blue").unwrap();
+    assert!(token_gap < 1e-5, "token {token_gap}");
+    assert!(hidden_gap > 1e-3, "hidden {hidden_gap}");
+    let (token_gap, hidden_gap) = roles.store_gap("night sky is blue").unwrap();
+    assert!(hidden_gap < 1e-5, "role hidden {hidden_gap}");
+    assert!(token_gap > 1e-3, "role token {token_gap}");
+    assert_eq!(words.parameter_count(), ROLE_PARAMS);
+    assert_eq!(words_experiment().pointer_weight, 0.50);
+}
+
+#[test]
+fn a_one_step_word_run_keeps_the_protocol() {
+    let dir = std::env::temp_dir().join(format!("maslow_v0945_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("maslow_language.safetensors"), b"sky-checkpoint").unwrap();
+    let report = run_capped(&dir, 1, &SEEDS[..1], words_experiment(), false).unwrap();
+    assert!(report.protocol_ok, "protocol failed");
+    assert_eq!(report.corpus_id, "words_v1");
+    assert_eq!(report.seeds[0].parameters, ROLE_PARAMS);
+    assert_eq!(report.seeds[0].optimizer_forwards, 1);
+    assert_eq!(report.hits.familiar_asserts, 64);
+    assert!(report.hits.entity_mass > 0.0 && report.hits.context_mass > 0.0 && report.hits.value_mass > 0.0);
+    assert!(!dir.join("maslow_v0944_experience.json").exists());
     assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
     let _ = std::fs::remove_dir_all(&dir);
 }

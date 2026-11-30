@@ -16,6 +16,8 @@ pub use typed::run_pointers;
 pub use typed::run_pointers_load;
 pub use typed::run_lambda;
 pub use typed::run_lambda_load;
+pub use typed::run_words;
+pub use typed::run_words_load;
 
 #[path = "typed.rs"]
 mod typed;

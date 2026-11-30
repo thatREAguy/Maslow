@@ -39,6 +39,8 @@ pub use fields::run_pointers;
 pub use fields::run_pointers_load;
 pub use fields::run_lambda;
 pub use fields::run_lambda_load;
+pub use fields::run_words;
+pub use fields::run_words_load;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -83,6 +85,7 @@ struct TypedTransformer {
     head_context: Linear,
     head_value: Linear,
     role_q: Option<Tensor>,
+    word_store: bool,
     varmap: VarMap,
     n_heads: usize,
     head_dim: usize,
@@ -121,6 +124,7 @@ impl TypedTransformer {
             head_context: linear(d_model, 5, vb.pp("head_context"))?,
             head_value: linear(d_model, 10, vb.pp("head_value"))?,
             role_q: None,
+            word_store: false,
             varmap,
             n_heads,
             head_dim,
@@ -134,6 +138,12 @@ impl TypedTransformer {
         let mut model = Self::new(device)?;
         let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, device);
         model.role_q = Some(vb.get_with_hints((5, 64), "role_q", Init::Const(0.0))?);
+        Ok(model)
+    }
+
+    fn with_words(device: &Device) -> candle_core::Result<Self> {
+        let mut model = Self::with_roles(device)?;
+        model.word_store = true;
         Ok(model)
     }
 
@@ -291,7 +301,7 @@ impl TypedTransformer {
     fn classify_registers(&self, sentences: &[&str]) -> candle_core::Result<Vec<[u32; 5]>> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
-        let registers = self.role_registers(&hidden, &lengths)?;
+        let registers = self.role_registers(&ids, &hidden, &lengths)?;
         let columns = self.heads_from_registers(&registers)?;
         let mut rows = Vec::with_capacity(sentences.len());
         for row in 0..sentences.len() {
@@ -307,7 +317,7 @@ impl TypedTransformer {
     fn loss_registers(&self, sentences: &[&str], targets: &[[u32; 5]]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
-        let registers = self.role_registers(&hidden, &lengths)?;
+        let registers = self.role_registers(&ids, &hidden, &lengths)?;
         let device = registers.device().clone();
         let mut total: Option<Tensor> = None;
         for (field, logits) in self.heads_from_registers(&registers)?.into_iter().enumerate() {
@@ -325,9 +335,7 @@ impl TypedTransformer {
     fn loss_pointed(&self, sentences: &[&str], targets: &[[u32; 5]], spans: &[[(usize, usize); 3]], lambda: f64) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
-        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
-        let weights = role_weights(&hidden, role_q, &lengths)?;
-        let registers = weights.matmul(&hidden)?;
+        let (registers, weights) = self.role_bundle(&ids, &hidden, &lengths)?;
         let class_loss = self.class_loss(&registers, targets)?;
         let point_loss = pointer_nll(&weights, spans)?;
         class_loss + (point_loss * lambda)?
@@ -366,10 +374,15 @@ impl TypedTransformer {
         Ok(columns)
     }
 
-    fn role_registers(&self, hidden: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+    fn role_registers(&self, token_ids: &Tensor, hidden: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+        Ok(self.role_bundle(token_ids, hidden, lengths)?.0)
+    }
+
+    fn role_bundle(&self, token_ids: &Tensor, hidden: &Tensor, lengths: &[usize]) -> candle_core::Result<(Tensor, Tensor)> {
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
         let weights = role_weights(hidden, role_q, lengths)?;
-        weights.matmul(hidden)
+        let content = if self.word_store { self.token_embed.forward(token_ids)? } else { hidden.clone() };
+        Ok((weights.matmul(&content)?, weights))
     }
 
     fn role_peaks(&self, sentences: &[&str]) -> candle_core::Result<Vec<[usize; 5]>> {
@@ -387,6 +400,45 @@ impl TypedTransformer {
         }
         Ok(peaks)
     }
+
+    fn span_mass(&self, sentences: &[&str], spans: &[[(usize, usize); 3]]) -> candle_core::Result<Vec<[f32; 3]>> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &lengths)?;
+        let mut rows = Vec::with_capacity(sentences.len());
+        for (row, spans) in spans.iter().enumerate() {
+            let mut mass = [0.0f32; 3];
+            for (slot, role) in [1usize, 3, 4].into_iter().enumerate() {
+                let (start, end) = spans[slot];
+                if end <= start {
+                    continue;
+                }
+                let values = weights.i((row, role))?.to_vec1::<f32>()?;
+                mass[slot] = values[start..end.min(values.len())].iter().sum();
+            }
+            rows.push(mass);
+        }
+        Ok(rows)
+    }
+
+    fn store_gap(&self, sentence: &str) -> candle_core::Result<(f32, f32)> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &lengths)?;
+        let tokens = self.token_embed.forward(&ids)?;
+        let registers = self.role_registers(&ids, &hidden, &lengths)?;
+        let token_gap = mean_abs_diff(&registers, &weights.matmul(&tokens)?)?;
+        let hidden_gap = mean_abs_diff(&registers, &weights.matmul(&hidden)?)?;
+        Ok((token_gap, hidden_gap))
+    }
+}
+
+fn mean_abs_diff(left: &Tensor, right: &Tensor) -> candle_core::Result<f32> {
+    let diff = (left - right)?.abs()?;
+    let count = diff.elem_count().max(1) as f32;
+    Ok(diff.sum_all()?.to_scalar::<f32>()? / count)
 }
 
 fn role_weights(hidden: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {

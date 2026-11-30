@@ -555,6 +555,24 @@ fn cmd_lambda_load() -> anyhow::Result<()> {
     }
 }
 
+fn cmd_words() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_words(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: word protocol")
+    }
+}
+
+fn cmd_words_load() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_words_load(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: word reload")
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("save") => cmd_save(),
@@ -616,6 +634,13 @@ fn main() -> anyhow::Result<()> {
                 cmd_lambda()
             }
         }
+        Some("words") => {
+            if std::env::args().nth(2).as_deref() == Some("load") {
+                cmd_words_load()
+            } else {
+                cmd_words()
+            }
+        }
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -642,6 +667,8 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe pointers load");
             println!("  maslow.exe lambda");
             println!("  maslow.exe lambda load");
+            println!("  maslow.exe words");
+            println!("  maslow.exe words load");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }
