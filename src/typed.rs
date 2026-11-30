@@ -12,6 +12,11 @@ use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 use rand::SeedableRng;
 use serde::{Deserialize, Serialize};
+
+#[path = "converge.rs"]
+mod converge;
+
+pub use converge::run as run_converge;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -33,7 +38,6 @@ const BACKBONE: &[&str] = &[
     "ffn2.bias",
 ];
 
-#[cfg(test)]
 const TYPED_PARAMS: usize = 69_915;
 const TRAIN_COUNT: usize = 35;
 const HELD_OUT_COUNT: usize = 4;
@@ -766,6 +770,10 @@ fn take_indices(order: &[usize], cursor: &mut usize) -> Vec<usize> {
             index
         })
         .collect()
+}
+
+fn training_pair(item: &Labeled) -> (Vec<u32>, usize) {
+    super::pair_tokens(item)
 }
 
 fn score_byte(model: &TinyTransformer, gate: &mut MaslowGate) -> Result<Score> {

@@ -3,6 +3,7 @@
 //! Verified facts live in structural memory. A likely byte is not a fact.
 
 pub use typed::run as run_typed;
+pub use typed::run_converge;
 
 #[path = "typed.rs"]
 mod typed;

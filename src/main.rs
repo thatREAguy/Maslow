@@ -438,6 +438,15 @@ fn cmd_typed() -> anyhow::Result<()> {
     }
 }
 
+fn cmd_converge() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_converge(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: convergence protocol")
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("save") => cmd_save(),
@@ -456,6 +465,7 @@ fn main() -> anyhow::Result<()> {
         }
         Some("compiler") => cmd_compiler(),
         Some("typed") => cmd_typed(),
+        Some("converge") => cmd_converge(),
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -469,6 +479,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe structures load");
             println!("  maslow.exe compiler");
             println!("  maslow.exe typed");
+            println!("  maslow.exe converge");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }

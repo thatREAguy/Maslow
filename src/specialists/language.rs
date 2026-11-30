@@ -106,7 +106,6 @@ impl TinyTransformer {
         var.as_tensor().copy()
     }
 
-    #[cfg(test)]
     pub(crate) fn write_tensor(&mut self, name: &str, value: &Tensor) -> CandleResult<()> {
         self.varmap.set_one(name, value)
     }
