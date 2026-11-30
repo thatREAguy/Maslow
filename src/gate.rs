@@ -1,45 +1,110 @@
-// Budget-aware Maslow hierarchical gate
-// Selects and activates only the required specialists under residual budget constraints
+//! Maslow Gate v0.5.2 — persistent specialist ownership + hierarchical prerequisites
+//! Critical fixes: retain trained weights, enforce lower-before-higher, exact budget, failure accounting
 
 use crate::specialists::{
     language::LanguageSpecialist,
     planning::PlanningSpecialist,
     Specialist,
 };
+use anyhow::Result;
 
 pub struct MaslowGate {
-    remaining_budget: u64,
+    inference_budget: u64,
+    core_reserve: u64,
+    language: Option<LanguageSpecialist>,
+    planning: Option<PlanningSpecialist>,
 }
 
 impl MaslowGate {
     pub fn new(budget: u64) -> Self {
-        Self { remaining_budget: budget }
+        Self {
+            inference_budget: budget,
+            core_reserve: 1_000,
+            language: None,
+            planning: None,
+        }
     }
 
     pub fn remaining(&self) -> u64 {
-        self.remaining_budget
+        self.inference_budget
     }
 
-    pub fn attempt(&mut self, task: &str, required_levels: &[u8]) -> anyhow::Result<String> {
-        let mut outputs = Vec::new();
-        let mut cost = 0u64;
-
-        if required_levels.contains(&3) && self.remaining_budget > cost + 15_000 {
-            let lang = LanguageSpecialist::new()?;
-            outputs.push(lang.run(task)?);
-            cost += 15_000;
+    /// Ensure language specialist exists (lazy, retained).
+    fn ensure_language(&mut self) -> Result<()> {
+        if self.language.is_none() {
+            self.language = Some(LanguageSpecialist::new()?);
         }
-        if required_levels.contains(&4) && self.remaining_budget > cost + 12_000 {
-            let plan = PlanningSpecialist::new();
-            outputs.push(plan.run(task)?);
-            cost += 12_000;
+        Ok(())
+    }
+
+    /// Ensure planning specialist exists (lazy, retained).
+    fn ensure_planning(&mut self) -> Result<()> {
+        if self.planning.is_none() {
+            self.planning = Some(PlanningSpecialist::new());
+        }
+        Ok(())
+    }
+
+    pub fn attempt(&mut self, task: &str, required_levels: &[u8]) -> Result<String> {
+        let wants_language = required_levels.contains(&3);
+        let wants_planning = required_levels.contains(&4);
+
+        // Hierarchical prerequisite: planning requires language to be eligible
+        if wants_planning && !wants_language {
+            return Ok("REFUSE: planning requires language prerequisite (hierarchy violation).".into());
         }
 
-        if outputs.is_empty() {
-            return Ok(format!("REFUSE or degraded: insufficient budget (remaining {}). Core only.", self.remaining_budget));
+        let lang_cost = 15_000u64;
+        let plan_cost = 12_000u64;
+        let mut reserved = 0u64;
+        let mut activated = Vec::new();
+
+        // Reserve and activate language first if requested
+        if wants_language {
+            if self.inference_budget >= reserved + lang_cost + self.core_reserve {
+                reserved += lang_cost;
+                self.ensure_language()?;
+                if let Some(lang) = &self.language {
+                    activated.push(lang.run(task)?);
+                }
+            } else {
+                return Ok(format!(
+                    "REFUSE: insufficient budget for language (need {}, remaining {}).",
+                    lang_cost, self.inference_budget
+                ));
+            }
         }
 
-        self.remaining_budget = self.remaining_budget.saturating_sub(cost);
-        Ok(format!("Activated under budget. Remaining: {}. Results: {:?}", self.remaining_budget, outputs))
+        // Planning only if language was requested and successfully reserved
+        if wants_planning && wants_language && reserved >= lang_cost {
+            if self.inference_budget >= reserved + plan_cost + self.core_reserve {
+                reserved += plan_cost;
+                self.ensure_planning()?;
+                if let Some(plan) = &self.planning {
+                    activated.push(plan.run(task)?);
+                }
+            } else {
+                // Language activated, planning degraded
+                self.inference_budget = self.inference_budget.saturating_sub(reserved);
+                return Ok(format!(
+                    "DEGRADED: language activated, planning skipped (budget). Remaining: {}. Results: {:?}",
+                    self.inference_budget, activated
+                ));
+            }
+        }
+
+        if activated.is_empty() {
+            return Ok(format!(
+                "REFUSE: no specialists activated (remaining {}).",
+                self.inference_budget
+            ));
+        }
+
+        // Deduct only after successful activation
+        self.inference_budget = self.inference_budget.saturating_sub(reserved);
+        Ok(format!(
+            "Activated. Remaining: {}. Results: {:?}",
+            self.inference_budget, activated
+        ))
     }
 }
