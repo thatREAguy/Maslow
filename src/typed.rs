@@ -422,6 +422,7 @@ impl TypedTransformer {
         Ok(rows)
     }
 
+    #[cfg(test)]
     fn store_gap(&self, sentence: &str) -> candle_core::Result<(f32, f32)> {
         let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
         let hidden = self.backbone(&ids)?;
@@ -435,6 +436,7 @@ impl TypedTransformer {
     }
 }
 
+#[cfg(test)]
 fn mean_abs_diff(left: &Tensor, right: &Tensor) -> candle_core::Result<f32> {
     let diff = (left - right)?.abs()?;
     let count = diff.elem_count().max(1) as f32;
