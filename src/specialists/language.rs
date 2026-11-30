@@ -7,7 +7,9 @@ use candle_core::{Device, DType, Tensor, Result as CandleResult, D, IndexOp};
 use candle_nn::{linear, Linear, Module, VarBuilder, VarMap, LayerNorm, ops, Embedding, AdamW, Optimizer, Init};
 use anyhow::Result;
 use std::path::Path;
-use rand::Rng;
+
+pub const VALIDATION_TEXT: &str = "The sky is blue";
+pub const CORPUS_ID: &str = "sky_corpus_v1";
 
 #[derive(Clone, Copy, Debug)]
 pub enum LrStrategy {
@@ -17,7 +19,7 @@ pub enum LrStrategy {
     Hybrid,
 }
 
-pub struct TinyTransformer {
+pub(crate) struct TinyTransformer {
     token_embed: Embedding,
     pos_embed: Embedding,
     attn_q: Linear,
@@ -36,7 +38,7 @@ pub struct TinyTransformer {
 }
 
 impl TinyTransformer {
-    pub fn new(d_model: usize, vocab: usize, max_seq: usize, n_heads: usize, device: &Device) -> CandleResult<Self> {
+    pub(crate) fn new(d_model: usize, vocab: usize, max_seq: usize, n_heads: usize, device: &Device) -> CandleResult<Self> {
         let varmap = VarMap::new();
         let vb = VarBuilder::from_varmap(&varmap, DType::F32, device);
         let head_dim = d_model / n_heads;
@@ -83,7 +85,7 @@ impl TinyTransformer {
         Tensor::from_vec(mask, (1, 1, seq, seq), device)
     }
 
-    pub fn forward(&self, token_ids: &Tensor) -> CandleResult<Tensor> {
+    pub(crate) fn forward(&self, token_ids: &Tensor) -> CandleResult<Tensor> {
         let (b, seq) = token_ids.dims2()?;
         let tok_emb = self.token_embed.forward(token_ids)?;
         let positions = Tensor::arange(0u32, seq as u32, token_ids.device())?.unsqueeze(0)?.broadcast_as((b, seq))?;
@@ -116,7 +118,7 @@ impl TinyTransformer {
         self.lm_head.forward(&x)
     }
 
-    pub fn flat_logits(&self, input_bytes: &[u8]) -> CandleResult<Vec<f32>> {
+    pub(crate) fn flat_logits(&self, input_bytes: &[u8]) -> CandleResult<Vec<f32>> {
         if input_bytes.is_empty() {
             return Ok(Vec::new());
         }
@@ -128,7 +130,7 @@ impl TinyTransformer {
         logits.reshape((n,))?.to_vec1::<f32>()
     }
 
-    pub fn train_with_strategy(&mut self, text: &str, epochs: usize, steps_per_epoch: usize, strategy: LrStrategy) -> CandleResult<(Vec<f64>, Vec<f64>)> {
+    pub(crate) fn train_with_strategy(&mut self, text: &str, epochs: usize, steps_per_epoch: usize, strategy: LrStrategy) -> CandleResult<(Vec<f64>, Vec<f64>)> {
         let device = Device::Cpu;
         let mut losses = Vec::new();
         let mut epoch_avgs = Vec::new();
@@ -213,7 +215,7 @@ impl TinyTransformer {
         Ok((losses, epoch_avgs))
     }
 
-    pub fn predict_next_byte_greedy(&self, input_bytes: &[u8]) -> CandleResult<u8> {
+    pub(crate) fn predict_next_byte_greedy(&self, input_bytes: &[u8]) -> CandleResult<u8> {
         if input_bytes.is_empty() { return Ok(b' '); }
         let seq = input_bytes.len().min(self.max_seq);
         let bytes: Vec<u32> = input_bytes.iter().take(seq).map(|&b| b as u32).collect();
@@ -224,7 +226,7 @@ impl TinyTransformer {
         Ok(next)
     }
 
-    pub fn generate_bytes(&self, prompt: &str, max_new: usize, _temperature: f32) -> CandleResult<String> {
+    pub(crate) fn generate_bytes(&self, prompt: &str, max_new: usize, _temperature: f32) -> CandleResult<String> {
         let mut current = prompt.as_bytes().to_vec();
         for _ in 0..max_new {
             let next = self.predict_next_byte_greedy(&current)?;
@@ -234,11 +236,11 @@ impl TinyTransformer {
         Ok(String::from_utf8_lossy(&current).into_owned())
     }
 
-    pub fn save_weights(&self, path: &Path) -> CandleResult<()> {
+    pub(crate) fn save_weights(&self, path: &Path) -> CandleResult<()> {
         self.varmap.save(path)
     }
 
-    pub fn load_weights(&mut self, path: &Path) -> CandleResult<()> {
+    pub(crate) fn load_weights(&mut self, path: &Path) -> CandleResult<()> {
         self.varmap.load(path)
     }
 }
@@ -249,13 +251,39 @@ pub struct LanguageSpecialist {
 }
 
 impl LanguageSpecialist {
-    pub fn new() -> Result<Self> {
+    pub(crate) fn new() -> Result<Self> {
         let device = Device::Cpu;
         let model = TinyTransformer::new(64, 256, 32, 4, &device)?;
         Ok(Self { model, device })
     }
 
-    pub fn train_with_strategy_report(&mut self, strategy: LrStrategy) -> Result<(f64, f64, f64)> {
+    pub(crate) fn probe(&self, text: &str) -> Result<(f64, f64)> {
+        let bytes: Vec<u32> = text.bytes().map(|b| b as u32).collect();
+        if bytes.len() < 2 {
+            return Ok((0.0, 0.0));
+        }
+        let device = Device::Cpu;
+        let input_ids = Tensor::new(&bytes[..bytes.len() - 1], &device)?.unsqueeze(0)?;
+        let target = Tensor::new(&bytes[1..], &device)?;
+        let logits = self.model.forward(&input_ids)?;
+        let loss = candle_nn::loss::cross_entropy(&logits.squeeze(0)?, &target)?;
+        let loss_val = loss.to_scalar::<f32>()? as f64;
+
+        let raw = text.as_bytes();
+        let mut correct = 0;
+        let mut total = 0;
+        for i in 1..raw.len() {
+            let predicted = self.model.predict_next_byte_greedy(&raw[..i])?;
+            if predicted == raw[i] {
+                correct += 1;
+            }
+            total += 1;
+        }
+        let accuracy = if total == 0 { 0.0 } else { correct as f64 / total as f64 };
+        Ok((loss_val, accuracy))
+    }
+
+    pub(crate) fn train_with_strategy_report(&mut self, strategy: LrStrategy) -> Result<(f64, f64, f64)> {
         println!("\n=== Strategy {:?} ===", strategy);
         let train_corpus = "Water is frozen. The dog chased the cat. The cat chased the dog. Science is fun for children. Soccer is exciting. Softball is great. Maslow learns language from real text. Evelyn likes science. Nora likes soccer. Reagan likes softball. The library has many books. The doctor helps people. The lawyer studies the law. Modular design is important for systems.";
         let (losses, epoch_avgs) = self.model.train_with_strategy(train_corpus, 8, 120, strategy)?;
@@ -266,18 +294,11 @@ impl LanguageSpecialist {
         }
         println!("Epoch averages: {:?}", epoch_avgs.iter().map(|l| format!("{:.3}", l)).collect::<Vec<_>>());
 
-        let held_out = "The sky is blue";
-        let mut correct = 0;
-        let mut total = 0;
-        for i in 1..held_out.len() {
-            let prefix = &held_out[..i];
-            let predicted = self.model.predict_next_byte_greedy(prefix.as_bytes())?;
-            let actual = held_out.as_bytes()[i];
-            if predicted == actual { correct += 1; }
-            total += 1;
-        }
-        let accuracy = if total == 0 { 0.0 } else { correct as f64 / total as f64 };
-        println!("Held-out greedy accuracy on '{}': {}/{} = {:.1}%", held_out, correct, total, 100.0 * accuracy);
+        let (validation_loss, accuracy) = self.probe(VALIDATION_TEXT)?;
+        println!(
+            "Held-out validation on '{}': loss={:.4} accuracy={:.1}%",
+            VALIDATION_TEXT, validation_loss, 100.0 * accuracy
+        );
 
         let generated = self.model.generate_bytes("The sky is", 20, 0.7)?;
         println!("Generation: {}", generated);
@@ -285,17 +306,17 @@ impl LanguageSpecialist {
         Ok((initial, final_loss, accuracy))
     }
 
-    pub fn save_weights(&self, path: &Path) -> Result<()> {
+    pub(crate) fn save_weights(&self, path: &Path) -> Result<()> {
         self.model.save_weights(path)?;
         Ok(())
     }
 
-    pub fn load_weights(&mut self, path: &Path) -> Result<()> {
+    pub(crate) fn load_weights(&mut self, path: &Path) -> Result<()> {
         self.model.load_weights(path)?;
         Ok(())
     }
 
-    pub fn flat_logits(&self, input: &str) -> Result<Vec<f32>> {
+    pub(crate) fn flat_logits(&self, input: &str) -> Result<Vec<f32>> {
         Ok(self.model.flat_logits(input.as_bytes())?)
     }
 }
