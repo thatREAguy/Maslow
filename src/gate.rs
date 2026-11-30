@@ -1,12 +1,11 @@
-//! Maslow Gate v0.5.2 — persistent specialist ownership + hierarchical prerequisites
-//! + gate-owned training with separate learning budget
+//! Maslow Gate v0.5.2 — persistent specialist ownership + hierarchical prerequisites + gate-owned training
 
 use crate::specialists::{
     language::{LanguageSpecialist, LrStrategy},
     planning::PlanningSpecialist,
     Specialist,
 };
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 
 pub struct MaslowGate {
     inference_budget: u64,
@@ -53,12 +52,10 @@ impl MaslowGate {
         Ok(())
     }
 
-    /// Train the retained language specialist.
-    /// Must have been activated at least once. Consumes learning steps.
     pub fn train_language(&mut self, strategy: LrStrategy) -> Result<()> {
         const TRAINING_STEPS: u64 = 960;
         let lang = self.language.as_mut().ok_or_else(|| {
-            anyhow!("Language specialist must be activated before training.")
+            anyhow::anyhow!("Language specialist must be activated before training.")
         })?;
         if self.learning_steps_remaining < TRAINING_STEPS {
             anyhow::bail!(
@@ -83,7 +80,7 @@ impl MaslowGate {
         let plan_cost = 12_000u64;
         let mut activated = Vec::new();
 
-        // Deduct before execution so failed paths still consume the reservation
+        // Language: deduct before execution
         if wants_language {
             if self.inference_budget.saturating_sub(self.core_reserve) >= lang_cost {
                 self.inference_budget -= lang_cost;
@@ -99,6 +96,7 @@ impl MaslowGate {
             }
         }
 
+        // Planning: only if language was requested and budget allows
         if wants_planning && wants_language {
             if self.inference_budget.saturating_sub(self.core_reserve) >= plan_cost {
                 self.inference_budget -= plan_cost;
