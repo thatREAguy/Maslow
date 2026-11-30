@@ -344,47 +344,76 @@ fn cmd_protect() -> anyhow::Result<()> {
 }
 
 fn cmd_structures() -> anyhow::Result<()> {
-    println!("=== STRUCTURES: seeded normalizer, acquired facts and rules ===");
-    let gate = MaslowGate::with_learning_steps(100_000, 0);
-    let report = maslow::structure::run_benchmark(Path::new(STRUCTURES), gate.active_language_parameters())?;
+    println!("=== STRUCTURES v0.8.1: hits, evidence, separate costs ===");
+    let mut gate = MaslowGate::with_learning_steps(100_000, 0);
+    let budget_before = gate.remaining();
+    let report = maslow::structure::run_benchmark(Path::new(STRUCTURES), &mut gate)?;
+    let credits_spent = budget_before.saturating_sub(gate.remaining());
     println!("Requests: {}", report.requests);
-    println!("Lookup: {}", report.lookup);
+    println!("Lookup attempts: {}", report.lookup_attempts);
+    println!("Lookup hits: {}", report.lookup_hits);
     println!("Reconstruction: {}", report.reconstruction);
-    println!("Specialist: {}", report.specialist);
-    println!("Add specialist before rule: {}", report.add_specialist_before);
-    println!("Add specialist after rule: {}", report.add_specialist_after);
-    println!("Mul specialist before rule: {}", report.mul_specialist_before);
-    println!("Mul specialist after rule: {}", report.mul_specialist_after);
-    println!("False matches: {}", report.false_matches);
+    println!("Reconstruction cost: {}", report.reconstruction_cost);
+    println!("Executor: {}", report.executor);
+    println!("Executor cost: {}", report.executor_cost);
+    println!("Add executor before rule: {}", report.add_executor_before);
+    println!("Add executor after rule: {}", report.add_executor_after);
+    println!("Mul executor before rule: {}", report.mul_executor_before);
+    println!("Mul executor after rule: {}", report.mul_executor_after);
+    println!("Refused reconstructions: {}", report.refused_reconstructions);
     println!("Held-out correct: {}/{}", report.held_out_correct, report.held_out_total);
     println!("Unique failures: {}", report.failures);
+    println!("Stored facts: {}", report.stored_facts);
     println!("Structure bytes: {}", report.structure_bytes);
     println!("Verbatim request bytes: {}", report.verbatim_bytes);
+    println!("Gate credits spent: {credits_spent}");
+    println!("Neural activations: {}", report.neural_activations);
     println!("Peak active neural parameters: {}", report.peak_neural_parameters);
+    println!("Executor calls are seeded Rust, not neural activations.");
     println!("Saved: {STRUCTURES}");
-    if report.false_matches == 0
+    if report.lookup_hits > 0
+        && report.lookup_hits < report.lookup_attempts
+        && report.reconstruction_cost == report.reconstruction
+        && report.executor == 4
+        && report.executor_cost == 32
+        && report.add_executor_before == 2
+        && report.add_executor_after == 0
+        && report.mul_executor_before == 2
+        && report.mul_executor_after == 0
+        && report.refused_reconstructions == 0
         && report.held_out_correct == report.held_out_total
-        && report.add_specialist_after == 0
-        && report.mul_specialist_after == 0
+        && report.stored_facts == 4
+        && report.neural_activations == 0
         && report.peak_neural_parameters == 0
         && report.structure_bytes < report.verbatim_bytes
+        && credits_spent == 200
     {
-        println!("PASS: acquired structure answered repeats without the executor.");
+        println!("PASS: lookup hits, reconstruction, and the executor were measured separately.");
         println!("The normalizer and the executor are seeded. This is not a 99.4% result.");
         Ok(())
     } else {
-        anyhow::bail!("FAIL: structural benchmark missed a locked criterion")
+        anyhow::bail!("FAIL: structural benchmark missed a v0.8.1 measurement")
     }
 }
 
 fn cmd_structures_load() -> anyhow::Result<()> {
     println!("=== STRUCTURES LOAD: new process, no executor ===");
+    let mut gate = MaslowGate::with_learning_steps(100_000, 0);
+    let before = gate.remaining();
     let mut memory = StructuralMemory::load(Path::new(STRUCTURES))?;
-    let answer = memory.answer("0 plus 0");
+    let answer = memory.answer(&mut gate, "0 plus 0");
     println!("0 plus 0 -> {} via {:?}", answer.text, answer.source);
-    println!("Specialist calls: {}", memory.specialist_count);
-    if answer.text == "0" && answer.source == AnswerSource::Lookup && memory.specialist_count == 0 {
+    println!("Executor calls: {} (seeded Rust, not neural activations)", memory.executor_count);
+    println!("Active neural parameters: {}", gate.active_language_parameters());
+    println!("Gate credits spent: {}", before.saturating_sub(gate.remaining()));
+    if answer.text == "0"
+        && answer.source == AnswerSource::Lookup
+        && memory.executor_count == 0
+        && gate.active_language_parameters() == 0
+        && gate.remaining() == before
+    {
         println!("PASS: loaded structure answered a known pair without the executor.");
+        println!("This is not a 99.4% result.");
         Ok(())
     } else {
         anyhow::bail!("FAIL: loaded structure did not answer from memory")

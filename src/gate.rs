@@ -247,6 +247,14 @@ impl MaslowGate {
         Ok(())
     }
 
+    /// Authorize the seeded arithmetic executor. This does not load a neural specialist.
+    pub fn authorize_executor(&mut self) -> Result<()> {
+        if self.active_language_parameters() != 0 {
+            anyhow::bail!("REFUSE: language specialist is resident; executor authorization refused.");
+        }
+        self.charge(50, "arithmetic executor")
+    }
+
     fn language_request_cost(&self) -> u64 {
         if self.language.is_some() {
             LOGIT_PROBE_COST
@@ -762,6 +770,7 @@ fn stage_replace(tmp: &Path, dest: &Path) -> Result<Option<PathBuf>> {
     }
 }
 
+#[cfg(test)]
 fn next_byte(logits: &[f32], seq: usize) -> u8 {
     let start = (seq - 1) * 256;
     let row = &logits[start..start + 256];
