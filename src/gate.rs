@@ -298,9 +298,10 @@ impl MaslowGate {
     pub fn load_experience(&mut self, path: &Path) -> Result<()> {
         let file = std::fs::File::open(path)?;
         let records: Vec<ExtremeOutcome> = serde_json::from_reader(file)?;
-        if let Some(loaded) = &self.loaded_checkpoint_id {
+        let loaded = self.loaded_checkpoint_id.clone();
+        if let Some(loaded) = loaded {
             if let Some(expected) = records.iter().rev().find_map(|outcome| outcome.checkpoint_id.clone()) {
-                if loaded != &expected {
+                if loaded != expected {
                     self.language = None;
                     self.loaded_checkpoint_id = None;
                     anyhow::bail!(
