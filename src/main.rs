@@ -1,5 +1,5 @@
 use maslow::gate::MaslowGate;
-use maslow::specialists::language::{LanguageSpecialist, LrStrategy};
+use maslow::specialists::language::{LrStrategy, CORPUS_ID};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -55,36 +55,46 @@ fn mismatches(left: &[f32], right: &[f32]) -> anyhow::Result<(usize, f32)> {
     Ok((count, max_abs))
 }
 
+fn print_outcome(outcome: &maslow::gate::ExtremeOutcome) {
+    println!("  task_type: {}", outcome.task_type);
+    println!("  corpus_id: {}", outcome.corpus_id);
+    println!("  strategy: {}", outcome.strategy);
+    println!("  success: {}", outcome.success);
+    println!("  initial_loss: {:?}", outcome.initial_loss);
+    println!("  final_loss: {:?}", outcome.final_loss);
+    println!("  validation_loss_before: {:?}", outcome.validation_loss_before);
+    println!("  validation_loss_after: {:?}", outcome.validation_loss_after);
+    println!("  accuracy_before: {:?}", outcome.accuracy_before);
+    println!("  accuracy_after: {:?}", outcome.accuracy_after);
+    println!("  improvement_per_step: {:?}", outcome.improvement_per_step);
+    println!("  elapsed_ms: {}", outcome.elapsed_ms);
+    println!("  learning_steps_used: {}", outcome.learning_steps_used);
+    println!("  checkpoint_id: {:?}", outcome.checkpoint_id);
+}
+
 fn cmd_save() -> anyhow::Result<()> {
     println!("=== SAVE PROCESS: train once, write weights, logits, and measured experience ===");
     let mut gate = MaslowGate::with_learning_steps(100_000, 960);
     println!("{}", gate.attempt(PROMPT, &[3])?);
     let outcome = gate.train_language(LrStrategy::Constant)?;
-    gate.save_experience(Path::new(EXPERIENCE))?;
-
-    println!("Measured experience (not a handwritten note):");
-    println!("  task_type: {}", outcome.task_type);
-    println!("  success: {}", outcome.success);
-    println!("  initial_loss: {:?}", outcome.initial_loss);
-    println!("  final_loss: {:?}", outcome.final_loss);
-    println!("  held_out_accuracy: {:?}", outcome.held_out_accuracy);
-    println!("  elapsed_ms: {}", outcome.elapsed_ms);
-    println!("  inference_credits_used: {}", outcome.inference_credits_used);
-    println!("  learning_steps_used: {}", outcome.learning_steps_used);
-    match gate.learning_decision(960) {
-        Ok(()) => println!("Next allocation: another 960 steps would be allowed."),
-        Err(error) => println!("Next allocation: {error}"),
-    }
-    println!("Learning steps remaining: {}", gate.remaining_learning_steps());
-
     let logits = gate.language_logits(PROMPT)?;
     gate.save_language_weights(Path::new(WEIGHTS))?;
-    write_f32(Path::new(LOGITS), &logits)?;
+    gate.save_experience(Path::new(EXPERIENCE))?;
+    let stamped = gate.extreme_outcomes().last().cloned();
+
+    println!("Measured experience (not a handwritten note):");
+    print_outcome(stamped.as_ref().unwrap_or(&outcome));
+    match gate.assess_experience("Constant", CORPUS_ID) {
+        Ok(()) => println!("Experience rule: further training on this corpus would be authorized."),
+        Err(error) => println!("Experience rule: {error}"),
+    }
+    println!("Learning steps remaining: {}", gate.remaining_learning_steps());
     println!("Saved weights: {WEIGHTS}");
     println!("Saved full logits: {LOGITS}");
     println!("Saved experience: {EXPERIENCE}");
     println!("Logit count: {}", logits.len());
     println!("Logit checksum: {:.8}", checksum(&logits));
+    write_f32(Path::new(LOGITS), &logits)?;
     Ok(())
 }
 
@@ -92,19 +102,13 @@ fn cmd_load() -> anyhow::Result<()> {
     println!("=== LOAD PROCESS: new process, no training, full logit compare ===");
     let reference = read_f32(Path::new(LOGITS))?;
     let mut gate = MaslowGate::with_learning_steps(50_000, 0);
-    gate.load_language_weights(Path::new(WEIGHTS))?;
     gate.load_experience(Path::new(EXPERIENCE))?;
+    gate.load_language_weights(Path::new(WEIGHTS))?;
     println!("Checkpoint loaded. Learning steps remaining: {}", gate.remaining_learning_steps());
 
     if let Some(outcome) = gate.extreme_outcomes().last() {
         println!("Recovered experience:");
-        println!("  task_type: {}", outcome.task_type);
-        println!("  success: {}", outcome.success);
-        println!("  initial_loss: {:?}", outcome.initial_loss);
-        println!("  final_loss: {:?}", outcome.final_loss);
-        println!("  held_out_accuracy: {:?}", outcome.held_out_accuracy);
-        println!("  elapsed_ms: {}", outcome.elapsed_ms);
-        println!("  learning_steps_used: {}", outcome.learning_steps_used);
+        print_outcome(outcome);
     } else {
         anyhow::bail!("FAIL: experience file contained no measured outcomes");
     }
@@ -130,17 +134,17 @@ fn cmd_allocate() -> anyhow::Result<()> {
     gate.load_experience(Path::new(EXPERIENCE))?;
     let before = gate.remaining_learning_steps();
     println!("Learning steps available: {before}");
-    match gate.learning_decision(960) {
-        Ok(()) => anyhow::bail!("FAIL: another 960 steps were authorized"),
+    match gate.learning_decision(960, "Constant", CORPUS_ID) {
+        Ok(()) => println!("AUTHORIZE from loaded record. This process will not spend the steps."),
         Err(error) => println!("{error}"),
     }
     let after = gate.remaining_learning_steps();
-    println!("Learning steps after refusal: {after}");
-    if after == before && after == 960 {
-        println!("PASS: refusal came from the loaded record and the learning budget was not spent.");
+    println!("Learning steps after decision: {after}");
+    if after == before {
+        println!("PASS: the decision did not spend the learning budget.");
         Ok(())
     } else {
-        anyhow::bail!("FAIL: learning budget changed during a refused decision");
+        anyhow::bail!("FAIL: learning budget changed during a read-only decision");
     }
 }
 
@@ -169,7 +173,8 @@ fn cmd_errors() -> anyhow::Result<()> {
 
 fn cmd_protect() -> anyhow::Result<()> {
     println!("=== PROTECT: corrupt load must not change an already trained specialist ===");
-    let mut gate = MaslowGate::new(50_000);
+    let mut gate = MaslowGate::with_learning_steps(50_000, 0);
+    gate.load_experience(Path::new(EXPERIENCE))?;
     gate.load_language_weights(Path::new(WEIGHTS))?;
     let before = gate.language_logits(PROMPT)?;
 
@@ -189,59 +194,10 @@ fn cmd_protect() -> anyhow::Result<()> {
     println!("Bitwise mismatches after failed load: {count}");
     println!("Max abs diff: {max_abs:.8e}");
     if count == 0 {
-        println!("PASS: trained weights unchanged after failed checkpoint restore.");
+        println!("PASS: trained weights unchanged after failed checkpoint load.");
         Ok(())
     } else {
-        anyhow::bail!("FAIL: failed restore changed the trained specialist");
-    }
-}
-
-fn cmd_rollback() -> anyhow::Result<()> {
-    println!("=== ROLLBACK: a started write must be undone, and a truncated file must not commit ===");
-    let mut gate = MaslowGate::new(50_000);
-    gate.load_language_weights(Path::new(WEIGHTS))?;
-    let trained = gate.language_logits(PROMPT)?;
-
-    let decoy_path = Path::new("maslow_decoy.safetensors");
-    let decoy = LanguageSpecialist::new()?;
-    decoy.save_weights(decoy_path)?;
-
-    let (before, mid, after) = gate.demonstrate_interrupted_load(decoy_path, PROMPT)?;
-    let (changed, _) = mismatches(&before, &mid)?;
-    let (restored, max_abs) = mismatches(&before, &after)?;
-    let (still_trained, _) = mismatches(&trained, &after)?;
-    println!("Mismatches after applying the other checkpoint: {changed}");
-    println!("Mismatches after restore: {restored}");
-    println!("Max abs diff after restore: {max_abs:.8e}");
-    if changed == 0 {
-        anyhow::bail!("FAIL: the other checkpoint did not change the live tensor, so rollback was not tested");
-    }
-    if restored != 0 || still_trained != 0 {
-        anyhow::bail!("FAIL: restore did not return the trained tensor");
-    }
-    println!("PASS: live weights changed, then the backup restored the trained tensor.");
-
-    let bytes = std::fs::read(decoy_path)?;
-    if bytes.len() < 32 {
-        anyhow::bail!("decoy checkpoint is too small to truncate");
-    }
-    let truncated = Path::new("maslow_truncated.safetensors");
-    std::fs::write(truncated, &bytes[..bytes.len() / 2])?;
-    match gate.load_language_weights(truncated) {
-        Ok(()) => println!("FAIL: truncated checkpoint was committed"),
-        Err(error) => println!("CONTROLLED ERROR (truncated): {error}"),
-    }
-    let final_logits = gate.language_logits(PROMPT)?;
-    let (count, max_abs) = mismatches(&trained, &final_logits)?;
-    println!("Mismatches after truncated load: {count}");
-    println!("Max abs diff: {max_abs:.8e}");
-    let _ = std::fs::remove_file(decoy_path);
-    let _ = std::fs::remove_file(truncated);
-    if count == 0 {
-        println!("PASS: truncated checkpoint did not replace the trained specialist.");
-        Ok(())
-    } else {
-        anyhow::bail!("FAIL: truncated load changed the trained specialist");
+        anyhow::bail!("FAIL: failed load changed the trained specialist");
     }
 }
 
@@ -252,15 +208,14 @@ fn main() -> anyhow::Result<()> {
         Some("allocate") => cmd_allocate(),
         Some("errors") => cmd_errors(),
         Some("protect") => cmd_protect(),
-        Some("rollback") => cmd_rollback(),
         _ => {
             println!("Usage:");
             println!("  maslow.exe save       train, save weights, logits, and measured experience");
             println!("  maslow.exe load       new process: compare full logits and experience");
-            println!("  maslow.exe allocate   refuse another 960 steps from the loaded record");
-            println!("  maslow.exe rollback   undo an applied checkpoint and reject a truncated file");
+            println!("  maslow.exe allocate   decide from the loaded record without spending steps");
             println!("  maslow.exe errors     missing and corrupt checkpoint handling");
             println!("  maslow.exe protect    corrupt load must not alter trained weights");
+            println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }
     }
