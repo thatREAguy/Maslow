@@ -33,10 +33,12 @@ fn record(
             (Some(before), Some(after)) => Some((before - after) / 960.0),
             _ => None,
         },
+        validation_predictions: Some(83),
         elapsed_ms: 10,
         inference_credits_used: 0,
         learning_steps_used: 960,
         checkpoint_id: None,
+        note: None,
     }
 }
 
@@ -115,6 +117,21 @@ fn authorize_different_strategy_when_previous_training_failed() {
 }
 
 #[test]
+fn refuse_failed_strategy_after_a_later_strategy_succeeded() {
+    let mut gate = MaslowGate::with_learning_steps(50_000, 960);
+    load_records(
+        &mut gate,
+        &[
+            record(false, "Constant", Some(0.1), Some(0.1), Some(3.0), Some(3.2)),
+            record(true, "Increase", Some(0.1), Some(0.4), Some(3.0), Some(2.0)),
+        ],
+    );
+    let error = decision(&gate, "Constant").unwrap_err();
+    assert!(error.contains("previous training failed"), "{error}");
+    assert!(decision(&gate, "Increase").is_ok());
+}
+
+#[test]
 fn refuse_when_learning_budget_is_insufficient() {
     let gate = MaslowGate::with_learning_steps(50_000, 0);
     let error = decision(&gate, "Constant").unwrap_err();
@@ -137,6 +154,44 @@ fn reject_when_checkpoint_and_experience_ids_disagree() {
     assert_eq!(before.len(), after.len());
     assert!(before.iter().zip(&after).all(|(a, b)| a.to_bits() == b.to_bits()));
     let _ = std::fs::remove_file(weights);
+}
+
+#[test]
+fn unload_specialist_when_later_experience_disagrees() {
+    let mut gate = MaslowGate::with_learning_steps(100_000, 0);
+    gate.attempt("The sky is", &[3]).unwrap();
+    let weights = temp_path("weights");
+    gate.save_language_weights(&weights).unwrap();
+    gate.load_language_weights(&weights).unwrap();
+    let mut stale = record(true, "Constant", Some(0.1), Some(0.2), Some(3.0), Some(2.0));
+    stale.checkpoint_id = Some("deadbeef:1".into());
+    let path = temp_path("experience");
+    serde_json::to_writer_pretty(std::fs::File::create(&path).unwrap(), &[stale]).unwrap();
+    let error = gate.load_experience(&path).unwrap_err().to_string();
+    assert!(error.contains("Specialist unloaded"), "{error}");
+    let probe = gate.language_logits("The sky is").unwrap_err().to_string();
+    assert!(probe.contains("No language specialist"), "{probe}");
+    let _ = std::fs::remove_file(weights);
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn commit_writes_a_checkpoint_that_matches_experience() {
+    let mut gate = MaslowGate::with_learning_steps(100_000, 960);
+    gate.attempt("The sky is", &[3]).unwrap();
+    load_records(
+        &mut gate,
+        &[record(true, "Constant", Some(0.1), Some(0.2), Some(3.0), Some(2.0))],
+    );
+    let weights = temp_path("weights");
+    let experience = temp_path("experience");
+    gate.commit_checkpoint(&weights, &experience).unwrap();
+    let mut fresh = MaslowGate::with_learning_steps(50_000, 0);
+    fresh.load_experience(&experience).unwrap();
+    fresh.load_language_weights(&weights).unwrap();
+    assert!(fresh.extreme_outcomes().last().unwrap().checkpoint_id.is_some());
+    let _ = std::fs::remove_file(weights);
+    let _ = std::fs::remove_file(experience);
 }
 
 #[test]
