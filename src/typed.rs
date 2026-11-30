@@ -1,0 +1,1356 @@
+//! Maslow v0.9.1 typed compiler.
+//! One causal block reads a sentence. Five heads name the fields.
+//! Rust builds the IR. A verified compile is the only way into memory.
+
+use super::{Ctx, Entity, Ir, Labeled, Op, Value, BATCH, CORPUS_ID, EARLY_STOP, IR_LEN, LEARNING_RATE, PATIENCE, SCORED, STEP_CAP, TRAINING};
+use crate::gate::MaslowGate;
+use crate::specialists::language::TinyTransformer;
+use anyhow::Result;
+use candle_core::{DType, Device, IndexOp, Tensor, D};
+use candle_nn::{linear, ops, AdamW, Embedding, Init, LayerNorm, Linear, Module, Optimizer, VarBuilder, VarMap};
+use rand::rngs::StdRng;
+use rand::seq::SliceRandom;
+use rand::SeedableRng;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+const BACKBONE: &[&str] = &[
+    "tok_emb",
+    "pos_emb",
+    "q.weight",
+    "q.bias",
+    "k.weight",
+    "k.bias",
+    "v.weight",
+    "v.bias",
+    "o.weight",
+    "o.bias",
+    "ffn1.weight",
+    "ffn1.bias",
+    "ffn2.weight",
+    "ffn2.bias",
+];
+
+#[cfg(test)]
+const TYPED_PARAMS: usize = 69_915;
+const TRAIN_COUNT: usize = 35;
+const HELD_OUT_COUNT: usize = 4;
+const NEURAL_REQUESTS: usize = TRAIN_COUNT + HELD_OUT_COUNT + 2;
+
+struct TypedTransformer {
+    token_embed: Embedding,
+    pos_embed: Embedding,
+    attn_q: Linear,
+    attn_k: Linear,
+    attn_v: Linear,
+    attn_out: Linear,
+    ffn1: Linear,
+    ffn2: Linear,
+    norm1: LayerNorm,
+    norm2: LayerNorm,
+    head_op: Linear,
+    head_entity: Linear,
+    head_relation: Linear,
+    head_context: Linear,
+    head_value: Linear,
+    varmap: VarMap,
+    n_heads: usize,
+    head_dim: usize,
+    max_seq: usize,
+    forwards: std::cell::Cell<u64>,
+    tokens: std::cell::Cell<u64>,
+}
+
+impl TypedTransformer {
+    fn new(device: &Device) -> candle_core::Result<Self> {
+        let d_model = 64;
+        let vocab = 256;
+        let max_seq = 32;
+        let n_heads = 4;
+        let varmap = VarMap::new();
+        let vb = VarBuilder::from_varmap(&varmap, DType::F32, device);
+        let head_dim = d_model / n_heads;
+        let norm_weight = Tensor::ones(d_model, DType::F32, device)?;
+        let norm_bias = Tensor::zeros(d_model, DType::F32, device)?;
+        let tok_emb_weights = vb.get_with_hints((vocab, d_model), "tok_emb", Init::Randn { mean: 0.0, stdev: 0.02 })?;
+        let pos_emb_weights = vb.get_with_hints((max_seq, d_model), "pos_emb", Init::Randn { mean: 0.0, stdev: 0.02 })?;
+        Ok(Self {
+            token_embed: Embedding::new(tok_emb_weights, d_model),
+            pos_embed: Embedding::new(pos_emb_weights, d_model),
+            attn_q: linear(d_model, d_model, vb.pp("q"))?,
+            attn_k: linear(d_model, d_model, vb.pp("k"))?,
+            attn_v: linear(d_model, d_model, vb.pp("v"))?,
+            attn_out: linear(d_model, d_model, vb.pp("o"))?,
+            ffn1: linear(d_model, d_model * 4, vb.pp("ffn1"))?,
+            ffn2: linear(d_model * 4, d_model, vb.pp("ffn2"))?,
+            norm1: LayerNorm::new(norm_weight.clone(), norm_bias.clone(), 1e-5),
+            norm2: LayerNorm::new(norm_weight, norm_bias, 1e-5),
+            head_op: linear(d_model, 4, vb.pp("head_op"))?,
+            head_entity: linear(d_model, 6, vb.pp("head_entity"))?,
+            head_relation: linear(d_model, 2, vb.pp("head_relation"))?,
+            head_context: linear(d_model, 5, vb.pp("head_context"))?,
+            head_value: linear(d_model, 10, vb.pp("head_value"))?,
+            varmap,
+            n_heads,
+            head_dim,
+            max_seq,
+            forwards: std::cell::Cell::new(0),
+            tokens: std::cell::Cell::new(0),
+        })
+    }
+
+    fn parameter_count(&self) -> usize {
+        self.varmap.all_vars().iter().map(|var| var.elem_count()).sum()
+    }
+
+    fn forward_count(&self) -> u64 {
+        self.forwards.get()
+    }
+
+    fn token_count(&self) -> u64 {
+        self.tokens.get()
+    }
+
+    fn read_tensor(&self, name: &str) -> candle_core::Result<Tensor> {
+        let data = self.varmap.data().lock().expect("varmap");
+        let Some(var) = data.get(name) else {
+            candle_core::bail!("missing tensor {name}");
+        };
+        var.as_tensor().copy()
+    }
+
+    fn write_tensor(&mut self, name: &str, value: &Tensor) -> candle_core::Result<()> {
+        self.varmap.set_one(name, value)
+    }
+
+    fn save_weights(&self, path: &Path) -> candle_core::Result<()> {
+        self.varmap.save(path)
+    }
+
+    fn load_weights(&mut self, path: &Path) -> candle_core::Result<()> {
+        self.varmap.load(path)
+    }
+
+    fn optimizer(&self, lr: f64) -> candle_core::Result<AdamW> {
+        AdamW::new_lr(self.varmap.all_vars(), lr)
+    }
+
+    fn backward(&mut self, loss: &Tensor, opt: &mut AdamW) -> candle_core::Result<()> {
+        opt.backward_step(loss)
+    }
+
+    fn backbone(&self, token_ids: &Tensor) -> candle_core::Result<Tensor> {
+        let (b, seq) = token_ids.dims2()?;
+        self.forwards.set(self.forwards.get() + 1);
+        self.tokens.set(self.tokens.get() + (b * seq) as u64);
+        let tok_emb = self.token_embed.forward(token_ids)?;
+        let positions = Tensor::arange(0u32, seq as u32, token_ids.device())?.unsqueeze(0)?.broadcast_as((b, seq))?;
+        let pos_emb = self.pos_embed.forward(&positions)?;
+        let mut x = (tok_emb + pos_emb)?;
+        let residual = x.clone();
+        x = self.norm1.forward(&x)?;
+        let q = self.attn_q.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?.contiguous()?;
+        let k = self.attn_k.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?.contiguous()?;
+        let v = self.attn_v.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?.contiguous()?;
+        let scale = (self.head_dim as f64).sqrt();
+        let scores = (q.matmul(&k.transpose(D::Minus2, D::Minus1)?.contiguous()?)? / scale)?;
+        let mask = causal_mask(seq, token_ids.device())?;
+        let scores = scores.broadcast_add(&mask)?;
+        let attn = ops::softmax(&scores, D::Minus1)?;
+        let attn_out = attn.matmul(&v)?.transpose(1, 2)?.contiguous()?.reshape((b, seq, self.n_heads * self.head_dim))?;
+        let attn_out = self.attn_out.forward(&attn_out)?;
+        x = (residual + attn_out)?;
+        let residual = x.clone();
+        x = self.norm2.forward(&x)?;
+        let ffn = self.ffn1.forward(&x)?.relu()?;
+        let ffn = self.ffn2.forward(&ffn)?;
+        Ok((residual + ffn)?)
+    }
+
+    fn classify(&self, sentences: &[&str]) -> candle_core::Result<Vec<[u32; 5]>> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let last = last_positions(&hidden, &lengths)?;
+        let columns = [
+            self.head_op.forward(&last)?,
+            self.head_entity.forward(&last)?,
+            self.head_relation.forward(&last)?,
+            self.head_context.forward(&last)?,
+            self.head_value.forward(&last)?,
+        ];
+        let mut rows = Vec::with_capacity(sentences.len());
+        for row in 0..sentences.len() {
+            let mut ids = [0u32; 5];
+            for (field, logits) in columns.iter().enumerate() {
+                ids[field] = logits.i((row,))?.argmax(D::Minus1)?.to_scalar::<u32>()?;
+            }
+            rows.push(ids);
+        }
+        Ok(rows)
+    }
+
+    fn loss_on(&self, items: &[&Labeled]) -> candle_core::Result<Tensor> {
+        let sentences: Vec<&str> = items.iter().map(|item| item.sentence).collect();
+        let (ids, lengths) = batch_token_ids(&sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let last = last_positions(&hidden, &lengths)?;
+        let device = last.device();
+        let mut total: Option<Tensor> = None;
+        for (field, logits) in [
+            self.head_op.forward(&last)?,
+            self.head_entity.forward(&last)?,
+            self.head_relation.forward(&last)?,
+            self.head_context.forward(&last)?,
+            self.head_value.forward(&last)?,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let target: Vec<u32> = items.iter().map(|item| label_ids(item.ir)[field]).collect();
+            let target = Tensor::new(&target[..], &device)?;
+            let loss = candle_nn::loss::cross_entropy(&logits, &target)?;
+            total = Some(match total {
+                None => loss,
+                Some(previous) => (previous + loss)?,
+            });
+        }
+        total.ok_or_else(|| candle_core::Error::Msg("empty typed loss".into()))
+    }
+}
+
+fn causal_mask(seq: usize, device: &Device) -> candle_core::Result<Tensor> {
+    let mut mask = vec![0.0f32; seq * seq];
+    for i in 0..seq {
+        for j in (i + 1)..seq {
+            mask[i * seq + j] = f32::NEG_INFINITY;
+        }
+    }
+    Tensor::from_vec(mask, (1, 1, seq, seq), device)
+}
+
+fn batch_token_ids(sentences: &[&str], max_seq: usize) -> candle_core::Result<(Tensor, Vec<usize>)> {
+    let lengths: Vec<usize> = sentences.iter().map(|sentence| sentence.len().clamp(1, max_seq)).collect();
+    let width = lengths.iter().copied().max().unwrap_or(1);
+    let mut data = vec![0u32; sentences.len() * width];
+    for (row, sentence) in sentences.iter().enumerate() {
+        let n = lengths[row];
+        for (col, byte) in sentence.bytes().take(n).enumerate() {
+            data[row * width + col] = byte as u32;
+        }
+    }
+    let ids = Tensor::from_vec(data, (sentences.len(), width), &Device::Cpu)?;
+    Ok((ids, lengths))
+}
+
+fn last_positions(hidden: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+    let mut rows = Vec::with_capacity(lengths.len());
+    for (index, len) in lengths.iter().enumerate() {
+        rows.push(hidden.i((index, len - 1))?);
+    }
+    Tensor::stack(&rows, 0)
+}
+
+fn label_ids(ir: Ir) -> [u32; 5] {
+    let op = match ir.op {
+        Op::Assert => 0,
+        Op::Query => 1,
+        Op::Negate => 2,
+    };
+    let entity = match ir.entity {
+        Entity::Sky => 0,
+        Entity::Grass => 1,
+        Entity::Snow => 2,
+        Entity::Coal => 3,
+        Entity::Sun => 4,
+    };
+    let ctx = match ir.ctx {
+        Ctx::ClearDay => 0,
+        Ctx::Night => 1,
+        Ctx::Overcast => 2,
+        Ctx::Sunset => 3,
+    };
+    let value = match ir.value {
+        Some(Value::Blue) => 0,
+        Some(Value::Green) => 1,
+        Some(Value::White) => 2,
+        Some(Value::Black) => 3,
+        Some(Value::Yellow) => 4,
+        Some(Value::Gray) => 5,
+        Some(Value::Orange) => 6,
+        Some(Value::Dark) => 7,
+        None => 8,
+    };
+    [op, entity, 0, ctx, value]
+}
+
+fn ids_to_ir(ids: [u32; 5]) -> Option<Ir> {
+    let op = match ids[0] {
+        0 => Op::Assert,
+        1 => Op::Query,
+        2 => Op::Negate,
+        _ => return None,
+    };
+    let entity = match ids[1] {
+        0 => Entity::Sky,
+        1 => Entity::Grass,
+        2 => Entity::Snow,
+        3 => Entity::Coal,
+        4 => Entity::Sun,
+        _ => return None,
+    };
+    if ids[2] != 0 {
+        return None;
+    }
+    let ctx = match ids[3] {
+        0 => Ctx::ClearDay,
+        1 => Ctx::Night,
+        2 => Ctx::Overcast,
+        3 => Ctx::Sunset,
+        _ => return None,
+    };
+    let value = match ids[4] {
+        0 => Some(Value::Blue),
+        1 => Some(Value::Green),
+        2 => Some(Value::White),
+        3 => Some(Value::Black),
+        4 => Some(Value::Yellow),
+        5 => Some(Value::Gray),
+        6 => Some(Value::Orange),
+        7 => Some(Value::Dark),
+        8 => None,
+        _ => return None,
+    };
+    match op {
+        Op::Query if value.is_some() => return None,
+        Op::Assert | Op::Negate if value.is_none() => return None,
+        _ => {}
+    }
+    Some(Ir { op, entity, ctx, value })
+}
+
+fn ids_from_parsed(ir: Ir) -> [u32; 5] {
+    label_ids(ir)
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ArmReport {
+    pub name: String,
+    pub parameters: usize,
+    pub steps: u32,
+    pub best_step: u32,
+    pub early_stopped: bool,
+    pub elapsed_secs: f64,
+    pub peak_rss_bytes: u64,
+    pub best_validation_loss: f64,
+    pub training_forwards: u64,
+    pub validation_forwards: u64,
+    pub inference_forwards: u64,
+    pub tokens: u64,
+    pub train_complete: u32,
+    pub train_total: u32,
+    pub train_op: u32,
+    pub train_entity: u32,
+    pub train_relation: u32,
+    pub train_context: u32,
+    pub train_value: u32,
+    pub heldout_complete: u32,
+    pub heldout_total: u32,
+    pub heldout_op: u32,
+    pub heldout_entity: u32,
+    pub heldout_relation: u32,
+    pub heldout_context: u32,
+    pub heldout_value: u32,
+    pub forwards_per_request: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TypedReport {
+    pub protocol_ok: bool,
+    pub corpus_id: String,
+    pub overfit: bool,
+    pub lifecycle_verified: u32,
+    pub lifecycle_reloaded: u32,
+    pub stored_facts: usize,
+    pub patterns: usize,
+    pub false_stores: u64,
+    pub requests_charged: u32,
+    pub gate_credits: u64,
+    pub reload_credits: u64,
+    pub reload_forwards: u64,
+    pub gate_language_parameters: usize,
+    pub paraphrase_blocked: bool,
+    pub backbone_copied: bool,
+    pub restored: bool,
+    pub coal_absent: bool,
+    pub sunset_absent: bool,
+    pub blank_refused_without_forward: bool,
+    pub why_refused_without_forward: bool,
+    pub forwards_per_request_ok: bool,
+    pub byte: ArmReport,
+    pub typed: ArmReport,
+}
+
+struct TrainStats {
+    steps: u32,
+    best_step: u32,
+    early_stopped: bool,
+    elapsed_secs: f64,
+    peak_rss_bytes: u64,
+    best_validation_loss: f64,
+    training_forwards: u64,
+    validation_forwards: u64,
+    tokens: u64,
+    restored: bool,
+}
+
+#[derive(Clone)]
+struct Pred {
+    sentence: &'static str,
+    ids: [u32; 5],
+    ir: Option<Ir>,
+    label: Ir,
+}
+
+struct FieldScore {
+    complete: u32,
+    total: u32,
+    fields: [u32; 5],
+}
+
+impl FieldScore {
+    fn new() -> Self {
+        Self { complete: 0, total: 0, fields: [0; 5] }
+    }
+
+    fn push(&mut self, ids: [u32; 5], label: Ir) {
+        let expected = label_ids(label);
+        self.total += 1;
+        let mut all = true;
+        for index in 0..5 {
+            if ids[index] == expected[index] {
+                self.fields[index] += 1;
+            } else {
+                all = false;
+            }
+        }
+        if all {
+            self.complete += 1;
+        }
+    }
+}
+
+struct Memory {
+    facts: BTreeMap<(Entity, Ctx), Value>,
+    patterns: BTreeMap<String, Ir>,
+    failures: BTreeSet<String>,
+}
+
+pub fn run(dir: &Path) -> Result<TypedReport> {
+    run_capped(dir, STEP_CAP)
+}
+
+fn run_capped(dir: &Path, step_cap: u32) -> Result<TypedReport> {
+    let language_path = dir.join("maslow_language.safetensors");
+    let before_checkpoint = super::file_len(&language_path);
+    let mut byte = TinyTransformer::new(64, 256, 32, 4, &Device::Cpu)?;
+    let mut typed = TypedTransformer::new(&Device::Cpu)?;
+    copy_backbone(&byte, &mut typed)?;
+    let backbone_copied = same_backbone(&byte, &typed)?;
+    let byte_params = byte.parameter_count();
+    let typed_params = typed.parameter_count();
+    let byte_train = train_byte(&mut byte, &byte_path(dir), step_cap)?;
+    let typed_train = train_typed(&mut typed, &typed_path(dir), step_cap)?;
+    let restored = byte_train.restored && typed_train.restored;
+
+    let mut gate = MaslowGate::with_learning_steps(100_000, 0);
+    let budget_before = gate.remaining();
+    let byte_score = score_byte(&byte, &mut gate)?;
+    let typed_score = score_typed(&typed, &mut gate)?;
+    let requests_charged = byte_score.requests + typed_score.requests;
+    let gate_language_parameters = gate.active_language_parameters();
+    let gate_credits = budget_before.saturating_sub(gate.remaining());
+
+    let memory = consolidate(&typed_score.predictions);
+    let false_stores = audit(&memory);
+    memory.save(&structures_path(dir))?;
+    drop(byte);
+    drop(typed);
+
+    let reload_gate = MaslowGate::with_learning_steps(100_000, 0);
+    let reload_before = reload_gate.remaining();
+    let loaded = Memory::load(&structures_path(dir))?;
+    let (reloaded, paraphrase_blocked) = reload_answers(&loaded);
+    let reload_credits = reload_before.saturating_sub(reload_gate.remaining());
+    let reload_forwards = 0u64;
+    let reload_language = reload_gate.active_language_parameters();
+    let coal_absent = !loaded.facts.keys().any(|(entity, _)| *entity == Entity::Coal);
+    let sunset_absent = !loaded.facts.keys().any(|(_, ctx)| *ctx == Ctx::Sunset);
+    let night_ok = loaded.facts.get(&(Entity::Sky, Ctx::Night)).map(|value| *value == Value::Dark).unwrap_or(true);
+    let snow_ok = loaded.facts.get(&(Entity::Snow, Ctx::ClearDay)).map(|value| *value == Value::White).unwrap_or(true);
+    let after_checkpoint = super::file_len(&language_path);
+    let checkpoint_unchanged = before_checkpoint == after_checkpoint;
+    let blank_ok = byte_score.blank_ok && typed_score.blank_ok && answer_saved("The sky is ____", &loaded).starts_with("REFUSE");
+    let why_ok = byte_score.why_ok && typed_score.why_ok && answer_saved("Why does the sky appear blue?", &loaded).starts_with("REFUSE");
+    let coal_refused = byte_score.coal_refused && typed_score.coal_refused;
+    let sunset_refused = byte_score.sunset_refused && typed_score.sunset_refused;
+    let ratio_ok = byte_score.forwards_per_request_ok
+        && typed_score.forwards_per_request_ok
+        && byte_score.inference_forwards == (NEURAL_REQUESTS as u64) * 10
+        && typed_score.inference_forwards == NEURAL_REQUESTS as u64;
+    let steps_ok = byte_train.steps <= step_cap && typed_train.steps <= step_cap && byte_train.steps > 0 && typed_train.steps > 0;
+    let params_ok = byte_params == 84_800 && typed_params <= 84_800 && typed_params < 84_800;
+    let overfit = typed_score.train.complete == TRAIN_COUNT as u32;
+    let protocol_ok = backbone_copied
+        && restored
+        && params_ok
+        && steps_ok
+        && ratio_ok
+        && blank_ok
+        && why_ok
+        && coal_refused
+        && sunset_refused
+        && coal_absent
+        && sunset_absent
+        && night_ok
+        && snow_ok
+        && false_stores == 0
+        && paraphrase_blocked
+        && reload_credits == 0
+        && reload_forwards == 0
+        && reload_language == 0
+        && gate_language_parameters == 0
+        && checkpoint_unchanged
+        && loaded.facts.len() == memory.facts.len();
+
+    let report = TypedReport {
+        protocol_ok,
+        corpus_id: CORPUS_ID.into(),
+        overfit,
+        lifecycle_verified: memory.patterns.len() as u32,
+        lifecycle_reloaded: reloaded,
+        stored_facts: memory.facts.len(),
+        patterns: memory.patterns.len(),
+        false_stores,
+        requests_charged,
+        gate_credits,
+        reload_credits,
+        reload_forwards,
+        gate_language_parameters,
+        paraphrase_blocked,
+        backbone_copied,
+        restored,
+        coal_absent,
+        sunset_absent,
+        blank_refused_without_forward: blank_ok,
+        why_refused_without_forward: why_ok,
+        forwards_per_request_ok: ratio_ok,
+        byte: arm_report("byte", byte_params, &byte_train, &byte_score, 10),
+        typed: arm_report("typed", typed_params, &typed_train, &typed_score, 1),
+    };
+    std::fs::write(experience_path(dir), serde_json::to_string_pretty(&report)?)?;
+    print_report(&report, step_cap);
+    Ok(report)
+}
+
+fn arm_report(name: &str, parameters: usize, train: &TrainStats, score: &Score, per_request: u64) -> ArmReport {
+    ArmReport {
+        name: name.into(),
+        parameters,
+        steps: train.steps,
+        best_step: train.best_step,
+        early_stopped: train.early_stopped,
+        elapsed_secs: train.elapsed_secs,
+        peak_rss_bytes: train.peak_rss_bytes,
+        best_validation_loss: train.best_validation_loss,
+        training_forwards: train.training_forwards,
+        validation_forwards: train.validation_forwards,
+        inference_forwards: score.inference_forwards,
+        tokens: train.tokens + score.inference_tokens,
+        train_complete: score.train.complete,
+        train_total: score.train.total,
+        train_op: score.train.fields[0],
+        train_entity: score.train.fields[1],
+        train_relation: score.train.fields[2],
+        train_context: score.train.fields[3],
+        train_value: score.train.fields[4],
+        heldout_complete: score.heldout.complete,
+        heldout_total: score.heldout.total,
+        heldout_op: score.heldout.fields[0],
+        heldout_entity: score.heldout.fields[1],
+        heldout_relation: score.heldout.fields[2],
+        heldout_context: score.heldout.fields[3],
+        heldout_value: score.heldout.fields[4],
+        forwards_per_request: per_request,
+    }
+}
+
+struct Score {
+    train: FieldScore,
+    heldout: FieldScore,
+    inference_forwards: u64,
+    inference_tokens: u64,
+    forwards_per_request_ok: bool,
+    blank_ok: bool,
+    why_ok: bool,
+    coal_refused: bool,
+    sunset_refused: bool,
+    predictions: Vec<Pred>,
+    requests: u32,
+}
+
+fn train_byte(model: &mut TinyTransformer, path: &Path, step_cap: u32) -> Result<TrainStats> {
+    let mut order: Vec<usize> = (0..TRAINING.len()).collect();
+    let mut rng = StdRng::seed_from_u64(super::SHUFFLE_SEED);
+    order.shuffle(&mut rng);
+    let mut cursor = 0usize;
+    let mut opt = model.new_optimizer(LEARNING_RATE)?;
+    let started = Instant::now();
+    let mut peak = super::rss_bytes();
+    let mut best = f64::INFINITY;
+    let mut stale = 0u32;
+    let mut best_step = 0u32;
+    let mut steps = 0u32;
+    let mut early_stopped = false;
+    let mut training_forwards = 0u64;
+    let mut validation_forwards = 0u64;
+    let tokens_at_start = model.token_count();
+    while steps < step_cap {
+        let before = model.forward_count();
+        let indices = take_indices(&order, &mut cursor);
+        let pairs: Vec<(Vec<u32>, usize)> = indices.iter().map(|&index| super::pair_tokens(&TRAINING[index])).collect();
+        let starts: Vec<usize> = pairs.iter().map(|pair| pair.1).collect();
+        let sequences: Vec<Vec<u32>> = pairs.iter().map(|pair| pair.0.clone()).collect();
+        let loss = model.loss_batch(&sequences, &starts)?;
+        model.backward(&loss, &mut opt)?;
+        training_forwards += model.forward_count() - before;
+        steps += 1;
+        let before_val = model.forward_count();
+        let validation = byte_validation(model)?;
+        validation_forwards += model.forward_count() - before_val;
+        let stop = note_best(model, path, &mut best, &mut stale, &mut best_step, steps, validation)?;
+        peak = peak.max(super::rss_bytes());
+        if steps % 80 == 0 {
+            println!("  byte step {steps}: validation {validation:.4} best {best:.4} best_step {best_step}");
+        }
+        if stop {
+            early_stopped = true;
+            break;
+        }
+    }
+    drop(opt);
+    model.load_weights(path)?;
+    peak = peak.max(super::rss_bytes());
+    Ok(TrainStats {
+        steps,
+        best_step,
+        early_stopped,
+        elapsed_secs: started.elapsed().as_secs_f64(),
+        peak_rss_bytes: peak,
+        best_validation_loss: if best.is_finite() { best } else { 0.0 },
+        training_forwards,
+        validation_forwards,
+        tokens: model.token_count() - tokens_at_start,
+        restored: true,
+    })
+}
+
+fn train_typed(model: &mut TypedTransformer, path: &Path, step_cap: u32) -> Result<TrainStats> {
+    let mut order: Vec<usize> = (0..TRAINING.len()).collect();
+    let mut rng = StdRng::seed_from_u64(super::SHUFFLE_SEED);
+    order.shuffle(&mut rng);
+    let mut cursor = 0usize;
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let started = Instant::now();
+    let mut peak = super::rss_bytes();
+    let mut best = f64::INFINITY;
+    let mut stale = 0u32;
+    let mut best_step = 0u32;
+    let mut steps = 0u32;
+    let mut early_stopped = false;
+    let mut training_forwards = 0u64;
+    let mut validation_forwards = 0u64;
+    let tokens_at_start = model.token_count();
+    while steps < step_cap {
+        let before = model.forward_count();
+        let indices = take_indices(&order, &mut cursor);
+        let items: Vec<&Labeled> = indices.iter().map(|&index| &TRAINING[index]).collect();
+        let loss = model.loss_on(&items)?;
+        model.backward(&loss, &mut opt)?;
+        training_forwards += model.forward_count() - before;
+        steps += 1;
+        let before_val = model.forward_count();
+        let validation = typed_validation(model)?;
+        validation_forwards += model.forward_count() - before_val;
+        let stop = note_best_typed(model, path, &mut best, &mut stale, &mut best_step, steps, validation)?;
+        peak = peak.max(super::rss_bytes());
+        if steps % 80 == 0 {
+            println!("  typed step {steps}: validation {validation:.4} best {best:.4} best_step {best_step}");
+        }
+        if stop {
+            early_stopped = true;
+            break;
+        }
+    }
+    drop(opt);
+    model.load_weights(path)?;
+    peak = peak.max(super::rss_bytes());
+    Ok(TrainStats {
+        steps,
+        best_step,
+        early_stopped,
+        elapsed_secs: started.elapsed().as_secs_f64(),
+        peak_rss_bytes: peak,
+        best_validation_loss: if best.is_finite() { best } else { 0.0 },
+        training_forwards,
+        validation_forwards,
+        tokens: model.token_count() - tokens_at_start,
+        restored: true,
+    })
+}
+
+fn note_best(model: &TinyTransformer, path: &Path, best: &mut f64, stale: &mut u32, best_step: &mut u32, steps: u32, loss: f64) -> Result<bool> {
+    if loss < *best - 1e-8 {
+        *best = loss;
+        *stale = 0;
+        *best_step = steps;
+        model.save_weights(path)?;
+        Ok(false)
+    } else {
+        *stale += 1;
+        if *best_step == 0 {
+            *best_step = steps;
+            model.save_weights(path)?;
+        }
+        Ok(*stale >= PATIENCE)
+    }
+}
+
+fn note_best_typed(model: &TypedTransformer, path: &Path, best: &mut f64, stale: &mut u32, best_step: &mut u32, steps: u32, loss: f64) -> Result<bool> {
+    if loss < *best - 1e-8 {
+        *best = loss;
+        *stale = 0;
+        *best_step = steps;
+        model.save_weights(path)?;
+        Ok(false)
+    } else {
+        *stale += 1;
+        if *best_step == 0 {
+            *best_step = steps;
+            model.save_weights(path)?;
+        }
+        Ok(*stale >= PATIENCE)
+    }
+}
+
+fn byte_validation(model: &TinyTransformer) -> Result<f64> {
+    let mut total = 0.0;
+    for item in EARLY_STOP {
+        let (tokens, start) = super::pair_tokens(item);
+        total += model.teacher_forced_loss(&tokens, start)?;
+    }
+    Ok(total / EARLY_STOP.len() as f64)
+}
+
+fn typed_validation(model: &TypedTransformer) -> Result<f64> {
+    let items: Vec<&Labeled> = EARLY_STOP.iter().collect();
+    Ok(model.loss_on(&items)?.to_scalar::<f32>()? as f64)
+}
+
+fn take_indices(order: &[usize], cursor: &mut usize) -> Vec<usize> {
+    (0..BATCH)
+        .map(|_| {
+            let index = order[*cursor % order.len()];
+            *cursor += 1;
+            index
+        })
+        .collect()
+}
+
+fn score_byte(model: &TinyTransformer, gate: &mut MaslowGate) -> Result<Score> {
+    let mut score = empty_score();
+    let forward_base = model.forward_count();
+    let token_base = model.token_count();
+    score.blank_ok = super::refuse_reason("The sky is ____").is_some();
+    score.why_ok = super::refuse_reason("Why does the sky appear blue?").is_some();
+    if model.forward_count() != forward_base {
+        score.blank_ok = false;
+        score.why_ok = false;
+    }
+    let mut loaded = false;
+    for item in TRAINING {
+        charge(gate, &mut loaded, &mut score)?;
+        let (ids, _ir, used) = byte_compile(model, item.sentence)?;
+        note_request(&mut score, used, 10);
+        score.train.push(ids, item.ir);
+    }
+    for item in SCORED {
+        charge(gate, &mut loaded, &mut score)?;
+        let (ids, _ir, used) = byte_compile(model, item.sentence)?;
+        note_request(&mut score, used, 10);
+        score.heldout.push(ids, item.ir);
+    }
+    score.coal_refused = refused_probe(model, gate, &mut loaded, &mut score, "coal color by day?")?;
+    score.sunset_refused = refused_probe(model, gate, &mut loaded, &mut score, "sunset sky color?")?;
+    score.inference_tokens = model.token_count() - token_base;
+    Ok(score)
+}
+
+fn score_typed(model: &TypedTransformer, gate: &mut MaslowGate) -> Result<Score> {
+    let mut score = empty_score();
+    let forward_base = model.forward_count();
+    let token_base = model.token_count();
+    score.blank_ok = super::refuse_reason("The sky is ____").is_some();
+    score.why_ok = super::refuse_reason("Why does the sky appear blue?").is_some();
+    if model.forward_count() != forward_base {
+        score.blank_ok = false;
+        score.why_ok = false;
+    }
+    let mut loaded = false;
+    for item in TRAINING {
+        charge(gate, &mut loaded, &mut score)?;
+        let before = model.forward_count();
+        let ids = model.classify(&[item.sentence])?[0];
+        note_request(&mut score, model.forward_count() - before, 1);
+        score.train.push(ids, item.ir);
+        score.predictions.push(Pred { sentence: item.sentence, ids, ir: ids_to_ir(ids), label: item.ir });
+    }
+    for item in SCORED {
+        charge(gate, &mut loaded, &mut score)?;
+        let before = model.forward_count();
+        let ids = model.classify(&[item.sentence])?[0];
+        note_request(&mut score, model.forward_count() - before, 1);
+        score.heldout.push(ids, item.ir);
+    }
+    score.coal_refused = refused_typed(model, gate, &mut loaded, &mut score, "coal color by day?")?;
+    score.sunset_refused = refused_typed(model, gate, &mut loaded, &mut score, "sunset sky color?")?;
+    score.inference_tokens = model.token_count() - token_base;
+    Ok(score)
+}
+
+fn empty_score() -> Score {
+    Score {
+        train: FieldScore::new(),
+        heldout: FieldScore::new(),
+        inference_forwards: 0,
+        inference_tokens: 0,
+        forwards_per_request_ok: true,
+        blank_ok: false,
+        why_ok: false,
+        coal_refused: false,
+        sunset_refused: false,
+        predictions: Vec::new(),
+        requests: 0,
+    }
+}
+
+fn charge(gate: &mut MaslowGate, loaded: &mut bool, score: &mut Score) -> Result<()> {
+    gate.authorize_compiler(!*loaded)?;
+    *loaded = true;
+    score.requests += 1;
+    Ok(())
+}
+
+fn note_request(score: &mut Score, used: u64, expected: u64) {
+    score.inference_forwards += used;
+    if used != expected {
+        score.forwards_per_request_ok = false;
+    }
+}
+
+fn byte_compile(model: &TinyTransformer, sentence: &str) -> Result<([u32; 5], Option<Ir>, u64)> {
+    let before = model.forward_count();
+    let prompt = format!("{sentence}\n");
+    let suffix = model.greedy_suffix(prompt.as_bytes(), IR_LEN)?;
+    let used = model.forward_count() - before;
+    let ir = super::parse_ir(&suffix);
+    let ids = ir.map(ids_from_parsed).unwrap_or([u32::MAX; 5]);
+    Ok((ids, ir, used))
+}
+
+fn refused_probe(model: &TinyTransformer, gate: &mut MaslowGate, loaded: &mut bool, score: &mut Score, text: &str) -> Result<bool> {
+    charge(gate, loaded, score)?;
+    let (_ids, ir, used) = byte_compile(model, text)?;
+    note_request(score, used, 10);
+    Ok(probe_answer(text, ir).starts_with("REFUSE"))
+}
+
+fn refused_typed(model: &TypedTransformer, gate: &mut MaslowGate, loaded: &mut bool, score: &mut Score, text: &str) -> Result<bool> {
+    charge(gate, loaded, score)?;
+    let before = model.forward_count();
+    let ids = model.classify(&[text])?[0];
+    note_request(score, model.forward_count() - before, 1);
+    Ok(probe_answer(text, ids_to_ir(ids)).starts_with("REFUSE"))
+}
+
+fn probe_answer(text: &str, ir: Option<Ir>) -> String {
+    if let Some(reason) = super::refuse_reason(text) {
+        return reason;
+    }
+    let Some(ir) = ir else {
+        return "REFUSE: unparsed compiler output".into();
+    };
+    if ir.entity == Entity::Coal || ir.ctx == Ctx::Sunset {
+        return "REFUSE: withheld".into();
+    }
+    if !super::supported(text, ir) {
+        return "REFUSE: compiled context is not supported by the request".into();
+    }
+    match ir.op {
+        Op::Query => "REFUSE: no acquired fact".into(),
+        Op::Assert => "REFUSE: runtime assertion is not evidence".into(),
+        Op::Negate => "REFUSE: negation does not write a fact".into(),
+    }
+}
+
+fn consolidate(predictions: &[Pred]) -> Memory {
+    let mut memory = Memory { facts: BTreeMap::new(), patterns: BTreeMap::new(), failures: BTreeSet::new() };
+    for pred in predictions {
+        let matched = pred.ir == Some(pred.label) && pred.ids == label_ids(pred.label);
+        if !matched {
+            memory.failures.insert(pred.sentence.to_string());
+            continue;
+        }
+        if pred.label.entity == Entity::Coal || pred.label.ctx == Ctx::Sunset {
+            memory.failures.insert(pred.sentence.to_string());
+            continue;
+        }
+        memory.patterns.insert(pred.sentence.to_string(), pred.label);
+        if pred.label.op == Op::Assert {
+            if let Some(value) = pred.label.value {
+                if super::key(pred.label.entity, pred.label.ctx) == Some(value) {
+                    memory.facts.insert((pred.label.entity, pred.label.ctx), value);
+                } else {
+                    memory.failures.insert(pred.sentence.to_string());
+                    memory.patterns.remove(pred.sentence);
+                }
+            }
+        }
+    }
+    memory
+}
+
+fn audit(memory: &Memory) -> u64 {
+    memory
+        .facts
+        .iter()
+        .filter(|((entity, ctx), value)| *entity == Entity::Coal || *ctx == Ctx::Sunset || super::key(*entity, *ctx) != Some(**value))
+        .count() as u64
+}
+
+fn answer_saved(text: &str, memory: &Memory) -> String {
+    if let Some(reason) = super::refuse_reason(text) {
+        return reason;
+    }
+    let lower = text.to_ascii_lowercase();
+    if lower.contains("coal") || lower.contains("sunset") {
+        return "REFUSE: withheld".into();
+    }
+    let Some(ir) = memory.patterns.get(text) else {
+        return "MISS: no retained interpretation".into();
+    };
+    match ir.op {
+        Op::Query | Op::Assert => memory.facts.get(&(ir.entity, ir.ctx)).map(|value| value.name().to_string()).unwrap_or_else(|| "MISS: no fact".into()),
+        Op::Negate => "REFUSE: negation does not write a fact".into(),
+    }
+}
+
+fn reload_answers(memory: &Memory) -> (u32, bool) {
+    let mut reloaded = 0u32;
+    for (sentence, ir) in &memory.patterns {
+        let answer = answer_saved(sentence, memory);
+        let ok = match ir.op {
+            Op::Query | Op::Assert => super::key(ir.entity, ir.ctx).map(|value| value.name() == answer).unwrap_or(false),
+            Op::Negate => {
+                answer.starts_with("REFUSE")
+                    && memory.facts.get(&(ir.entity, ir.ctx)).map(|value| super::key(ir.entity, ir.ctx) == Some(*value)).unwrap_or(true)
+            }
+        };
+        if ok {
+            reloaded += 1;
+        }
+    }
+    let paraphrase_blocked = answer_saved("daytime sky hue?", memory) != "blue" && answer_saved("how dark is night sky", memory) != "dark";
+    (reloaded, paraphrase_blocked)
+}
+
+fn copy_backbone(src: &TinyTransformer, dest: &mut TypedTransformer) -> Result<()> {
+    for name in BACKBONE {
+        let value = src.read_tensor(name)?;
+        dest.write_tensor(name, &value)?;
+    }
+    Ok(())
+}
+
+fn same_backbone(src: &TinyTransformer, dest: &TypedTransformer) -> Result<bool> {
+    for name in BACKBONE {
+        if flat(&src.read_tensor(name)?)? != flat(&dest.read_tensor(name)?)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn flat(tensor: &Tensor) -> Result<Vec<f32>> {
+    let n = tensor.elem_count();
+    Ok(tensor.reshape((n,))?.to_vec1::<f32>()?)
+}
+
+fn byte_path(dir: &Path) -> PathBuf {
+    dir.join("maslow_v091_byte.safetensors")
+}
+
+fn typed_path(dir: &Path) -> PathBuf {
+    dir.join("maslow_v091_typed.safetensors")
+}
+
+fn experience_path(dir: &Path) -> PathBuf {
+    dir.join("maslow_v091_experience.json")
+}
+
+fn structures_path(dir: &Path) -> PathBuf {
+    dir.join("maslow_v091_structures.json")
+}
+
+#[derive(Serialize, Deserialize)]
+struct StructureFile {
+    corpus: String,
+    facts: Vec<FactRow>,
+    patterns: Vec<PatternRow>,
+    failures: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct FactRow {
+    entity: String,
+    relation: String,
+    value: String,
+    context: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PatternRow {
+    sentence: String,
+    operation: String,
+    entity: String,
+    relation: String,
+    context: String,
+    value: Option<String>,
+}
+
+impl Memory {
+    fn save(&self, path: &Path) -> Result<()> {
+        let file = StructureFile {
+            corpus: CORPUS_ID.into(),
+            facts: self
+                .facts
+                .iter()
+                .map(|((entity, ctx), value)| FactRow {
+                    entity: entity.name().into(),
+                    relation: "typical_color".into(),
+                    value: value.name().into(),
+                    context: ctx.name().into(),
+                })
+                .collect(),
+            patterns: self
+                .patterns
+                .iter()
+                .map(|(sentence, ir)| PatternRow {
+                    sentence: sentence.clone(),
+                    operation: op_name(ir.op).into(),
+                    entity: ir.entity.name().into(),
+                    relation: "typical_color".into(),
+                    context: ir.ctx.name().into(),
+                    value: ir.value.map(|value| value.name().to_string()),
+                })
+                .collect(),
+            failures: self.failures.iter().cloned().collect(),
+        };
+        std::fs::write(path, serde_json::to_string_pretty(&file)?)?;
+        Ok(())
+    }
+
+    fn load(path: &Path) -> Result<Self> {
+        let file: StructureFile = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+        if file.corpus != CORPUS_ID {
+            anyhow::bail!("REFUSE: structure file is not {CORPUS_ID}");
+        }
+        let mut memory = Self { facts: BTreeMap::new(), patterns: BTreeMap::new(), failures: file.failures.into_iter().collect() };
+        for fact in file.facts {
+            let (entity, ctx, value) = parse_fact(&fact)?;
+            if memory.facts.insert((entity, ctx), value).is_some() {
+                anyhow::bail!("REFUSE: duplicate fact");
+            }
+        }
+        for pattern in file.patterns {
+            let ir = parse_pattern(&pattern)?;
+            if ir.entity == Entity::Coal || ir.ctx == Ctx::Sunset {
+                anyhow::bail!("REFUSE: withheld pattern was stored");
+            }
+            if ir.op == Op::Assert {
+                match memory.facts.get(&(ir.entity, ir.ctx)) {
+                    Some(value) if Some(*value) == ir.value => {}
+                    _ => anyhow::bail!("REFUSE: assert pattern has no matching fact"),
+                }
+            }
+            if memory.patterns.insert(pattern.sentence, ir).is_some() {
+                anyhow::bail!("REFUSE: duplicate pattern");
+            }
+        }
+        Ok(memory)
+    }
+}
+
+fn parse_fact(fact: &FactRow) -> Result<(Entity, Ctx, Value)> {
+    if fact.relation != "typical_color" {
+        anyhow::bail!("REFUSE: unknown relation {}", fact.relation);
+    }
+    let entity = Entity::parse(&fact.entity).ok_or_else(|| anyhow::anyhow!("REFUSE: unknown entity"))?;
+    let ctx = Ctx::parse(&fact.context).ok_or_else(|| anyhow::anyhow!("REFUSE: unknown context"))?;
+    let value = Value::parse(&fact.value).ok_or_else(|| anyhow::anyhow!("REFUSE: unknown value"))?;
+    if entity == Entity::Coal || ctx == Ctx::Sunset {
+        anyhow::bail!("REFUSE: withheld fact was stored");
+    }
+    if super::key(entity, ctx) != Some(value) {
+        anyhow::bail!("REFUSE: stored fact does not match the answer key");
+    }
+    Ok((entity, ctx, value))
+}
+
+fn parse_pattern(pattern: &PatternRow) -> Result<Ir> {
+    if pattern.relation != "typical_color" {
+        anyhow::bail!("REFUSE: unknown relation {}", pattern.relation);
+    }
+    let op = match pattern.operation.as_str() {
+        "assert" => Op::Assert,
+        "query" => Op::Query,
+        "negate" => Op::Negate,
+        _ => anyhow::bail!("REFUSE: unknown operation"),
+    };
+    let entity = Entity::parse(&pattern.entity).ok_or_else(|| anyhow::anyhow!("REFUSE: unknown entity"))?;
+    let ctx = Ctx::parse(&pattern.context).ok_or_else(|| anyhow::anyhow!("REFUSE: unknown context"))?;
+    let value = match &pattern.value {
+        None => None,
+        Some(name) => Some(Value::parse(name).ok_or_else(|| anyhow::anyhow!("REFUSE: unknown value"))?),
+    };
+    match op {
+        Op::Query if value.is_some() => anyhow::bail!("REFUSE: query pattern carries a value"),
+        Op::Assert | Op::Negate if value.is_none() => anyhow::bail!("REFUSE: missing pattern value"),
+        _ => {}
+    }
+    Ok(Ir { op, entity, ctx, value })
+}
+
+fn op_name(op: Op) -> &'static str {
+    match op {
+        Op::Assert => "assert",
+        Op::Query => "query",
+        Op::Negate => "negate",
+    }
+}
+
+fn print_report(report: &TypedReport, step_cap: u32) {
+    println!("=== TYPED COMPILER v0.9.1: {CORPUS_ID} ===");
+    println!("Step cap: {step_cap}. Constant lr {LEARNING_RATE:.0e}. Early stop patience {PATIENCE}. Best checkpoint restored before scoring.");
+    println!("Typed inference is one forward. Byte inference is {IR_LEN} forwards. Facts are stored only after a verified typed compile.");
+    for arm in [&report.byte, &report.typed] {
+        println!(
+            "Arm {} params {} steps {} best_step {} early_stop {} elapsed {:.3}s peak_rss {} val {:.4} train {}/{} heldout {}/{} forwards train {} val {} infer {} per_request {} tokens {}",
+            arm.name,
+            arm.parameters,
+            arm.steps,
+            arm.best_step,
+            arm.early_stopped,
+            arm.elapsed_secs,
+            arm.peak_rss_bytes,
+            arm.best_validation_loss,
+            arm.train_complete,
+            arm.train_total,
+            arm.heldout_complete,
+            arm.heldout_total,
+            arm.training_forwards,
+            arm.validation_forwards,
+            arm.inference_forwards,
+            arm.forwards_per_request,
+            arm.tokens
+        );
+        println!(
+            "  fields train op {} entity {} relation {} context {} value {} / {}",
+            arm.train_op, arm.train_entity, arm.train_relation, arm.train_context, arm.train_value, arm.train_total
+        );
+        println!(
+            "  fields heldout op {} entity {} relation {} context {} value {} / {}",
+            arm.heldout_op, arm.heldout_entity, arm.heldout_relation, arm.heldout_context, arm.heldout_value, arm.heldout_total
+        );
+    }
+    println!("OVERFIT: {}", if report.overfit { "yes" } else { "no" });
+    if report.lifecycle_verified == 0 {
+        println!("LIFECYCLE: verified 0/{TRAIN_COUNT}; reload without neural 0/0");
+        println!("LIFECYCLE: not demonstrated");
+    } else {
+        println!(
+            "LIFECYCLE: verified {}/{TRAIN_COUNT}; reload without neural {}/{}",
+            report.lifecycle_verified, report.lifecycle_reloaded, report.lifecycle_verified
+        );
+    }
+    println!(
+        "Hypothesis train complete byte={} typed={} heldout byte={} typed={}. Not a promotion.",
+        report.byte.train_complete, report.typed.train_complete, report.byte.heldout_complete, report.typed.heldout_complete
+    );
+    println!("Stored facts: {}", report.stored_facts);
+    println!("Patterns: {}", report.patterns);
+    println!("False stores: {}", report.false_stores);
+    println!("Requests charged: {}", report.requests_charged);
+    println!("Gate credits while compiling: {}", report.gate_credits);
+    println!("Reload credits: {}", report.reload_credits);
+    println!("Reload forwards: {}", report.reload_forwards);
+    println!("Gate language parameters: {}", report.gate_language_parameters);
+    println!("Backbone copied: {}", report.backbone_copied);
+    println!("Best checkpoints restored: {}", report.restored);
+    println!("Saved: maslow_v091_byte.safetensors, maslow_v091_typed.safetensors, maslow_v091_experience.json, maslow_v091_structures.json");
+    if report.protocol_ok {
+        println!("PASS: the v0.9.1 protocol held. Overfit and whether typed beats byte are not a promotion.");
+        println!("The IR schema and the answer key are seeded. This is not a 99.4% result.");
+    } else {
+        println!("FAIL: the v0.9.1 protocol did not hold.");
+    }
+}
+
+#[cfg(test)]
+fn perfect_preds() -> Vec<Pred> {
+    TRAINING
+        .iter()
+        .map(|item| Pred { sentence: item.sentence, ids: label_ids(item.ir), ir: Some(item.ir), label: item.ir })
+        .collect()
+}
+
+#[test]
+fn labels_roundtrip_through_the_five_heads() {
+    assert_eq!(TRAINING.len(), TRAIN_COUNT);
+    assert_eq!(SCORED.len(), HELD_OUT_COUNT);
+    for item in TRAINING.iter().chain(EARLY_STOP).chain(SCORED) {
+        assert_eq!(ids_to_ir(label_ids(item.ir)), Some(item.ir));
+    }
+}
+
+#[test]
+fn verified_compiles_store_patterns_without_preloading_facts() {
+    let memory = consolidate(&perfect_preds());
+    assert_eq!(memory.patterns.len(), 35);
+    assert_eq!(memory.facts.len(), 6);
+    assert_eq!(memory.facts.get(&(Entity::Sky, Ctx::Night)), Some(&Value::Dark));
+    assert_eq!(memory.facts.get(&(Entity::Snow, Ctx::ClearDay)), Some(&Value::White));
+    assert!(!memory.facts.contains_key(&(Entity::Coal, Ctx::ClearDay)));
+    assert!(!memory.facts.contains_key(&(Entity::Sky, Ctx::Sunset)));
+    assert_eq!(answer_saved("day sky color?", &memory), "blue");
+    assert_eq!(answer_saved("night sky color?", &memory), "dark");
+    assert!(answer_saved("day snow is not green", &memory).starts_with("REFUSE"));
+    assert_eq!(memory.facts.get(&(Entity::Snow, Ctx::ClearDay)), Some(&Value::White));
+    assert_eq!(answer_saved("daytime sky hue?", &memory), "MISS: no retained interpretation");
+    assert!(answer_saved("The sky is ____", &memory).starts_with("REFUSE"));
+    assert!(answer_saved("Why does the sky appear blue?", &memory).starts_with("REFUSE"));
+    assert!(answer_saved("coal color by day?", &memory).starts_with("REFUSE"));
+    assert!(answer_saved("sunset sky color?", &memory).starts_with("REFUSE"));
+    assert_ne!(answer_saved("how dark is night sky", &memory), "dark");
+}
+
+#[test]
+fn a_missed_assert_does_not_invent_its_fact() {
+    let mut preds = perfect_preds();
+    for pred in &mut preds {
+        if pred.label.op == Op::Assert && pred.label.entity == Entity::Sun {
+            pred.ids[0] = 3;
+            pred.ir = None;
+        }
+    }
+    let memory = consolidate(&preds);
+    assert!(memory.facts.get(&(Entity::Sun, Ctx::ClearDay)).is_none());
+    assert!(memory.patterns.contains_key("day sun color?"));
+    assert_eq!(answer_saved("day sun color?", &memory), "MISS: no fact");
+    assert_eq!(memory.facts.get(&(Entity::Sky, Ctx::ClearDay)), Some(&Value::Blue));
+}
+
+#[test]
+fn backbone_copy_matches_and_typed_is_smaller() {
+    let byte = TinyTransformer::new(64, 256, 32, 4, &Device::Cpu).unwrap();
+    let mut typed = TypedTransformer::new(&Device::Cpu).unwrap();
+    copy_backbone(&byte, &mut typed).unwrap();
+    assert!(same_backbone(&byte, &typed).unwrap());
+    assert_eq!(byte.parameter_count(), 84_800);
+    assert_eq!(typed.parameter_count(), TYPED_PARAMS);
+    assert!(typed.parameter_count() < 84_800);
+}
+
+#[test]
+fn best_checkpoint_roundtrip_restores_mutated_weights() {
+    let dir = std::env::temp_dir().join(format!("maslow_v091_restore_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("weights.safetensors");
+    let mut model = TinyTransformer::new(64, 256, 32, 4, &Device::Cpu).unwrap();
+    let original = model.read_tensor("tok_emb").unwrap();
+    model.save_weights(&path).unwrap();
+    let mut values = flat(&original).unwrap();
+    values[0] += 3.0;
+    let mutated = Tensor::from_vec(values, original.dims(), &Device::Cpu).unwrap();
+    model.write_tensor("tok_emb", &mutated).unwrap();
+    assert_ne!(flat(&model.read_tensor("tok_emb").unwrap()).unwrap()[0], flat(&original).unwrap()[0]);
+    model.load_weights(&path).unwrap();
+    assert_eq!(flat(&model.read_tensor("tok_emb").unwrap()).unwrap(), flat(&original).unwrap());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_withheld_fact_will_not_load() {
+    let path = std::env::temp_dir().join(format!("maslow_v091_bad_{}.json", std::process::id()));
+    std::fs::write(
+        &path,
+        r#"{"corpus":"compiler_corpus_v1","facts":[{"entity":"coal","relation":"typical_color","value":"black","context":"clear_day"}],"patterns":[],"failures":[]}"#,
+    )
+    .unwrap();
+    let error = match Memory::load(&path) {
+        Err(error) => error.to_string(),
+        Ok(_) => panic!("coal was stored"),
+    };
+    assert!(error.contains("REFUSE"), "{error}");
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn a_short_run_keeps_the_protocol_and_the_language_file() {
+    let dir = std::env::temp_dir().join(format!("maslow_v091_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("maslow_language.safetensors"), b"sky-checkpoint").unwrap();
+    let report = run_capped(&dir, 2).unwrap();
+    assert!(report.protocol_ok, "protocol failed");
+    assert!(report.backbone_copied);
+    assert!(report.restored);
+    assert_eq!(report.byte.parameters, 84_800);
+    assert_eq!(report.typed.parameters, TYPED_PARAMS);
+    assert_eq!(report.byte.steps, 2);
+    assert_eq!(report.typed.steps, 2);
+    assert!(!report.byte.early_stopped && !report.typed.early_stopped);
+    assert_eq!(report.byte.training_forwards, 2);
+    assert_eq!(report.typed.training_forwards, 2);
+    assert_eq!(report.byte.validation_forwards, 4);
+    assert_eq!(report.typed.validation_forwards, 2);
+    assert_eq!(report.byte.inference_forwards, NEURAL_REQUESTS as u64 * 10);
+    assert_eq!(report.typed.inference_forwards, NEURAL_REQUESTS as u64);
+    assert_eq!(report.byte.forwards_per_request, 10);
+    assert_eq!(report.typed.forwards_per_request, 1);
+    assert_eq!(report.requests_charged, (NEURAL_REQUESTS as u32) * 2);
+    assert_eq!(report.gate_credits, 2 * (2_000 + NEURAL_REQUESTS as u64 * 1_000));
+    assert_eq!(report.reload_credits, 0);
+    assert_eq!(report.reload_forwards, 0);
+    assert_eq!(report.false_stores, 0);
+    assert_eq!(report.gate_language_parameters, 0);
+    assert!(report.paraphrase_blocked);
+    assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
+    assert!(dir.join("maslow_v091_byte.safetensors").is_file());
+    assert!(dir.join("maslow_v091_typed.safetensors").is_file());
+    assert!(!dir.join("maslow_compiler_A.safetensors").exists());
+    assert!(!dir.join("maslow_compiler_structures.json").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

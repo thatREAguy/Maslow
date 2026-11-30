@@ -2,7 +2,7 @@
 
 **Starts after:** v0.9 protocol run on `main` at `db718e2`. That run passed the protocol and scored exact held-out records 0/4 on every arm. v0.9 stays as that record. This scope does not replace it, does not rerun arms A, B, or D, and does not claim a 99.4% reduction.
 
-Nothing here is implemented until it is locked.
+Locked. The command is `maslow.exe typed`.
 
 ## What v0.9 actually measured
 

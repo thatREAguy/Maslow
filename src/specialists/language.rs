@@ -42,6 +42,8 @@ pub(crate) struct TinyTransformer {
     n_heads: usize,
     head_dim: usize,
     max_seq: usize,
+    forwards: std::cell::Cell<u64>,
+    tokens: std::cell::Cell<u64>,
 }
 
 impl TinyTransformer {
@@ -79,11 +81,34 @@ impl TinyTransformer {
             n_heads,
             head_dim,
             max_seq,
+            forwards: std::cell::Cell::new(0),
+            tokens: std::cell::Cell::new(0),
         })
     }
 
     pub(crate) fn parameter_count(&self) -> usize {
         self.varmap.all_vars().iter().map(|var| var.elem_count()).sum()
+    }
+
+    pub(crate) fn forward_count(&self) -> u64 {
+        self.forwards.get()
+    }
+
+    pub(crate) fn token_count(&self) -> u64 {
+        self.tokens.get()
+    }
+
+    pub(crate) fn read_tensor(&self, name: &str) -> CandleResult<Tensor> {
+        let data = self.varmap.data().lock().expect("varmap");
+        let Some(var) = data.get(name) else {
+            candle_core::bail!("missing tensor {name}");
+        };
+        var.as_tensor().copy()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn write_tensor(&mut self, name: &str, value: &Tensor) -> CandleResult<()> {
+        self.varmap.set_one(name, value)
     }
 
     fn causal_mask(seq: usize, device: &Device) -> CandleResult<Tensor> {
@@ -98,6 +123,8 @@ impl TinyTransformer {
 
     pub(crate) fn forward(&self, token_ids: &Tensor) -> CandleResult<Tensor> {
         let (b, seq) = token_ids.dims2()?;
+        self.forwards.set(self.forwards.get() + 1);
+        self.tokens.set(self.tokens.get() + (b * seq) as u64);
         let tok_emb = self.token_embed.forward(token_ids)?;
         let positions = Tensor::arange(0u32, seq as u32, token_ids.device())?.unsqueeze(0)?.broadcast_as((b, seq))?;
         let pos_emb = self.pos_embed.forward(&positions)?;

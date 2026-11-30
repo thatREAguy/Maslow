@@ -2,6 +2,11 @@
 //! The neural specialist reads unfamiliar language into a typed record.
 //! Verified facts live in structural memory. A likely byte is not a fact.
 
+pub use typed::run as run_typed;
+
+#[path = "typed.rs"]
+mod typed;
+
 use crate::gate::MaslowGate;
 use crate::specialists::language::TinyTransformer;
 use anyhow::Result;
@@ -1011,7 +1016,7 @@ const fn labeled_const(sentence: &'static str, op: Op, entity: Entity, ctx: Ctx,
     Labeled { sentence, ir: Ir { op, entity, ctx, value } }
 }
 
-fn rss_bytes() -> u64 {
+pub(crate) fn rss_bytes() -> u64 {
     #[cfg(target_os = "linux")]
     {
         if let Ok(text) = std::fs::read_to_string("/proc/self/status") {
