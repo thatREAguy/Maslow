@@ -19,9 +19,14 @@ mod converge;
 #[path = "generalize.rs"]
 mod generalize;
 
+#[path = "compose.rs"]
+mod compose;
+
 pub use converge::run as run_converge;
 pub use generalize::run as run_generalize;
 pub use generalize::run_load as run_generalize_load;
+pub use compose::run as run_compose;
+pub use compose::run_load as run_compose_load;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;

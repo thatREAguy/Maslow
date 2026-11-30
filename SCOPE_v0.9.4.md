@@ -1,6 +1,6 @@
 # Maslow v0.9.4 — Compositional semantic learning
 
-**Status:** proposed. Not implemented. Do not start it until this file is locked.
+**Status:** locked. Command: `maslow.exe compose`. Reload: `maslow.exe compose load`.
 
 **Starts after:** v0.9.3 at `bc520a3`. That run stays a valid result. Unseen wording of a known cell reached 79/120 on the selected seed. The two held-out cells reached 0/24. The reload stored 10 facts and answered them with no weights. It did not parse those sentences.
 

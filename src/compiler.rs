@@ -6,6 +6,8 @@ pub use typed::run as run_typed;
 pub use typed::run_converge;
 pub use typed::run_generalize;
 pub use typed::run_generalize_load;
+pub use typed::run_compose;
+pub use typed::run_compose_load;
 
 #[path = "typed.rs"]
 mod typed;

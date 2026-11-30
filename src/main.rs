@@ -465,6 +465,24 @@ fn cmd_generalize_load() -> anyhow::Result<()> {
     }
 }
 
+fn cmd_compose() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_compose(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: composition protocol")
+    }
+}
+
+fn cmd_compose_load() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_compose_load(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: composition reload")
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("save") => cmd_save(),
@@ -491,6 +509,13 @@ fn main() -> anyhow::Result<()> {
                 cmd_generalize()
             }
         }
+        Some("compose") => {
+            if std::env::args().nth(2).as_deref() == Some("load") {
+                cmd_compose_load()
+            } else {
+                cmd_compose()
+            }
+        }
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -507,6 +532,8 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe converge");
             println!("  maslow.exe generalize");
             println!("  maslow.exe generalize load");
+            println!("  maslow.exe compose");
+            println!("  maslow.exe compose load");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }
