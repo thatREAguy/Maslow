@@ -1,4 +1,4 @@
-use maslow::gate::{ExtremeOutcome, MaslowGate};
+use maslow::gate::{ExtremeOutcome, MaslowGate, SpecialistPhase};
 use maslow::specialists::language::CORPUS_ID;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -132,6 +132,18 @@ fn refuse_failed_strategy_after_a_later_strategy_succeeded() {
 }
 
 #[test]
+fn refused_learning_leaves_the_specialist_dormant() {
+    let mut gate = MaslowGate::with_learning_steps(50_000, 960);
+    load_records(
+        &mut gate,
+        &[record(false, "Constant", Some(0.1), Some(0.1), Some(3.0), Some(3.2))],
+    );
+    assert!(decision(&gate, "Constant").is_err());
+    assert_eq!(gate.active_language_parameters(), 0);
+    assert_eq!(gate.language_phase(), SpecialistPhase::Dormant);
+}
+
+#[test]
 fn refuse_when_learning_budget_is_insufficient() {
     let gate = MaslowGate::with_learning_steps(50_000, 0);
     let error = decision(&gate, "Constant").unwrap_err();
@@ -141,7 +153,7 @@ fn refuse_when_learning_budget_is_insufficient() {
 #[test]
 fn reject_when_checkpoint_and_experience_ids_disagree() {
     let mut gate = MaslowGate::with_learning_steps(100_000, 0);
-    gate.attempt("The sky is", &[3]).unwrap();
+    gate.spawn_language().unwrap();
     let weights = temp_path("weights");
     gate.save_language_weights(&weights).unwrap();
     let mut stale = record(true, "Constant", Some(0.1), Some(0.2), Some(3.0), Some(2.0));
@@ -159,7 +171,7 @@ fn reject_when_checkpoint_and_experience_ids_disagree() {
 #[test]
 fn unload_specialist_when_later_experience_disagrees() {
     let mut gate = MaslowGate::with_learning_steps(100_000, 0);
-    gate.attempt("The sky is", &[3]).unwrap();
+    gate.spawn_language().unwrap();
     let weights = temp_path("weights");
     gate.save_language_weights(&weights).unwrap();
     gate.load_language_weights(&weights).unwrap();
@@ -170,7 +182,7 @@ fn unload_specialist_when_later_experience_disagrees() {
     let error = gate.load_experience(&path).unwrap_err().to_string();
     assert!(error.contains("Specialist unloaded"), "{error}");
     let probe = gate.language_logits("The sky is").unwrap_err().to_string();
-    assert!(probe.contains("No language specialist"), "{probe}");
+    assert!(probe.contains("dormant"), "{probe}");
     let _ = std::fs::remove_file(weights);
     let _ = std::fs::remove_file(path);
 }
@@ -178,7 +190,7 @@ fn unload_specialist_when_later_experience_disagrees() {
 #[test]
 fn commit_writes_a_checkpoint_that_matches_experience() {
     let mut gate = MaslowGate::with_learning_steps(100_000, 960);
-    gate.attempt("The sky is", &[3]).unwrap();
+    gate.spawn_language().unwrap();
     load_records(
         &mut gate,
         &[record(true, "Constant", Some(0.1), Some(0.2), Some(3.0), Some(2.0))],
@@ -197,7 +209,7 @@ fn commit_writes_a_checkpoint_that_matches_experience() {
 #[test]
 fn preserve_live_specialist_when_staged_load_fails() {
     let mut gate = MaslowGate::with_learning_steps(100_000, 0);
-    gate.attempt("The sky is", &[3]).unwrap();
+    gate.spawn_language().unwrap();
     let before = gate.language_logits("The sky is").unwrap();
     let budget_after_probe = gate.remaining();
     let bad = temp_path("truncated");
