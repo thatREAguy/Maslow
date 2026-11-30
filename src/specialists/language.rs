@@ -82,6 +82,10 @@ impl TinyTransformer {
         })
     }
 
+    pub(crate) fn parameter_count(&self) -> usize {
+        self.varmap.all_vars().iter().map(|var| var.elem_count()).sum()
+    }
+
     fn causal_mask(seq: usize, device: &Device) -> CandleResult<Tensor> {
         let mut mask = vec![0.0f32; seq * seq];
         for i in 0..seq {
@@ -261,6 +265,10 @@ impl LanguageSpecialist {
         let device = Device::Cpu;
         let model = TinyTransformer::new(64, 256, 32, 4, &device)?;
         Ok(Self { model })
+    }
+
+    pub(crate) fn parameter_count(&self) -> usize {
+        self.model.parameter_count()
     }
 
     /// One forward pass. Returns loss, next-byte accuracy, and prediction count.
