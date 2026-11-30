@@ -1,4 +1,5 @@
-use maslow::gate::{MaslowGate, SpecialistPhase};
+use maslow::gate::MaslowGate;
+use maslow::structure::{AnswerSource, StructuralMemory};
 use maslow::specialists::language::{LrStrategy, CORPUS_ID};
 use std::fs::File;
 use std::io::{Read, Write};
@@ -8,6 +9,7 @@ const PROMPT: &str = "The sky is";
 const WEIGHTS: &str = "maslow_language.safetensors";
 const LOGITS: &str = "maslow_logits.bin";
 const EXPERIENCE: &str = "maslow_experience.json";
+const STRUCTURES: &str = "maslow_structures.json";
 
 fn write_f32(path: &Path, values: &[f32]) -> anyhow::Result<()> {
     let mut f = File::create(path)?;
@@ -95,249 +97,51 @@ fn print_activity(gate: &MaslowGate, label: &str) {
     );
 }
 
-fn cmd_save() -> anyhow::Result<()> {
-    println!("=== SAVE PROCESS: train once from new weights ===");
-    let mut gate = MaslowGate::with_learning_steps(100_000, 960);
-    gate.spawn_language()?;
-    println!("{}", gate.run_language(PROMPT)?);
-    let outcome = gate.train_language(LrStrategy::Constant)?;
-    let logits = gate.language_logits(PROMPT)?;
-    gate.commit_checkpoint(Path::new(WEIGHTS), Path::new(EXPERIENCE))?;
-    let stamped = gate.extreme_outcomes().last().cloned();
-    gate.release_language();
-
-    println!("Measured experience:");
-    print_outcome(stamped.as_ref().unwrap_or(&outcome));
-    match gate.assess_experience("Constant", CORPUS_ID) {
-        Ok(()) => println!("Experience rule: further training on this corpus would be authorized."),
-        Err(error) => println!("Experience rule: {error}"),
-    }
-    println!("Learning steps remaining: {}", gate.remaining_learning_steps());
-    print_activity(&gate, "After save");
-    println!("Saved weights: {WEIGHTS}");
-    println!("Saved full logits: {LOGITS}");
-    println!("Saved experience: {EXPERIENCE}");
-    println!("Logit count: {}", logits.len());
-    println!("Logit checksum: {:.8}", checksum(&logits));
-    write_f32(Path::new(LOGITS), &logits)?;
-    Ok(())
-}
-
-fn cmd_resume() -> anyhow::Result<()> {
-    println!("=== RESUME PROCESS: decide before loading ===");
-    let mut gate = MaslowGate::with_learning_steps(100_000, 960);
-    gate.load_experience(Path::new(EXPERIENCE))?;
-    print_activity(&gate, "Before decision");
-    if let Some(previous) = gate.extreme_outcomes().last() {
-        println!("Previous cycle:");
-        print_outcome(previous);
-    }
-    match gate.learning_decision(960, "Constant", CORPUS_ID) {
-        Err(error) => {
-            println!("{error}");
-            println!("Learning steps remaining: {}", gate.remaining_learning_steps());
-            print_activity(&gate, "After refusal");
-            println!("Checkpoint preserved. Specialist stayed dormant.");
-            return Ok(());
-        }
-        Ok(()) => println!("Allocation authorized for another 960 Constant steps."),
-    }
-    gate.load_language_weights(Path::new(WEIGHTS))?;
-    print_activity(&gate, "Loaded for learning");
-    let outcome = gate.train_language(LrStrategy::Constant)?;
-    if outcome.success {
-        gate.commit_checkpoint(Path::new(WEIGHTS), Path::new(EXPERIENCE))?;
-        println!("Checkpoint replaced.");
-    } else {
-        gate.record_experience_keeping_checkpoint(Path::new(EXPERIENCE))?;
-        println!("Checkpoint preserved.");
-    }
-    println!("This cycle:");
-    if let Some(recorded) = gate.extreme_outcomes().last() {
-        print_outcome(recorded);
-    }
-    let before_release = gate.language_logits(PROMPT)?;
-    gate.release_language();
-    print_activity(&gate, "Unloaded after learning");
-    gate.load_language_weights(Path::new(WEIGHTS))?;
-    let after_reload = gate.language_logits(PROMPT)?;
-    let (count, max_abs) = mismatches(&before_release, &after_reload)?;
-    println!("Reload mismatches after unload: {count}");
-    println!("Max abs diff: {max_abs:.8e}");
-    gate.release_language();
-    print_activity(&gate, "Dormant again");
-    if count != 0 {
-        anyhow::bail!("FAIL: unloading did not preserve the learned tensor");
-    }
-    println!("Learning steps remaining: {}", gate.remaining_learning_steps());
-    Ok(())
-}
-
-fn cmd_lifecycle() -> anyhow::Result<()> {
-    println!("=== LIFECYCLE: eligibility, load, infer, unload, reload ===");
-    let mut gate = MaslowGate::with_learning_steps(100_000, 960);
-    print_activity(&gate, "Start");
-    let storage_before = std::fs::metadata(WEIGHTS)?.len();
-    println!("Storage bytes: {storage_before}");
-    gate.load_experience(Path::new(EXPERIENCE))?;
-    match gate.learning_decision(960, "Constant", CORPUS_ID) {
-        Ok(()) => println!("Learning decision: authorize. Specialist still dormant."),
-        Err(error) => println!("Learning decision: {error}"),
-    }
-    print_activity(&gate, "After decision");
-    if gate.active_language_parameters() != 0 {
-        anyhow::bail!("FAIL: a decision allocated the specialist");
-    }
-
-    gate.load_language_weights(Path::new(WEIGHTS))?;
-    print_activity(&gate, "Loaded for inference");
-    let first = gate.language_logits(PROMPT)?;
-    println!("Forward while active. Logit count: {}", first.len());
-    let expected = next_byte(&first, PROMPT.len());
-    gate.release_language();
-    print_activity(&gate, "Unloaded");
-    match gate.language_logits(PROMPT) {
-        Ok(_) => anyhow::bail!("FAIL: a dormant specialist produced logits"),
-        Err(error) => println!("Dormant forward: {error}"),
-    }
-    let storage_after = std::fs::metadata(WEIGHTS)?.len();
-    println!("Storage bytes after unload: {storage_after}");
-    if storage_before != storage_after {
-        anyhow::bail!("FAIL: unloading changed the checkpoint file");
-    }
-
-    let ordinary = gate.attempt(PROMPT, &[3])?;
-    println!("Ordinary request after unload: {ordinary}");
-    print_activity(&gate, "After ordinary request");
-    if !ordinary.contains(&format!("{:?}", expected as char)) {
-        anyhow::bail!(
-            "FAIL: ordinary request did not recover the checkpoint. Expected next byte {:?}.",
-            expected as char
-        );
-    }
-    if gate.active_language_parameters() != 0 || gate.registry()[1].phase != SpecialistPhase::Dormant {
-        anyhow::bail!("FAIL: ordinary request left a specialist resident");
-    }
-
-    gate.load_language_weights(Path::new(WEIGHTS))?;
-    let second = gate.language_logits(PROMPT)?;
-    let (count, max_abs) = mismatches(&first, &second)?;
-    println!("Reload mismatches: {count}");
-    println!("Max abs diff: {max_abs:.8e}");
-    gate.release_language();
-    print_activity(&gate, "Dormant again");
-    if count != 0 || gate.active_language_parameters() != 0 {
-        anyhow::bail!("FAIL: learned weights did not survive unloading");
-    }
-    println!("PASS: an ordinary request recovered the checkpoint, then unloaded it.");
-    println!("This is a dormancy measurement, not a 99.4% result.");
-    Ok(())
-}
-
-fn cmd_load() -> anyhow::Result<()> {
-    println!("=== LOAD PROCESS: new process, no training, full logit compare ===");
-    let reference = read_f32(Path::new(LOGITS))?;
-    let mut gate = MaslowGate::with_learning_steps(50_000, 0);
-    gate.load_experience(Path::new(EXPERIENCE))?;
-    gate.load_language_weights(Path::new(WEIGHTS))?;
-    println!("Checkpoint loaded. Learning steps remaining: {}", gate.remaining_learning_steps());
-
-    if let Some(outcome) = gate.extreme_outcomes().last() {
-        println!("Recovered experience:");
-        print_outcome(outcome);
-    } else {
-        anyhow::bail!("FAIL: experience file contained no measured outcomes");
-    }
-
-    let logits = gate.language_logits(PROMPT)?;
-    let (count, max_abs) = mismatches(&logits, &reference)?;
-    println!("Logit count: {}", logits.len());
-    println!("Loaded checksum: {:.8}", checksum(&logits));
-    println!("Saved checksum:  {:.8}", checksum(&reference));
-    println!("Bitwise mismatches: {count}");
-    println!("Max abs diff: {max_abs:.8e}");
-    gate.release_language();
-    print_activity(&gate, "After load check");
-    if count == 0 && gate.remaining_learning_steps() == 0 {
-        println!("PASS: full output tensor matches. No retraining.");
-        Ok(())
-    } else {
-        anyhow::bail!("FAIL: full logit tensor does not match the saved process");
-    }
-}
-
-fn cmd_allocate() -> anyhow::Result<()> {
-    println!("=== ALLOCATE PROCESS: loaded record decides, no training ===");
-    let mut gate = MaslowGate::with_learning_steps(50_000, 960);
-    gate.load_experience(Path::new(EXPERIENCE))?;
-    let before = gate.remaining_learning_steps();
-    println!("Learning steps available: {before}");
-    print_activity(&gate, "During decision");
-    match gate.learning_decision(960, "Constant", CORPUS_ID) {
-        Ok(()) => println!("AUTHORIZE from loaded record. This process will not spend the steps."),
-        Err(error) => println!("{error}"),
-    }
-    let after = gate.remaining_learning_steps();
-    println!("Learning steps after decision: {after}");
-    if after == before && gate.active_language_parameters() == 0 {
-        println!("PASS: the decision did not spend the learning budget or activate a specialist.");
-        Ok(())
-    } else {
-        anyhow::bail!("FAIL: a read-only decision allocated resources");
-    }
-}
-
-fn cmd_errors() -> anyhow::Result<()> {
-    println!("=== ERROR PROCESS: missing and corrupted checkpoints ===");
-    let mut gate = MaslowGate::new(50_000);
-    match gate.load_language_weights(Path::new("maslow_does_not_exist.safetensors")) {
-        Ok(()) => println!("FAIL: missing checkpoint was accepted"),
-        Err(e) => println!("CONTROLLED ERROR (missing): {e}"),
-    }
-
-    let corrupt = Path::new("maslow_corrupt.safetensors");
+fn cmd_structures() -> anyhow::Result<()> {
+    println!("=== STRUCTURES: seeded normalizer, acquired facts and rules ===");
+    let gate = MaslowGate::with_learning_steps(100_000, 0);
+    let report = maslow::structure::run_benchmark(Path::new(STRUCTURES), gate.active_language_parameters())?;
+    println!("Requests: {}", report.requests);
+    println!("Lookup: {}", report.lookup);
+    println!("Reconstruction: {}", report.reconstruction);
+    println!("Specialist: {}", report.specialist);
+    println!("Add specialist before rule: {}", report.add_specialist_before);
+    println!("Add specialist after rule: {}", report.add_specialist_after);
+    println!("Mul specialist before rule: {}", report.mul_specialist_before);
+    println!("Mul specialist after rule: {}", report.mul_specialist_after);
+    println!("False matches: {}", report.false_matches);
+    println!("Held-out correct: {}/{}", report.held_out_correct, report.held_out_total);
+    println!("Unique failures: {}", report.failures);
+    println!("Structure bytes: {}", report.structure_bytes);
+    println!("Verbatim request bytes: {}", report.verbatim_bytes);
+    println!("Peak active neural parameters: {}", report.peak_neural_parameters);
+    println!("Saved: {STRUCTURES}");
+    if report.false_matches == 0
+        && report.held_out_correct == report.held_out_total
+        && report.add_specialist_after == 0
+        && report.mul_specialist_after == 0
+        && report.peak_neural_parameters == 0
+        && report.structure_bytes < report.verbatim_bytes
     {
-        let mut f = File::create(corrupt)?;
-        f.write_all(b"this is not a safetensors file")?;
-    }
-    let mut gate2 = MaslowGate::new(50_000);
-    match gate2.load_language_weights(corrupt) {
-        Ok(()) => println!("FAIL: corrupt checkpoint was accepted"),
-        Err(e) => println!("CONTROLLED ERROR (corrupt): {e}"),
-    }
-    let _ = std::fs::remove_file(corrupt);
-    println!("Missing and corrupt checkpoints failed closed.");
-    Ok(())
-}
-
-fn cmd_protect() -> anyhow::Result<()> {
-    println!("=== PROTECT: corrupt load must not change an already trained specialist ===");
-    let mut gate = MaslowGate::with_learning_steps(50_000, 0);
-    gate.load_experience(Path::new(EXPERIENCE))?;
-    gate.load_language_weights(Path::new(WEIGHTS))?;
-    let before = gate.language_logits(PROMPT)?;
-
-    let corrupt = Path::new("maslow_corrupt.safetensors");
-    {
-        let mut f = File::create(corrupt)?;
-        f.write_all(b"this is not a safetensors file")?;
-    }
-    match gate.load_language_weights(corrupt) {
-        Ok(()) => println!("FAIL: corrupt checkpoint replaced trained weights"),
-        Err(e) => println!("CONTROLLED ERROR (corrupt into trained specialist): {e}"),
-    }
-    let _ = std::fs::remove_file(corrupt);
-
-    let after = gate.language_logits(PROMPT)?;
-    let (count, max_abs) = mismatches(&before, &after)?;
-    println!("Bitwise mismatches after failed load: {count}");
-    println!("Max abs diff: {max_abs:.8e}");
-    gate.release_language();
-    if count == 0 {
-        println!("PASS: trained weights unchanged after failed checkpoint load.");
+        println!("PASS: acquired structure answered repeats without the executor.");
+        println!("The normalizer and the executor are seeded. This is not a 99.4% result.");
         Ok(())
     } else {
-        anyhow::bail!("FAIL: failed load changed the trained specialist");
+        anyhow::bail!("FAIL: structural benchmark missed a locked criterion")
+    }
+}
+
+fn cmd_structures_load() -> anyhow::Result<()> {
+    println!("=== STRUCTURES LOAD: new process, no executor ===");
+    let mut memory = StructuralMemory::load(Path::new(STRUCTURES))?;
+    let answer = memory.answer("0 plus 0");
+    println!("0 plus 0 -> {} via {:?}", answer.text, answer.source);
+    println!("Specialist calls: {}", memory.specialist_count);
+    if answer.text == "0" && answer.source == AnswerSource::Lookup && memory.specialist_count == 0 {
+        println!("PASS: loaded structure answered a known pair without the executor.");
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: loaded structure did not answer from memory")
     }
 }
 
@@ -350,15 +154,24 @@ fn main() -> anyhow::Result<()> {
         Some("allocate") => cmd_allocate(),
         Some("errors") => cmd_errors(),
         Some("protect") => cmd_protect(),
+        Some("structures") => {
+            if std::env::args().nth(2).as_deref() == Some("load") {
+                cmd_structures_load()
+            } else {
+                cmd_structures()
+            }
+        }
         _ => {
             println!("Usage:");
-            println!("  maslow.exe save        train once from new weights, then unload");
-            println!("  maslow.exe resume      decide before loading; train only if authorized");
-            println!("  maslow.exe lifecycle   load, infer, unload, and reload the checkpoint");
-            println!("  maslow.exe load        new process: compare full logits and experience");
-            println!("  maslow.exe allocate    decide from the loaded record without spending steps");
-            println!("  maslow.exe errors      missing and corrupt checkpoint handling");
-            println!("  maslow.exe protect     corrupt load must not alter trained weights");
+            println!("  maslow.exe save");
+            println!("  maslow.exe resume");
+            println!("  maslow.exe lifecycle");
+            println!("  maslow.exe load");
+            println!("  maslow.exe allocate");
+            println!("  maslow.exe errors");
+            println!("  maslow.exe protect");
+            println!("  maslow.exe structures");
+            println!("  maslow.exe structures load");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }
