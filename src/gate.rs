@@ -1,4 +1,4 @@
-//! Maslow Gate — experience-guided allocation and staged checkpoint loads
+//! Maslow Gate — experience-guided allocation and transactional checkpoints
 
 use crate::specialists::{
     language::{self, LanguageSpecialist, LrStrategy},
@@ -7,11 +7,12 @@ use crate::specialists::{
 };
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 const CHECKPOINT_LOAD_COST: u64 = 2_000;
 const LOGIT_PROBE_COST: u64 = 1_000;
+const TRAINING_STEPS: u64 = 960;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ExtremeOutcome {
@@ -35,11 +36,15 @@ pub struct ExtremeOutcome {
     pub accuracy_after: Option<f64>,
     #[serde(default)]
     pub improvement_per_step: Option<f64>,
+    #[serde(default)]
+    pub validation_predictions: Option<u64>,
     pub elapsed_ms: u64,
     pub inference_credits_used: u64,
     pub learning_steps_used: u64,
     #[serde(default)]
     pub checkpoint_id: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 pub struct MaslowGate {
@@ -49,6 +54,8 @@ pub struct MaslowGate {
     language: Option<LanguageSpecialist>,
     planning: Option<PlanningSpecialist>,
     extreme_outcomes: Vec<ExtremeOutcome>,
+    loaded_checkpoint_id: Option<String>,
+    fail_training: bool,
 }
 
 impl MaslowGate {
@@ -64,6 +71,8 @@ impl MaslowGate {
             language: None,
             planning: None,
             extreme_outcomes: Vec::new(),
+            loaded_checkpoint_id: None,
+            fail_training: false,
         }
     }
 
@@ -79,6 +88,11 @@ impl MaslowGate {
         &self.extreme_outcomes
     }
 
+    #[cfg(test)]
+    pub(crate) fn fail_next_training(&mut self) {
+        self.fail_training = true;
+    }
+
     fn charge(&mut self, cost: u64, action: &str) -> Result<()> {
         let available = self.inference_budget.saturating_sub(self.core_reserve);
         if available < cost {
@@ -92,49 +106,39 @@ impl MaslowGate {
         Ok(())
     }
 
-    /// Experience rule only. Does not spend a budget.
+    /// The latest attempt of this strategy on this corpus. A failed strategy stays refused
+    /// even if a later, different strategy succeeded.
     pub fn assess_experience(&self, strategy: &str, corpus_id: &str) -> Result<()> {
         let Some(last) = self.extreme_outcomes.iter().rev().find(|outcome| {
-            outcome.task_type == "language_training" && outcome.corpus_id == corpus_id
+            outcome.task_type == "language_training"
+                && outcome.corpus_id == corpus_id
+                && outcome.strategy == strategy
         }) else {
             return Ok(());
         };
 
         if !last.success {
-            if last.strategy == strategy {
-                anyhow::bail!(
-                    "REFUSE: previous training failed for strategy {strategy} on corpus {corpus_id}. initial_loss={:?} final_loss={:?}. The same strategy will not be repeated.",
-                    last.initial_loss,
-                    last.final_loss
-                );
-            }
-            return Ok(());
+            anyhow::bail!(
+                "REFUSE: previous training failed for strategy {strategy} on corpus {corpus_id}. initial_loss={:?} final_loss={:?} note={:?}. The same strategy will not be repeated.",
+                last.initial_loss,
+                last.final_loss,
+                last.note
+            );
         }
-
-        let accuracy_after = last.accuracy_after.or(last.held_out_accuracy);
-        let accuracy_improved = match (last.accuracy_before, accuracy_after) {
-            (Some(before), Some(after)) => after > before,
-            _ => false,
-        };
-        let validation_improved = match (last.validation_loss_before, last.validation_loss_after) {
-            (Some(before), Some(after)) => after < before - 1e-6,
-            _ => false,
-        };
-        if accuracy_improved || validation_improved {
-            return Ok(());
+        if !validation_moved(last) {
+            anyhow::bail!(
+                "REFUSE: training loss improved but validation stagnated on corpus {corpus_id} strategy {}. accuracy_before={:?} accuracy_after={:?} validation_loss_before={:?} validation_loss_after={:?} improvement_per_step={:?}.",
+                last.strategy,
+                last.accuracy_before,
+                last.accuracy_after.or(last.held_out_accuracy),
+                last.validation_loss_before,
+                last.validation_loss_after,
+                last.improvement_per_step
+            );
         }
-        anyhow::bail!(
-            "REFUSE: training loss improved but validation stagnated on corpus {corpus_id} strategy {}. accuracy_before={:?} accuracy_after={:?} validation_loss_before={:?} validation_loss_after={:?} improvement_per_step={:?}.",
-            last.strategy,
-            last.accuracy_before,
-            accuracy_after,
-            last.validation_loss_before,
-            last.validation_loss_after,
-            last.improvement_per_step
-        )
+        Ok(())
     }
 
-    /// Read-only decision. A refusal does not spend learning steps.
     pub fn learning_decision(&self, requested_steps: u64, strategy: &str, corpus_id: &str) -> Result<()> {
         self.assess_experience(strategy, corpus_id)?;
         if self.learning_steps_remaining < requested_steps {
@@ -160,48 +164,127 @@ impl MaslowGate {
         Ok(())
     }
 
+    fn write_weights(&self, path: &Path) -> Result<()> {
+        let lang = self.language.as_ref().ok_or_else(|| {
+            anyhow::anyhow!("No language specialist to save.")
+        })?;
+        lang.save_weights(path)?;
+        Ok(())
+    }
+
+    fn restore_weights(&mut self, path: &Path) -> Result<()> {
+        let lang = self.language.as_mut().ok_or_else(|| {
+            anyhow::anyhow!("No language specialist to restore.")
+        })?;
+        lang.load_weights(path)?;
+        Ok(())
+    }
+
+    /// Success means the validation set improved. A failed or non-improving attempt
+    /// restores the pre-cycle weights and still records the spent steps.
     pub fn train_language(&mut self, strategy: LrStrategy) -> Result<ExtremeOutcome> {
-        const TRAINING_STEPS: u64 = 960;
         let strategy_name = format!("{strategy:?}");
         self.learning_decision(TRAINING_STEPS, &strategy_name, language::CORPUS_ID)?;
         if self.language.is_none() {
             anyhow::bail!("Language specialist must be activated before training.");
         }
-        let (validation_before, accuracy_before) = self
+        let backup = std::env::temp_dir().join(format!(
+            "maslow_cycle_backup_{}_{}.safetensors",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or(0)
+        ));
+        self.write_weights(&backup)?;
+        let (validation_before, accuracy_before, predictions) = self
             .language
             .as_ref()
             .unwrap()
-            .probe(language::VALIDATION_TEXT)?;
+            .probe_validation()?;
+        let inference_before = self.inference_budget;
         self.learning_steps_remaining -= TRAINING_STEPS;
         let started = Instant::now();
-        let (initial, final_loss, _) = self
-            .language
-            .as_mut()
-            .unwrap()
-            .train_with_strategy_report(strategy)?;
-        let (validation_after, accuracy_after) = self
-            .language
-            .as_ref()
-            .unwrap()
-            .probe(language::VALIDATION_TEXT)?;
-        let outcome = ExtremeOutcome {
-            task_type: "language_training".to_string(),
-            corpus_id: language::CORPUS_ID.to_string(),
-            strategy: strategy_name,
-            success: final_loss < initial,
-            initial_loss: Some(initial),
-            final_loss: Some(final_loss),
-            held_out_accuracy: Some(accuracy_after),
-            validation_loss_before: Some(validation_before),
-            validation_loss_after: Some(validation_after),
-            accuracy_before: Some(accuracy_before),
-            accuracy_after: Some(accuracy_after),
-            improvement_per_step: Some((validation_before - validation_after) / TRAINING_STEPS as f64),
-            elapsed_ms: started.elapsed().as_millis() as u64,
-            inference_credits_used: 0,
-            learning_steps_used: TRAINING_STEPS,
-            checkpoint_id: None,
+        let interrupted = self.fail_training;
+        self.fail_training = false;
+        let trained = if interrupted {
+            Err(anyhow::anyhow!("interrupted training"))
+        } else {
+            self.language
+                .as_mut()
+                .unwrap()
+                .train_with_strategy_report(strategy)
         };
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+
+        let outcome = match trained {
+            Err(error) => {
+                self.restore_weights(&backup)?;
+                ExtremeOutcome {
+                    task_type: "language_training".to_string(),
+                    corpus_id: language::CORPUS_ID.to_string(),
+                    strategy: strategy_name,
+                    success: false,
+                    initial_loss: None,
+                    final_loss: None,
+                    held_out_accuracy: None,
+                    validation_loss_before: Some(validation_before),
+                    validation_loss_after: None,
+                    accuracy_before: Some(accuracy_before),
+                    accuracy_after: None,
+                    improvement_per_step: None,
+                    validation_predictions: Some(predictions as u64),
+                    elapsed_ms,
+                    inference_credits_used: inference_before.saturating_sub(self.inference_budget),
+                    learning_steps_used: TRAINING_STEPS,
+                    checkpoint_id: self.loaded_checkpoint_id.clone(),
+                    note: Some(error.to_string()),
+                }
+            }
+            Ok((initial, final_loss, _)) => {
+                let (validation_after, accuracy_after, predictions_after) = self
+                    .language
+                    .as_ref()
+                    .unwrap()
+                    .probe_validation()?;
+                let improved = validation_after < validation_before - 1e-6
+                    || accuracy_after > accuracy_before;
+                if !improved {
+                    self.restore_weights(&backup)?;
+                }
+                ExtremeOutcome {
+                    task_type: "language_training".to_string(),
+                    corpus_id: language::CORPUS_ID.to_string(),
+                    strategy: strategy_name,
+                    success: improved,
+                    initial_loss: Some(initial),
+                    final_loss: Some(final_loss),
+                    held_out_accuracy: Some(accuracy_after),
+                    validation_loss_before: Some(validation_before),
+                    validation_loss_after: Some(validation_after),
+                    accuracy_before: Some(accuracy_before),
+                    accuracy_after: Some(accuracy_after),
+                    improvement_per_step: Some(
+                        (validation_before - validation_after) / TRAINING_STEPS as f64,
+                    ),
+                    validation_predictions: Some(predictions_after as u64),
+                    elapsed_ms,
+                    inference_credits_used: inference_before.saturating_sub(self.inference_budget),
+                    learning_steps_used: TRAINING_STEPS,
+                    checkpoint_id: if improved {
+                        None
+                    } else {
+                        self.loaded_checkpoint_id.clone()
+                    },
+                    note: if improved {
+                        None
+                    } else {
+                        Some("validation did not improve; checkpoint preserved".to_string())
+                    },
+                }
+            }
+        };
+        let _ = std::fs::remove_file(&backup);
         self.extreme_outcomes.push(outcome.clone());
         Ok(outcome)
     }
@@ -214,15 +297,24 @@ impl MaslowGate {
 
     pub fn load_experience(&mut self, path: &Path) -> Result<()> {
         let file = std::fs::File::open(path)?;
-        self.extreme_outcomes = serde_json::from_reader(file)?;
+        let records: Vec<ExtremeOutcome> = serde_json::from_reader(file)?;
+        if let Some(loaded) = &self.loaded_checkpoint_id {
+            if let Some(expected) = records.iter().rev().find_map(|outcome| outcome.checkpoint_id.clone()) {
+                if loaded != &expected {
+                    self.language = None;
+                    self.loaded_checkpoint_id = None;
+                    anyhow::bail!(
+                        "REFUSE: loaded checkpoint {loaded} does not match experience id {expected}. Specialist unloaded."
+                    );
+                }
+            }
+        }
+        self.extreme_outcomes = records;
         Ok(())
     }
 
     pub fn save_language_weights(&mut self, path: &Path) -> Result<()> {
-        if self.language.is_none() {
-            anyhow::bail!("No language specialist to save.");
-        }
-        self.language.as_ref().unwrap().save_weights(path)?;
+        self.write_weights(path)?;
         let id = file_id(path)?;
         if let Some(last) = self
             .extreme_outcomes
@@ -235,7 +327,58 @@ impl MaslowGate {
         Ok(())
     }
 
-    /// Spend the load cost, then commit only if the file matches experience and parses.
+    /// Write the weights and the experience record together. If the experience
+    /// replace fails, the previous weights file is put back.
+    pub fn commit_checkpoint(&mut self, weights: &Path, experience: &Path) -> Result<()> {
+        let weights_tmp = sibling(weights, ".tmp");
+        let experience_tmp = sibling(experience, ".tmp");
+        self.write_weights(&weights_tmp)?;
+        let id = file_id(&weights_tmp)?;
+        if let Some(last) = self.extreme_outcomes.iter_mut().rev().find(|outcome| {
+            outcome.task_type == "language_training"
+        }) {
+            last.checkpoint_id = Some(id.clone());
+        }
+        {
+            let file = std::fs::File::create(&experience_tmp)?;
+            serde_json::to_writer_pretty(file, &self.extreme_outcomes)?;
+        }
+        let weights_bak = stage_replace(&weights_tmp, weights)?;
+        if let Err(error) = stage_replace(&experience_tmp, experience) {
+            if let Some(bak) = weights_bak {
+                let _ = std::fs::remove_file(weights);
+                let _ = std::fs::rename(&bak, weights);
+            }
+            return Err(error);
+        }
+        if let Some(bak) = weights_bak {
+            let _ = std::fs::remove_file(bak);
+        }
+        let experience_bak = sibling(experience, ".bak");
+        let _ = std::fs::remove_file(experience_bak);
+        self.loaded_checkpoint_id = Some(id);
+        Ok(())
+    }
+
+    /// Record the new experience without replacing the weights file.
+    pub fn record_experience_keeping_checkpoint(&mut self, experience: &Path) -> Result<()> {
+        if let Some(last) = self.extreme_outcomes.iter_mut().rev().find(|outcome| {
+            outcome.task_type == "language_training" && outcome.checkpoint_id.is_none()
+        }) {
+            last.checkpoint_id = self.loaded_checkpoint_id.clone();
+        }
+        let tmp = sibling(experience, ".tmp");
+        {
+            let file = std::fs::File::create(&tmp)?;
+            serde_json::to_writer_pretty(file, &self.extreme_outcomes)?;
+        }
+        let bak = stage_replace(&tmp, experience)?;
+        if let Some(bak) = bak {
+            let _ = std::fs::remove_file(bak);
+        }
+        Ok(())
+    }
+
     pub fn load_language_weights(&mut self, path: &Path) -> Result<()> {
         self.charge(CHECKPOINT_LOAD_COST, "checkpoint load")?;
         if let Some(expected) = self
@@ -253,7 +396,9 @@ impl MaslowGate {
         }
         let mut staged = LanguageSpecialist::new()?;
         staged.load_weights(path)?;
+        let id = file_id(path)?;
         self.language = Some(staged);
+        self.loaded_checkpoint_id = Some(id);
         Ok(())
     }
 
@@ -274,7 +419,6 @@ impl MaslowGate {
             .load_weights(path)
     }
 
-    /// Test-only. Restores the backup if the direct write or the body fails.
     #[cfg(test)]
     pub(crate) fn with_direct_apply(
         &mut self,
@@ -364,6 +508,19 @@ impl MaslowGate {
     }
 }
 
+fn validation_moved(outcome: &ExtremeOutcome) -> bool {
+    let accuracy_after = outcome.accuracy_after.or(outcome.held_out_accuracy);
+    let accuracy_improved = matches!(
+        (outcome.accuracy_before, accuracy_after),
+        (Some(before), Some(after)) if after > before
+    );
+    let loss_improved = matches!(
+        (outcome.validation_loss_before, outcome.validation_loss_after),
+        (Some(before), Some(after)) if after < before - 1e-6
+    );
+    accuracy_improved || loss_improved
+}
+
 fn file_id(path: &Path) -> Result<String> {
     let bytes = std::fs::read(path)?;
     let mut hash: u64 = 0xcbf29ce484222325;
@@ -372,6 +529,29 @@ fn file_id(path: &Path) -> Result<String> {
         hash = hash.wrapping_mul(0x100000001b3);
     }
     Ok(format!("{hash:016x}:{}", bytes.len()))
+}
+
+fn sibling(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(suffix);
+    path.with_file_name(name)
+}
+
+/// Move `tmp` onto `dest`. Returns the backup of the previous `dest`, if there was one.
+fn stage_replace(tmp: &Path, dest: &Path) -> Result<Option<PathBuf>> {
+    if dest.exists() {
+        let bak = sibling(dest, ".bak");
+        let _ = std::fs::remove_file(&bak);
+        std::fs::rename(dest, &bak)?;
+        if let Err(error) = std::fs::rename(tmp, dest) {
+            let _ = std::fs::rename(&bak, dest);
+            return Err(error.into());
+        }
+        Ok(Some(bak))
+    } else {
+        std::fs::rename(tmp, dest)?;
+        Ok(None)
+    }
 }
 
 #[cfg(test)]
@@ -415,6 +595,22 @@ mod tests {
         assert_eq!(mismatches(&before, &after), 0);
         let _ = std::fs::remove_file(&original);
         let _ = std::fs::remove_file(&other);
+        Ok(())
+    }
+
+    #[test]
+    fn record_failure_and_restore_weights_when_training_is_interrupted() -> Result<()> {
+        let mut gate = MaslowGate::with_learning_steps(100_000, 960);
+        gate.attempt("The sky is", &[3])?;
+        let before = gate.language_logits("The sky is")?;
+        gate.fail_next_training();
+        let outcome = gate.train_language(LrStrategy::Constant)?;
+        assert!(!outcome.success);
+        assert_eq!(outcome.note.as_deref(), Some("interrupted training"));
+        assert_eq!(outcome.learning_steps_used, 960);
+        assert_eq!(gate.remaining_learning_steps(), 0);
+        let after = gate.language_logits("The sky is")?;
+        assert_eq!(mismatches(&before, &after), 0);
         Ok(())
     }
 }
