@@ -6,5 +6,6 @@
 pub mod gate;
 pub mod specialists;
 pub mod brains;
+pub mod structure;
 
 pub use gate::MaslowGate;
