@@ -1,15 +1,16 @@
 //! Maslow Gate v0.5.2 — persistent specialist ownership + hierarchical prerequisites
-//! Critical fixes: retain trained weights, enforce lower-before-higher, exact budget, failure accounting
+//! + gate-owned training with separate learning budget
 
 use crate::specialists::{
-    language::LanguageSpecialist,
+    language::{LanguageSpecialist, LrStrategy},
     planning::PlanningSpecialist,
     Specialist,
 };
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 
 pub struct MaslowGate {
     inference_budget: u64,
+    learning_steps_remaining: u64,
     core_reserve: u64,
     language: Option<LanguageSpecialist>,
     planning: Option<PlanningSpecialist>,
@@ -17,8 +18,13 @@ pub struct MaslowGate {
 
 impl MaslowGate {
     pub fn new(budget: u64) -> Self {
+        Self::with_learning_steps(budget, 0)
+    }
+
+    pub fn with_learning_steps(budget: u64, learning_steps: u64) -> Self {
         Self {
             inference_budget: budget,
+            learning_steps_remaining: learning_steps,
             core_reserve: 1_000,
             language: None,
             planning: None,
@@ -29,7 +35,10 @@ impl MaslowGate {
         self.inference_budget
     }
 
-    /// Ensure language specialist exists (lazy, retained).
+    pub fn remaining_learning_steps(&self) -> u64 {
+        self.learning_steps_remaining
+    }
+
     fn ensure_language(&mut self) -> Result<()> {
         if self.language.is_none() {
             self.language = Some(LanguageSpecialist::new()?);
@@ -37,7 +46,6 @@ impl MaslowGate {
         Ok(())
     }
 
-    /// Ensure planning specialist exists (lazy, retained).
     fn ensure_planning(&mut self) -> Result<()> {
         if self.planning.is_none() {
             self.planning = Some(PlanningSpecialist::new());
@@ -45,24 +53,40 @@ impl MaslowGate {
         Ok(())
     }
 
+    /// Train the retained language specialist.
+    /// Must have been activated at least once. Consumes learning steps.
+    pub fn train_language(&mut self, strategy: LrStrategy) -> Result<()> {
+        const TRAINING_STEPS: u64 = 960;
+        let lang = self.language.as_mut().ok_or_else(|| {
+            anyhow!("Language specialist must be activated before training.")
+        })?;
+        if self.learning_steps_remaining < TRAINING_STEPS {
+            anyhow::bail!(
+                "Insufficient learning budget: need {}, remaining {}.",
+                TRAINING_STEPS,
+                self.learning_steps_remaining
+            );
+        }
+        self.learning_steps_remaining -= TRAINING_STEPS;
+        lang.train_with_strategy_report(strategy)
+    }
+
     pub fn attempt(&mut self, task: &str, required_levels: &[u8]) -> Result<String> {
         let wants_language = required_levels.contains(&3);
         let wants_planning = required_levels.contains(&4);
 
-        // Hierarchical prerequisite: planning requires language to be eligible
         if wants_planning && !wants_language {
             return Ok("REFUSE: planning requires language prerequisite (hierarchy violation).".into());
         }
 
         let lang_cost = 15_000u64;
         let plan_cost = 12_000u64;
-        let mut reserved = 0u64;
         let mut activated = Vec::new();
 
-        // Reserve and activate language first if requested
+        // Deduct before execution so failed paths still consume the reservation
         if wants_language {
-            if self.inference_budget >= reserved + lang_cost + self.core_reserve {
-                reserved += lang_cost;
+            if self.inference_budget.saturating_sub(self.core_reserve) >= lang_cost {
+                self.inference_budget -= lang_cost;
                 self.ensure_language()?;
                 if let Some(lang) = &self.language {
                     activated.push(lang.run(task)?);
@@ -75,17 +99,14 @@ impl MaslowGate {
             }
         }
 
-        // Planning only if language was requested and successfully reserved
-        if wants_planning && wants_language && reserved >= lang_cost {
-            if self.inference_budget >= reserved + plan_cost + self.core_reserve {
-                reserved += plan_cost;
+        if wants_planning && wants_language {
+            if self.inference_budget.saturating_sub(self.core_reserve) >= plan_cost {
+                self.inference_budget -= plan_cost;
                 self.ensure_planning()?;
                 if let Some(plan) = &self.planning {
                     activated.push(plan.run(task)?);
                 }
             } else {
-                // Language activated, planning degraded
-                self.inference_budget = self.inference_budget.saturating_sub(reserved);
                 return Ok(format!(
                     "DEGRADED: language activated, planning skipped (budget). Remaining: {}. Results: {:?}",
                     self.inference_budget, activated
@@ -100,8 +121,6 @@ impl MaslowGate {
             ));
         }
 
-        // Deduct only after successful activation
-        self.inference_budget = self.inference_budget.saturating_sub(reserved);
         Ok(format!(
             "Activated. Remaining: {}. Results: {:?}",
             self.inference_budget, activated
