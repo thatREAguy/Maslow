@@ -609,6 +609,24 @@ fn cmd_local_load() -> anyhow::Result<()> {
     }
 }
 
+fn cmd_operation() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_operation(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: operation protocol")
+    }
+}
+
+fn cmd_operation_load() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_operation_load(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: operation reload")
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("save") => cmd_save(),
@@ -691,6 +709,13 @@ fn main() -> anyhow::Result<()> {
                 cmd_local()
             }
         }
+        Some("operation") => {
+            if std::env::args().nth(2).as_deref() == Some("load") {
+                cmd_operation_load()
+            } else {
+                cmd_operation()
+            }
+        }
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -723,6 +748,8 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe entity load");
             println!("  maslow.exe local");
             println!("  maslow.exe local load");
+            println!("  maslow.exe operation");
+            println!("  maslow.exe operation load");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }

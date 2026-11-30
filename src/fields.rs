@@ -32,6 +32,9 @@ const QUERY_NEW: &[&str] = &[
 const NEGATE_NEW: &[&str] = &[
     "nah {n} {w} {e}", "{w} nah {n} {e}", "stop {n} {w} {e}", "{e} stop {n} {w}", "skip {n} {w} {e}", "{w} skips {n} {e}", "void {n} {w} {e}", "{e} void {n} {w}", "bar {n} {w} {e}", "{w} bars {n} {e}", "cut {n} {w} {e}", "{e} cuts {n} {w}", "halt {n} {w} {e}", "{w} halts {n} {e}", "omit {n} {w} {e}", "{e} omits {n} {w}",
 ];
+const ASSERT_FRESH: &[&str] = &["state {w} {e} {v}", "{e} stated {w} {v}"];
+const QUERY_FRESH: &[&str] = &["probe {w} {e}", "{e} probe {w}"];
+const NEGATE_FRESH: &[&str] = &["nix {n} {w} {e}", "{w} nixes {n} {e}"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Role {
@@ -73,6 +76,7 @@ struct Corpus {
     familiar: Vec<Row>,
     wording: Vec<Row>,
     both: Vec<Row>,
+    fresh: Vec<Row>,
     pairs: Vec<Pair>,
     allowed: BTreeMap<String, &'static str>,
     absent_keys: Vec<String>,
@@ -140,6 +144,8 @@ pub struct SnapshotScores {
     pub parser_familiar: SplitScore,
     pub parser_wording: SplitScore,
     pub parser_both: SplitScore,
+    pub fresh: SplitScore,
+    pub parser_fresh: SplitScore,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -172,6 +178,7 @@ struct Experiment {
     words: bool,
     entity: bool,
     local: bool,
+    operation: bool,
     pointer_weight: f64,
     stem: &'static str,
     command: &'static str,
@@ -180,15 +187,15 @@ struct Experiment {
 }
 
 fn fields_experiment() -> Experiment {
-    Experiment { roles: false, point: false, words: false, entity: false, local: false, pointer_weight: 0.0, stem: "maslow_v0941", command: "fields", corpus_id: "fields_v1", params: TYPED_PARAMS }
+    Experiment { roles: false, point: false, words: false, entity: false, local: false, operation: false, pointer_weight: 0.0, stem: "maslow_v0941", command: "fields", corpus_id: "fields_v1", params: TYPED_PARAMS }
 }
 
 fn roles_experiment() -> Experiment {
-    Experiment { roles: true, point: false, words: false, entity: false, local: false, pointer_weight: 0.0, stem: "maslow_v0942", command: "roles", corpus_id: "roles_v1", params: ROLE_PARAMS }
+    Experiment { roles: true, point: false, words: false, entity: false, local: false, operation: false, pointer_weight: 0.0, stem: "maslow_v0942", command: "roles", corpus_id: "roles_v1", params: ROLE_PARAMS }
 }
 
 fn pointers_experiment() -> Experiment {
-    Experiment { roles: true, point: true, words: false, entity: false, local: false, pointer_weight: 1.0, stem: "maslow_v0943", command: "pointers", corpus_id: "pointers_v1", params: ROLE_PARAMS }
+    Experiment { roles: true, point: true, words: false, entity: false, local: false, operation: false, pointer_weight: 1.0, stem: "maslow_v0943", command: "pointers", corpus_id: "pointers_v1", params: ROLE_PARAMS }
 }
 
 fn lambda_experiment(millis: u32) -> Experiment {
@@ -198,19 +205,23 @@ fn lambda_experiment(millis: u32) -> Experiment {
         500 => ("maslow_v0944_l050", "lambda_0.50", true, 0.50),
         _ => ("maslow_v0944_l100", "lambda_1.00", true, 1.0),
     };
-    Experiment { roles: true, point, words: false, entity: false, local: false, pointer_weight, stem, command: "lambda", corpus_id, params: ROLE_PARAMS }
+    Experiment { roles: true, point, words: false, entity: false, local: false, operation: false, pointer_weight, stem, command: "lambda", corpus_id, params: ROLE_PARAMS }
 }
 
 fn words_experiment() -> Experiment {
-    Experiment { roles: true, point: true, words: true, entity: false, local: false, pointer_weight: 0.50, stem: "maslow_v0945", command: "words", corpus_id: "words_v1", params: ROLE_PARAMS }
+    Experiment { roles: true, point: true, words: true, entity: false, local: false, operation: false, pointer_weight: 0.50, stem: "maslow_v0945", command: "words", corpus_id: "words_v1", params: ROLE_PARAMS }
 }
 
 fn entity_experiment() -> Experiment {
-    Experiment { roles: true, point: true, words: false, entity: true, local: false, pointer_weight: 0.50, stem: "maslow_v0946", command: "entity", corpus_id: "entity_v1", params: ROLE_PARAMS }
+    Experiment { roles: true, point: true, words: false, entity: true, local: false, operation: false, pointer_weight: 0.50, stem: "maslow_v0946", command: "entity", corpus_id: "entity_v1", params: ROLE_PARAMS }
 }
 
 fn local_experiment() -> Experiment {
-    Experiment { roles: true, point: true, words: false, entity: false, local: true, pointer_weight: 0.50, stem: "maslow_v0947", command: "local", corpus_id: "local_v1", params: ROLE_PARAMS }
+    Experiment { roles: true, point: true, words: false, entity: false, local: true, operation: false, pointer_weight: 0.50, stem: "maslow_v0947", command: "local", corpus_id: "local_v1", params: ROLE_PARAMS }
+}
+
+fn operation_experiment() -> Experiment {
+    Experiment { roles: true, point: true, words: false, entity: false, local: true, operation: true, pointer_weight: 0.50, stem: "maslow_v0948", command: "operation", corpus_id: "operation_v1", params: ROLE_PARAMS }
 }
 
 fn open_model(experiment: Experiment) -> Result<TypedTransformer> {
@@ -218,6 +229,8 @@ fn open_model(experiment: Experiment) -> Result<TypedTransformer> {
         Ok(TypedTransformer::with_words(&Device::Cpu)?)
     } else if experiment.entity {
         Ok(TypedTransformer::with_entity(&Device::Cpu)?)
+    } else if experiment.operation {
+        Ok(TypedTransformer::with_operation(&Device::Cpu)?)
     } else if experiment.local {
         Ok(TypedTransformer::with_local(&Device::Cpu)?)
     } else if experiment.roles {
@@ -228,7 +241,7 @@ fn open_model(experiment: Experiment) -> Result<TypedTransformer> {
 }
 
 fn empty_hits() -> RegisterHits {
-    RegisterHits { familiar_asserts: 0, value_on_color: 0, entity_on_word: 0, context_on_word: 0, value_on_last: 0, entity_mass: 0.0, context_mass: 0.0, value_mass: 0.0 }
+    RegisterHits { familiar_asserts: 0, value_on_color: 0, entity_on_word: 0, context_on_word: 0, value_on_last: 0, entity_mass: 0.0, context_mass: 0.0, value_mass: 0.0, op_on_cue: 0 }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -249,6 +262,7 @@ pub struct RegisterHits {
     pub entity_mass: f32,
     pub context_mass: f32,
     pub value_mass: f32,
+    pub op_on_cue: u32,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -268,6 +282,10 @@ pub struct FieldReport {
     pub peaks: Vec<PeakNote>,
     pub hits: RegisterHits,
     pub load: LoadReport,
+    pub cache_matches: bool,
+    pub cache_cold_forwards: u64,
+    pub cache_warm_forwards: u64,
+    pub cache_unique_words: u64,
 }
 
 pub fn run(dir: &Path) -> Result<FieldReport> {
@@ -292,6 +310,10 @@ pub fn run_entity(dir: &Path) -> Result<FieldReport> {
 
 pub fn run_local(dir: &Path) -> Result<FieldReport> {
     run_capped(dir, STEP_CAP, &SEEDS, local_experiment(), true)
+}
+
+pub fn run_operation(dir: &Path) -> Result<FieldReport> {
+    run_capped(dir, STEP_CAP, &SEEDS, operation_experiment(), true)
 }
 
 pub fn run_lambda(dir: &Path) -> Result<LambdaReport> {
@@ -320,6 +342,10 @@ pub fn run_entity_load(dir: &Path) -> Result<LoadReport> {
 
 pub fn run_local_load(dir: &Path) -> Result<LoadReport> {
     load_stem(dir, "maslow_v0947", "LOCAL")
+}
+
+pub fn run_operation_load(dir: &Path) -> Result<LoadReport> {
+    load_stem(dir, "maslow_v0948", "OPERATION")
 }
 
 pub fn run_lambda_load(dir: &Path) -> Result<LoadReport> {
@@ -422,7 +448,7 @@ fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64], experiment: Experiment, 
         seed_reports.push(train_seed(dir, &corpus, *seed, step_cap, experiment)?);
     }
     let choice = winning_seed(&seed_reports.iter().map(|seed| (seed.seed, seed.best_val_complete)).collect::<Vec<_>>()).unwrap_or(0);
-    let (val_checkpoint, train_checkpoint, structures, test_forwards, peaks, hits) = score_chosen(dir, &corpus, choice, experiment)?;
+    let (val_checkpoint, train_checkpoint, structures, test_forwards, peaks, hits, cache) = score_chosen(dir, &corpus, choice, experiment)?;
     let false_stores = structures.facts.iter().filter(|(key, value)| structures.allowed.get(*key).map(String::as_str) != Some(value.as_str())).count();
     std::fs::write(dir.join(format!("{}_structures.json", experiment.stem)), serde_json::to_string_pretty(&structures)?)?;
     let load = if spawn_load {
@@ -443,7 +469,8 @@ fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64], experiment: Experiment, 
         && false_stores == 0
         && load.protocol_ok
         && !load.interprets_sentences
-        && load.forwards == 0;
+        && load.forwards == 0
+        && cache.matches;
     let report = FieldReport {
         protocol_ok,
         corpus_id: experiment.corpus_id.into(),
@@ -459,6 +486,10 @@ fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64], experiment: Experiment, 
         peaks,
         hits,
         load,
+        cache_matches: cache.matches,
+        cache_cold_forwards: cache.cold_forwards,
+        cache_warm_forwards: cache.warm_forwards,
+        cache_unique_words: cache.unique_words,
     };
     std::fs::write(dir.join(format!("{}_experience.json", experiment.stem)), serde_json::to_string_pretty(&report)?)?;
     print_report(&report);
@@ -497,6 +528,7 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32, experiment:
         let mut sentences = Vec::with_capacity(BATCH);
         let mut targets = Vec::with_capacity(BATCH);
         let mut spans = Vec::with_capacity(BATCH);
+        let mut cues = Vec::with_capacity(BATCH);
         for _ in 0..BATCH {
             let index = pool[cursor % pool.len()];
             cursor += 1;
@@ -504,9 +536,16 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32, experiment:
             sentences.push(row.sentence.as_str());
             targets.push(row.target);
             spans.push(content_spans(row));
+            cues.push(cue_spans(row));
         }
         let before = model.forward_count();
-        let loss = if experiment.point { model.loss_pointed(&sentences, &targets, &spans, experiment.pointer_weight)? } else { model.loss_targets(&sentences, &targets)? };
+        let loss = if experiment.operation {
+            model.loss_operation(&sentences, &targets, &spans, &cues, experiment.pointer_weight)?
+        } else if experiment.point {
+            model.loss_pointed(&sentences, &targets, &spans, experiment.pointer_weight)?
+        } else {
+            model.loss_targets(&sentences, &targets)?
+        };
         model.backward(&loss, &mut opt)?;
         optimizer_forwards += model.forward_count() - before;
         steps += 1;
@@ -573,17 +612,47 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32, experiment:
     })
 }
 
-fn score_chosen(dir: &Path, corpus: &Corpus, seed: u64, experiment: Experiment) -> Result<(SnapshotScores, SnapshotScores, Structures, u64, Vec<PeakNote>, RegisterHits)> {
+fn score_chosen(dir: &Path, corpus: &Corpus, seed: u64, experiment: Experiment) -> Result<(SnapshotScores, SnapshotScores, Structures, u64, Vec<PeakNote>, RegisterHits, CacheCheck)> {
     let mut model = open_model(experiment)?;
     let start = model.forward_count();
     model.load_weights(&weight_path(dir, seed, "val", experiment.stem))?;
     let predictions = predict(&model, &corpus.train)?;
     let structures = store_verified(corpus, seed, &predictions);
     let val_checkpoint = snapshot(&model, corpus)?;
+    let cache = if experiment.operation { cache_check(&model, corpus)? } else { CacheCheck { matches: true, cold_forwards: 0, warm_forwards: 0, unique_words: 0 } };
     let (peaks, hits) = if experiment.roles { (probe_peaks(&model, corpus)?, register_hits(&model, corpus)?) } else { (Vec::new(), empty_hits()) };
     model.load_weights(&weight_path(dir, seed, "train", experiment.stem))?;
     let train_checkpoint = snapshot(&model, corpus)?;
-    Ok((val_checkpoint, train_checkpoint, structures, model.forward_count() - start, peaks, hits))
+    Ok((val_checkpoint, train_checkpoint, structures, model.forward_count() - start, peaks, hits, cache))
+}
+
+struct CacheCheck {
+    matches: bool,
+    cold_forwards: u64,
+    warm_forwards: u64,
+    unique_words: u64,
+}
+
+fn cache_check(model: &TypedTransformer, corpus: &Corpus) -> Result<CacheCheck> {
+    let mut rows = Vec::new();
+    rows.extend(corpus.familiar.iter().map(|row| row.sentence.as_str()));
+    rows.extend(corpus.wording.iter().map(|row| row.sentence.as_str()));
+    rows.extend(corpus.both.iter().map(|row| row.sentence.as_str()));
+    rows.extend(corpus.fresh.iter().map(|row| row.sentence.as_str()));
+    model.set_word_cache(false);
+    let cold_start = model.forward_count();
+    let plain = model.classify(&rows)?;
+    let cold_forwards = model.forward_count() - cold_start;
+    model.set_word_cache(true);
+    let fill_start = model.forward_count();
+    let filled = model.classify(&rows)?;
+    let _ = model.forward_count() - fill_start;
+    let (_, unique_words) = model.cache_stats();
+    let warm_start = model.forward_count();
+    let warm = model.classify(&rows)?;
+    let warm_forwards = model.forward_count() - warm_start;
+    model.set_word_cache(false);
+    Ok(CacheCheck { matches: plain == filled && filled == warm, cold_forwards, warm_forwards, unique_words })
 }
 
 fn probe_peaks(model: &TypedTransformer, corpus: &Corpus) -> Result<Vec<PeakNote>> {
@@ -623,6 +692,7 @@ fn register_hits(model: &TypedTransformer, corpus: &Corpus) -> Result<RegisterHi
         entity_mass: mean(0),
         context_mass: mean(1),
         value_mass: mean(2),
+        op_on_cue: 0,
     };
     for (row, slot) in rows.iter().zip(peaks) {
         let entity = row.key.split('|').next().unwrap_or("");
@@ -644,8 +714,25 @@ fn register_hits(model: &TypedTransformer, corpus: &Corpus) -> Result<RegisterHi
         if slot[4] + 1 == row.sentence.len() {
             hits.value_on_last += 1;
         }
+        if cue_spans(row).iter().any(|(start, end)| slot[0] >= *start && slot[0] < *end) {
+            hits.op_on_cue += 1;
+        }
     }
     Ok(hits)
+}
+
+fn cue_spans(row: &Row) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    for token in row.template.split_whitespace() {
+        if token.contains('{') {
+            continue;
+        }
+        let (start, end) = word_span(&row.sentence, token);
+        if end > start {
+            spans.push((start, end));
+        }
+    }
+    spans
 }
 
 fn content_spans(row: &Row) -> [(usize, usize); 3] {
@@ -689,9 +776,11 @@ fn snapshot(model: &TypedTransformer, corpus: &Corpus) -> Result<SnapshotScores>
     let familiar_pred = predict(model, &corpus.familiar)?;
     let wording_pred = predict(model, &corpus.wording)?;
     let both_pred = predict(model, &corpus.both)?;
+    let fresh_pred = predict(model, &corpus.fresh)?;
     let mut confusions = confusions_of("familiar", &corpus.familiar, &familiar_pred);
     confusions.extend(confusions_of("wording", &corpus.wording, &wording_pred));
     confusions.extend(confusions_of("both", &corpus.both, &both_pred));
+    confusions.extend(confusions_of("fresh", &corpus.fresh, &fresh_pred));
     Ok(SnapshotScores {
         familiar: score_preds(&corpus.familiar, &familiar_pred),
         wording: score_preds(&corpus.wording, &wording_pred),
@@ -701,6 +790,8 @@ fn snapshot(model: &TypedTransformer, corpus: &Corpus) -> Result<SnapshotScores>
         parser_familiar: parser_score(&corpus.familiar),
         parser_wording: parser_score(&corpus.wording),
         parser_both: parser_score(&corpus.both),
+        fresh: score_preds(&corpus.fresh, &fresh_pred),
+        parser_fresh: parser_score(&corpus.fresh),
     })
 }
 
@@ -853,7 +944,7 @@ fn parser_score(rows: &[Row]) -> SplitScore {
 }
 
 fn parser_covers(corpus: &Corpus) -> bool {
-    corpus.familiar.iter().chain(&corpus.wording).chain(&corpus.both).all(|row| rust_parse(&row.sentence) == Some(row.target))
+    corpus.familiar.iter().chain(&corpus.wording).chain(&corpus.both).chain(&corpus.fresh).all(|row| rust_parse(&row.sentence) == Some(row.target))
 }
 
 fn rust_parse(sentence: &str) -> Option<[u32; 5]> {
@@ -864,6 +955,9 @@ fn rust_parse(sentence: &str) -> Option<[u32; 5]> {
         (QUERY_NEW, Kind::Query),
         (NEGATE_TRAIN, Kind::Negate),
         (NEGATE_NEW, Kind::Negate),
+        (ASSERT_FRESH, Kind::Assert),
+        (QUERY_FRESH, Kind::Query),
+        (NEGATE_FRESH, Kind::Negate),
     ];
     for (templates, kind) in catalogs {
         for template in templates {
@@ -904,8 +998,8 @@ fn bind(template: &str, sentence: &str) -> Option<Bound> {
         let part = parts[0];
         if let Some(slot) = part.strip_prefix('{').and_then(|rest| rest.strip_suffix('}')) {
             let lexicon: &[&str] = match slot {
-                "w" => &["clouds", "night", "day"],
-                "e" => &["grass", "snow", "sky", "sun"],
+                "w" => &["sunset", "clouds", "night", "day"],
+                "e" => &["coal", "grass", "snow", "sky", "sun"],
                 "v" | "n" => &["orange", "yellow", "green", "white", "black", "blue", "gray", "dark"],
                 _ => return false,
             };
@@ -992,8 +1086,16 @@ fn build_corpus() -> Corpus {
     let lessons = reject_rows(true);
     val.extend(reject_rows(false));
     let pairs = build_pairs();
+    let fresh_cells = [
+        Cell { entity: Entity::Grass, ctx: Ctx::Sunset, value: Value::Green, role: Role::Test },
+        Cell { entity: Entity::Coal, ctx: Ctx::Night, value: Value::Black, role: Role::Test },
+    ];
+    let mut fresh = Vec::new();
+    for cell in &fresh_cells {
+        fresh.extend(render(cell, ASSERT_FRESH, QUERY_FRESH, NEGATE_FRESH));
+    }
     let absent_keys = vec!["snow|clear_day".into(), "sun|night".into(), "sky|night".into(), "grass|overcast".into(), "coal|clear_day".into(), "sky|sunset".into(), "none|none".into()];
-    Corpus { train, lessons, val, familiar, wording, both, pairs, allowed, absent_keys }
+    Corpus { train, lessons, val, familiar, wording, both, fresh, pairs, allowed, absent_keys }
 }
 
 fn render(cell: &Cell, asserts: &[&'static str], queries: &[&'static str], negates: &[&'static str]) -> Vec<Row> {
@@ -1257,6 +1359,13 @@ fn audit(corpus: &Corpus) -> bool {
         diffs == 1
     });
     let train_has_held = corpus.train.iter().any(|row| row.key == "sky|night" || row.key == "grass|overcast" || row.key == "snow|clear_day" || row.key == "sun|night");
+    let fresh_templates: BTreeSet<&str> = corpus.fresh.iter().map(|row| row.template).collect();
+    let seen_sentences: BTreeSet<&str> = corpus.train.iter().chain(&corpus.val).chain(&corpus.wording).chain(&corpus.familiar).chain(&corpus.both).map(|row| row.sentence.as_str()).collect();
+    let fresh_ok = corpus.fresh.len() == 40
+        && fresh_templates.is_disjoint(&train_templates)
+        && fresh_templates.is_disjoint(&new_templates)
+        && corpus.fresh.iter().all(|row| row.key == "grass|sunset" || row.key == "coal|night")
+        && corpus.fresh.iter().all(|row| !seen_sentences.contains(row.sentence.as_str()) && row.sentence.len() <= MAX_CHARS);
     corpus.train.len() == 768
         && balanced
         && unique
@@ -1270,11 +1379,14 @@ fn audit(corpus: &Corpus) -> bool {
         && corpus.familiar.iter().all(|row| row.key == "sky|night" || row.key == "grass|overcast")
         && corpus.allowed.len() == 8
         && pairs_ok
+        && fresh_ok
         && template_count(corpus) >= 40
 }
 
 fn print_report(report: &FieldReport) {
-    let title = if report.corpus_id.starts_with("local") {
+    let title = if report.corpus_id.starts_with("operation") {
+        "OPERATION v0.9.4.8"
+    } else if report.corpus_id.starts_with("local") {
         "LOCAL v0.9.4.7"
     } else if report.corpus_id.starts_with("entity") {
         "ENTITY v0.9.4.6"
@@ -1295,7 +1407,14 @@ fn print_report(report: &FieldReport) {
         report.train_sentences, report.templates, report.chosen_seed, report.stored_facts, report.false_stores
     );
     let parameters = report.seeds.first().map(|seed| seed.parameters).unwrap_or(TYPED_PARAMS);
-    if report.corpus_id.starts_with("local") {
+    if report.corpus_id.starts_with("operation") {
+        println!("Operation reads one word at a time. Fresh cells do not choose the seed. Pointer weight stays 0.50. Parameters stay {parameters}.");
+        println!("Recorded baselines, not rerun: no pointer wording 182/384 pairs 108/144; lambda 0.25 pairs 115/144; local operation 209/384 pairs 107/144.");
+        println!(
+            "Word cache matches {}: cold forwards {}, warm forwards {}, unique words {}.",
+            report.cache_matches, report.cache_cold_forwards, report.cache_warm_forwards, report.cache_unique_words
+        );
+    } else if report.corpus_id.starts_with("local") {
         println!("Entity, context, and value read one word at a time. Pointer weight stays 0.50. Parameters stay {parameters}.");
     } else if report.corpus_id.starts_with("entity") {
         println!("Only the entity register stores the token embedding. Pointer weight stays 0.50. Parameters stay {parameters}.");
@@ -1326,6 +1445,7 @@ fn print_report(report: &FieldReport) {
             "Familiar asserts: value on the color word {}/{}, entity on its word {}/{}, context on its word {}/{}, value still on the last token {}/{}.",
             report.hits.value_on_color, report.hits.familiar_asserts, report.hits.entity_on_word, report.hits.familiar_asserts, report.hits.context_on_word, report.hits.familiar_asserts, report.hits.value_on_last, report.hits.familiar_asserts
         );
+        println!("Operation peak inside the cue word {}/{}.", report.hits.op_on_cue, report.hits.familiar_asserts);
         println!(
             "Attention inside the word: entity {:.3} context {:.3} value {:.3}. Mass does not choose the seed.",
             report.hits.entity_mass, report.hits.context_mass, report.hits.value_mass
@@ -1353,6 +1473,9 @@ fn print_snapshot(snapshot: &SnapshotScores) {
     print_split("familiar", &snapshot.familiar, &snapshot.parser_familiar);
     print_split("wording", &snapshot.wording, &snapshot.parser_wording);
     print_split("both", &snapshot.both, &snapshot.parser_both);
+    if snapshot.fresh.total > 0 {
+        print_split("fresh", &snapshot.fresh, &snapshot.parser_fresh);
+    }
     for pair in &snapshot.pairs {
         println!("  pair {}: both correct {}/{} differ only in that field {}/{}", pair.kind, pair.both_correct, pair.total, pair.differ_only_there, pair.total);
     }
@@ -1644,6 +1767,53 @@ fn a_one_step_local_run_keeps_the_protocol() {
     assert_eq!(report.seeds[0].parameters, ROLE_PARAMS);
     assert_eq!(report.seeds[0].optimizer_forwards, 2);
     assert!(!dir.join("maslow_v0946_experience.json").exists());
+    assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_fresh_split_is_unseen_and_the_cache_repeats_the_reading() {
+    let corpus = build_corpus();
+    assert!(audit(&corpus), "fresh reserve failed the audit");
+    assert!(parser_covers(&corpus));
+    let cued = corpus.train.iter().find(|row| row.template == "{w} {e} is {v}").unwrap();
+    assert_eq!(cue_spans(cued), vec![word_span(&cued.sentence, "is")]);
+    let bare = corpus.train.iter().find(|row| row.template == "{v} {e} {w}").unwrap();
+    assert!(cue_spans(bare).is_empty());
+    let mut model = TypedTransformer::with_operation(&Device::Cpu).unwrap();
+    seed_roles(&mut model, 1).unwrap();
+    let sentences = ["night sky is blue", "day sky is blue"];
+    let plain = model.classify(&sentences).unwrap();
+    let cold = model.forward_count();
+    model.set_word_cache(true);
+    let filled = model.classify(&sentences).unwrap();
+    let filled_at = model.forward_count();
+    let warm_start = model.forward_count();
+    let warm = model.classify(&sentences).unwrap();
+    assert_eq!(plain, filled);
+    assert_eq!(filled, warm);
+    assert!(model.forward_count() - warm_start < filled_at - cold);
+    assert_eq!(model.parameter_count(), ROLE_PARAMS);
+    assert_eq!(operation_experiment().pointer_weight, 0.50);
+    assert!(!operation_experiment().entity);
+}
+
+#[test]
+fn a_one_step_operation_run_keeps_the_fresh_split_out_of_selection() {
+    let dir = std::env::temp_dir().join(format!("maslow_v0948_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("maslow_language.safetensors"), b"sky-checkpoint").unwrap();
+    let report = run_capped(&dir, 1, &SEEDS[..1], operation_experiment(), false).unwrap();
+    assert!(report.protocol_ok, "protocol failed");
+    assert!(report.cache_matches, "cache changed the reading");
+    assert!(report.cache_warm_forwards < report.cache_cold_forwards);
+    assert_eq!(report.val_checkpoint.fresh.total, 40);
+    assert_eq!(report.val_checkpoint.parser_fresh.complete, 40);
+    assert_eq!(report.seeds[0].best_val_total, 195);
+    assert_eq!(report.seeds[0].parameters, ROLE_PARAMS);
+    assert_eq!(report.seeds[0].optimizer_forwards, 2);
+    assert!(!dir.join("maslow_v0947_experience.json").exists());
     assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
     let _ = std::fs::remove_dir_all(&dir);
 }

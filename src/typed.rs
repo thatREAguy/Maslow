@@ -45,6 +45,8 @@ pub use fields::run_entity;
 pub use fields::run_entity_load;
 pub use fields::run_local;
 pub use fields::run_local_load;
+pub use fields::run_operation;
+pub use fields::run_operation_load;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -92,6 +94,11 @@ struct TypedTransformer {
     word_store: bool,
     entity_store: bool,
     local_store: bool,
+    op_local: bool,
+    use_cache: std::cell::Cell<bool>,
+    cache_hits: std::cell::Cell<u64>,
+    cache_misses: std::cell::Cell<u64>,
+    word_cache: std::cell::RefCell<std::collections::BTreeMap<String, Vec<f32>>>,
     varmap: VarMap,
     n_heads: usize,
     head_dim: usize,
@@ -133,6 +140,11 @@ impl TypedTransformer {
             word_store: false,
             entity_store: false,
             local_store: false,
+            op_local: false,
+            use_cache: std::cell::Cell::new(false),
+            cache_hits: std::cell::Cell::new(0),
+            cache_misses: std::cell::Cell::new(0),
+            word_cache: std::cell::RefCell::new(std::collections::BTreeMap::new()),
             varmap,
             n_heads,
             head_dim,
@@ -165,6 +177,25 @@ impl TypedTransformer {
         let mut model = Self::with_roles(device)?;
         model.local_store = true;
         Ok(model)
+    }
+
+    fn with_operation(device: &Device) -> candle_core::Result<Self> {
+        let mut model = Self::with_local(device)?;
+        model.op_local = true;
+        Ok(model)
+    }
+
+    fn set_word_cache(&self, enabled: bool) {
+        self.use_cache.set(enabled);
+        if !enabled {
+            self.word_cache.borrow_mut().clear();
+            self.cache_hits.set(0);
+            self.cache_misses.set(0);
+        }
+    }
+
+    fn cache_stats(&self) -> (u64, u64) {
+        (self.cache_hits.get(), self.cache_misses.get())
     }
 
     fn parameter_count(&self) -> usize {
@@ -361,6 +392,15 @@ impl TypedTransformer {
         class_loss + (point_loss * lambda)?
     }
 
+    fn loss_operation(&self, sentences: &[&str], targets: &[[u32; 5]], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>], lambda: f64) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let (registers, weights) = self.role_bundle(&ids, &hidden, &lengths)?;
+        let class_loss = self.class_loss(&registers, targets)?;
+        let point_loss = (pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?;
+        class_loss + (point_loss * lambda)?
+    }
+
     fn class_loss(&self, registers: &Tensor, targets: &[[u32; 5]]) -> candle_core::Result<Tensor> {
         let device = registers.device().clone();
         let mut total: Option<Tensor> = None;
@@ -409,15 +449,11 @@ impl TypedTransformer {
             Tensor::cat(&[&contextual.narrow(1, 0, 1)?, &tokens.narrow(1, 1, 1)?, &contextual.narrow(1, 2, 3)?], 1)?
         } else if self.local_store {
             let lexical = weights.matmul(&self.local_content(token_ids, lengths)?)?;
-            Tensor::cat(
-                &[
-                    &contextual.narrow(1, 0, 1)?,
-                    &lexical.narrow(1, 1, 1)?,
-                    &contextual.narrow(1, 2, 1)?,
-                    &lexical.narrow(1, 3, 2)?,
-                ],
-                1,
-            )?
+            if self.op_local {
+                Tensor::cat(&[&lexical.narrow(1, 0, 2)?, &contextual.narrow(1, 2, 1)?, &lexical.narrow(1, 3, 2)?], 1)?
+            } else {
+                Tensor::cat(&[&contextual.narrow(1, 0, 1)?, &lexical.narrow(1, 1, 1)?, &contextual.narrow(1, 2, 1)?, &lexical.narrow(1, 3, 2)?], 1)?
+            }
         } else {
             contextual
         };
@@ -425,6 +461,13 @@ impl TypedTransformer {
     }
 
     fn local_content(&self, token_ids: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+        if self.use_cache.get() {
+            return self.local_content_cached(token_ids, lengths);
+        }
+        self.local_content_packed(token_ids, lengths)
+    }
+
+    fn local_content_packed(&self, token_ids: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
         let (batch, seq) = token_ids.dims2()?;
         let ids = token_ids.to_vec2::<u32>()?;
         let mut words: Vec<(usize, usize, usize)> = Vec::new();
@@ -463,6 +506,76 @@ impl TypedTransformer {
                 rows.push(hidden.i((n, *end - *start - 1))?);
             }
         }
+        let table = Tensor::stack(&rows, 0)?;
+        let index = Tensor::from_vec(index, (batch * seq,), device)?;
+        Ok(table.index_select(&index, 0)?.reshape((batch, seq, 64))?)
+    }
+
+    fn local_content_cached(&self, token_ids: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+        let (batch, seq) = token_ids.dims2()?;
+        let ids = token_ids.to_vec2::<u32>()?;
+        let mut words: Vec<(usize, usize, usize)> = Vec::new();
+        for (row, len) in lengths.iter().enumerate() {
+            let mut cursor = 0usize;
+            while cursor < *len {
+                if ids[row][cursor] == b' ' as u32 {
+                    cursor += 1;
+                    continue;
+                }
+                let start = cursor;
+                while cursor < *len && ids[row][cursor] != b' ' as u32 {
+                    cursor += 1;
+                }
+                words.push((row, start, cursor));
+            }
+        }
+        let mut cache = self.word_cache.borrow_mut();
+        let mut missing: Vec<(usize, usize, usize)> = Vec::new();
+        let mut queued = std::collections::BTreeSet::new();
+        for (row, start, end) in &words {
+            let text = word_text(&ids[*row], *start, *end);
+            if cache.contains_key(&text) || !queued.insert(text) {
+                self.cache_hits.set(self.cache_hits.get() + 1);
+            } else {
+                self.cache_misses.set(self.cache_misses.get() + 1);
+                missing.push((*row, *start, *end));
+            }
+        }
+        let device = token_ids.device();
+        if !missing.is_empty() {
+            let width = missing.iter().map(|(_, start, end)| end - start).max().unwrap_or(1);
+            let mut packed = vec![0u32; missing.len() * width];
+            for (n, (row, start, end)) in missing.iter().enumerate() {
+                for (offset, pos) in (*start..*end).enumerate() {
+                    packed[n * width + offset] = ids[*row][pos];
+                }
+            }
+            let packed = Tensor::from_vec(packed, (missing.len(), width), device)?;
+            let hidden = self.backbone(&packed)?;
+            for (n, (row, start, end)) in missing.iter().enumerate() {
+                let text = word_text(&ids[*row], *start, *end);
+                cache.insert(text, hidden.i((n, *end - *start - 1))?.to_vec1::<f32>()?);
+            }
+        }
+        let mut slot_of = std::collections::BTreeMap::new();
+        let mut rows = vec![Tensor::zeros((64,), DType::F32, device)?];
+        let mut index = vec![0u32; batch * seq];
+        for (row, start, end) in &words {
+            let text = word_text(&ids[*row], *start, *end);
+            let slot = if let Some(slot) = slot_of.get(&text) {
+                *slot
+            } else {
+                let values = cache.get(&text).ok_or_else(|| candle_core::Error::Msg("missing cached word".into()))?;
+                rows.push(Tensor::from_vec(values.clone(), (64,), device)?);
+                let slot = (rows.len() - 1) as u32;
+                slot_of.insert(text, slot);
+                slot
+            };
+            for pos in *start..*end {
+                index[row * seq + pos] = slot;
+            }
+        }
+        drop(cache);
         let table = Tensor::stack(&rows, 0)?;
         let index = Tensor::from_vec(index, (batch * seq,), device)?;
         Ok(table.index_select(&index, 0)?.reshape((batch, seq, 64))?)
@@ -612,6 +725,43 @@ fn pointer_nll(weights: &Tensor, spans: &[[(usize, usize); 3]]) -> candle_core::
         Some(loss) => Ok(loss),
         None => Tensor::zeros((), weights.dtype(), weights.device()),
     }
+}
+
+fn word_text(row: &[u32], start: usize, end: usize) -> String {
+    row[start..end].iter().map(|byte| *byte as u8 as char).collect()
+}
+
+fn pointer_cue(weights: &Tensor, cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+    let (batch, _, seq) = weights.dims3()?;
+    let mut mask = vec![0.0f32; batch * seq];
+    let mut valid = vec![0.0f32; batch];
+    let mut count = 0.0f64;
+    for row in 0..batch {
+        let spans = cues.get(row).map(Vec::as_slice).unwrap_or(&[]);
+        let mut marked = false;
+        for (start, end) in spans {
+            if *end > *start && *end <= seq {
+                for col in *start..*end {
+                    mask[row * seq + col] = 1.0;
+                }
+                marked = true;
+            }
+        }
+        if marked {
+            valid[row] = 1.0;
+            count += 1.0;
+        }
+    }
+    if count == 0.0 {
+        return Tensor::zeros((), weights.dtype(), weights.device());
+    }
+    let device = weights.device();
+    let mask = Tensor::from_vec(mask, (batch, seq), device)?;
+    let valid = Tensor::from_vec(valid, (batch, 1), device)?;
+    let role_weights = weights.narrow(1, 0, 1)?.squeeze(1)?;
+    let mass = role_weights.mul(&mask)?.sum_keepdim(D::Minus1)?;
+    let nll = mass.affine(1.0, 1e-8)?.log()?.neg()?.broadcast_mul(&valid)?;
+    nll.sum_all()? / count
 }
 
 fn pad_mask(lengths: &[usize], seq: usize, device: &Device) -> candle_core::Result<Tensor> {
