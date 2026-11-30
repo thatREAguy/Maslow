@@ -1,4 +1,4 @@
-//! Maslow Gate — persistent specialists, measured experience, safe checkpoint restore
+//! Maslow Gate — persistent specialists, measured experience, staged checkpoint loads
 
 use crate::specialists::{
     language::{LanguageSpecialist, LrStrategy},
@@ -7,7 +7,7 @@ use crate::specialists::{
 };
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -16,6 +16,8 @@ pub struct ExtremeOutcome {
     pub success: bool,
     pub initial_loss: Option<f64>,
     pub final_loss: Option<f64>,
+    #[serde(default)]
+    pub held_out_accuracy: Option<f64>,
     pub elapsed_ms: u64,
     pub inference_credits_used: u64,
     pub learning_steps_used: u64,
@@ -58,12 +60,50 @@ impl MaslowGate {
         &self.extreme_outcomes
     }
 
-    /// Further learning is allowed only when the last measured training outcome improved.
-    pub fn evidence_allows_further_learning(&self) -> bool {
-        match self.extreme_outcomes.last() {
-            Some(outcome) if outcome.task_type == "language_training" => outcome.success,
-            _ => true,
+    /// Read-only. Does not spend a learning budget.
+    /// A full repeat run is refused when the last measured training improved loss
+    /// but held-out accuracy is still below 50%.
+    pub fn learning_decision(&self, requested_steps: u64) -> Result<()> {
+        if requested_steps >= 960 {
+            if let Some(last) = self
+                .extreme_outcomes
+                .iter()
+                .rev()
+                .find(|outcome| outcome.task_type == "language_training")
+            {
+                match last.held_out_accuracy {
+                    Some(accuracy) if last.success && accuracy < 0.5 => {
+                        anyhow::bail!(
+                            "REFUSE from loaded record: task={} success={} initial_loss={:?} final_loss={:?} held_out_accuracy={:.1}% elapsed_ms={} learning_steps_used={}. Another {} steps on the same corpus will not be spent.",
+                            last.task_type,
+                            last.success,
+                            last.initial_loss,
+                            last.final_loss,
+                            accuracy * 100.0,
+                            last.elapsed_ms,
+                            last.learning_steps_used,
+                            requested_steps
+                        );
+                    }
+                    None => {
+                        anyhow::bail!(
+                            "REFUSE from loaded record: task={} has no held-out accuracy. Another {} steps will not be spent.",
+                            last.task_type,
+                            requested_steps
+                        );
+                    }
+                    _ => {}
+                }
+            }
         }
+        if self.learning_steps_remaining < requested_steps {
+            anyhow::bail!(
+                "Insufficient learning budget: need {}, remaining {}.",
+                requested_steps,
+                self.learning_steps_remaining
+            );
+        }
+        Ok(())
     }
 
     fn ensure_language(&mut self) -> Result<()> {
@@ -82,22 +122,13 @@ impl MaslowGate {
 
     pub fn train_language(&mut self, strategy: LrStrategy) -> Result<ExtremeOutcome> {
         const TRAINING_STEPS: u64 = 960;
-        if !self.evidence_allows_further_learning() {
-            anyhow::bail!("Learning refused: last measured outcome did not improve.");
-        }
+        self.learning_decision(TRAINING_STEPS)?;
         if self.language.is_none() {
             anyhow::bail!("Language specialist must be activated before training.");
         }
-        if self.learning_steps_remaining < TRAINING_STEPS {
-            anyhow::bail!(
-                "Insufficient learning budget: need {}, remaining {}.",
-                TRAINING_STEPS,
-                self.learning_steps_remaining
-            );
-        }
         self.learning_steps_remaining -= TRAINING_STEPS;
         let started = Instant::now();
-        let (initial, final_loss) = self
+        let (initial, final_loss, held_out_accuracy) = self
             .language
             .as_mut()
             .unwrap()
@@ -107,6 +138,7 @@ impl MaslowGate {
             success: final_loss < initial,
             initial_loss: Some(initial),
             final_loss: Some(final_loss),
+            held_out_accuracy: Some(held_out_accuracy),
             elapsed_ms: started.elapsed().as_millis() as u64,
             inference_credits_used: 0,
             learning_steps_used: TRAINING_STEPS,
@@ -136,36 +168,47 @@ impl MaslowGate {
         }
     }
 
-    /// Load a checkpoint. On failure, the specialist's previous weights are restored.
+    /// Commit a checkpoint only after it loads completely into a staged specialist.
+    /// A failure leaves the live specialist untouched.
     pub fn load_language_weights(&mut self, path: &Path) -> Result<()> {
+        let mut staged = LanguageSpecialist::new()?;
+        staged.load_weights(path)?;
+        self.language = Some(staged);
+        Ok(())
+    }
+
+    /// Write a checkpoint directly into the live specialist. Used to prove rollback.
+    pub fn apply_language_weights(&mut self, path: &Path) -> Result<()> {
         self.ensure_language()?;
-        let backup = std::env::temp_dir().join(format!(
-            "maslow_weight_backup_{}.safetensors",
-            std::process::id()
-        ));
-        if let Some(lang) = &self.language {
-            lang.save_weights(&backup)?;
-        }
-        let loaded = self
-            .language
+        self.language
             .as_mut()
             .expect("language specialist exists")
-            .load_weights(path);
-        if let Err(error) = loaded {
-            let message = error.to_string();
-            if let Some(lang) = &mut self.language {
-                if let Err(restore) = lang.load_weights(&backup) {
-                    let _ = std::fs::remove_file(&backup);
-                    anyhow::bail!(
-                        "checkpoint load failed ({message}); restore also failed: {restore}"
-                    );
-                }
-            }
+            .load_weights(path)?;
+        Ok(())
+    }
+
+    /// Apply `incoming`, then restore the pre-apply backup.
+    /// Returns logits before the write, after the write, and after the restore.
+    pub fn demonstrate_interrupted_load(
+        &mut self,
+        incoming: &Path,
+        prompt: &str,
+    ) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>)> {
+        let before = self.language_logits(prompt)?;
+        let backup: PathBuf = std::env::temp_dir().join(format!(
+            "maslow_interrupt_backup_{}.safetensors",
+            std::process::id()
+        ));
+        self.save_language_weights(&backup)?;
+        self.apply_language_weights(incoming)?;
+        let mid = self.language_logits(prompt)?;
+        if let Err(error) = self.apply_language_weights(&backup) {
             let _ = std::fs::remove_file(&backup);
-            anyhow::bail!("{message}");
+            anyhow::bail!("rollback restore failed: {error}");
         }
         let _ = std::fs::remove_file(&backup);
-        Ok(())
+        let after = self.language_logits(prompt)?;
+        Ok((before, mid, after))
     }
 
     pub fn language_logits(&self, input: &str) -> Result<Vec<f32>> {
