@@ -152,13 +152,17 @@ impl MaslowGate {
             .expect("language specialist exists")
             .load_weights(path);
         if let Err(error) = loaded {
+            let message = error.to_string();
             if let Some(lang) = &mut self.language {
-                lang.load_weights(&backup).map_err(|restore| {
-                    anyhow::anyhow!("checkpoint load failed ({error}); restore also failed: {restore}")
-                })?;
+                if let Err(restore) = lang.load_weights(&backup) {
+                    let _ = std::fs::remove_file(&backup);
+                    anyhow::bail!(
+                        "checkpoint load failed ({message}); restore also failed: {restore}"
+                    );
+                }
             }
             let _ = std::fs::remove_file(&backup);
-            return Err(error);
+            anyhow::bail!("{message}");
         }
         let _ = std::fs::remove_file(&backup);
         Ok(())
