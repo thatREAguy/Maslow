@@ -402,7 +402,7 @@ fn byte_fit_ids(model: &TinyTransformer) -> Result<Vec<[u32; 5]>> {
     Ok(out)
 }
 
-fn seed_pair(byte: &mut TinyTransformer, typed: &mut TypedTransformer, seed: u64) -> Result<()> {
+pub(super) fn seed_pair(byte: &mut TinyTransformer, typed: &mut TypedTransformer, seed: u64) -> Result<()> {
     let mut rng = StdRng::seed_from_u64(seed);
     for name in BACKBONE {
         let value = draw_like(&mut rng, name, &byte.read_tensor(name)?)?;

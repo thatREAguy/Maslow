@@ -1,6 +1,6 @@
 # Maslow v0.9.3 — Semantic generalization
 
-**Status:** proposed. Not implemented. Do not start it until this file is locked.
+**Status:** locked. Command: `maslow.exe generalize`. Reload: `maslow.exe generalize load`.
 
 **Starts after:** the v0.9.2 convergence result and a green `attempt_reloads_the_registered_checkpoint`. v0.9.2 stays a valid result. The typed arm fit 35/35 on four seeds in fewer optimizer steps than the byte arm. That is a step count, not a measured cut in total compute, and it is not a promotion.
 
@@ -28,7 +28,7 @@ At least 40 distinct templates. A template used in train cannot be the wording-t
 
 Same typed model, same learning rate `1e-3`, same batch of 8, same four seeds as v0.9.2. No byte arm. No new parameters.
 
-Step cap 2,000. That is about ten passes over 1,000 sentences. Checkpoint selection is validation complete-record accuracy, not loss on two clear-day queries. Patience 200 after the first improvement. Restore that checkpoint before scoring. Also keep the best training-fit snapshot and score it, so an overfit gap is visible. Do not early-stop on the v0.9.1 validation pair.
+Step cap 2,000. That is about ten passes over 1,000 sentences. Checkpoint selection is validation complete-record accuracy, checked every step, not loss on two clear-day queries. Patience 200 after the first improvement. Restore that checkpoint before scoring. Training-fit is checked every 20 steps, and that best snapshot is kept and scored, so an overfit gap is visible. Do not early-stop on the v0.9.1 validation pair.
 
 ## What is reported
 
@@ -44,7 +44,7 @@ The command passes when those measurements were taken under the rules above. A h
 
 ## Files
 
-`maslow.exe generalize` writes `maslow_v093_experience.json`, `maslow_v093_structures.json`, and `maslow_v093_<seed>_<val|train>.safetensors`.
+`maslow.exe generalize` writes `maslow_v093_experience.json`, `maslow_v093_structures.json`, `maslow_v093_load.json`, and `maslow_v093_<seed>_<val|train>.safetensors`.
 
 `maslow.exe generalize load` reads the structure file in a new process.
 

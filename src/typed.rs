@@ -16,7 +16,12 @@ use serde::{Deserialize, Serialize};
 #[path = "converge.rs"]
 mod converge;
 
+#[path = "generalize.rs"]
+mod generalize;
+
 pub use converge::run as run_converge;
+pub use generalize::run as run_generalize;
+pub use generalize::run_load as run_generalize_load;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -213,6 +218,33 @@ impl TypedTransformer {
         .enumerate()
         {
             let target: Vec<u32> = items.iter().map(|item| label_ids(item.ir)[field]).collect();
+            let target = Tensor::new(&target[..], &device)?;
+            let loss = candle_nn::loss::cross_entropy(&logits, &target)?;
+            total = Some(match total {
+                None => loss,
+                Some(previous) => (previous + loss)?,
+            });
+        }
+        total.ok_or_else(|| candle_core::Error::Msg("empty typed loss".into()))
+    }
+
+    fn loss_targets(&self, sentences: &[&str], targets: &[[u32; 5]]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let last = last_positions(&hidden, &lengths)?;
+        let device = last.device();
+        let mut total: Option<Tensor> = None;
+        for (field, logits) in [
+            self.head_op.forward(&last)?,
+            self.head_entity.forward(&last)?,
+            self.head_relation.forward(&last)?,
+            self.head_context.forward(&last)?,
+            self.head_value.forward(&last)?,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let target: Vec<u32> = targets.iter().map(|row| row[field]).collect();
             let target = Tensor::new(&target[..], &device)?;
             let loss = candle_nn::loss::cross_entropy(&logits, &target)?;
             total = Some(match total {
@@ -774,6 +806,11 @@ fn take_indices(order: &[usize], cursor: &mut usize) -> Vec<usize> {
 
 fn training_pair(item: &Labeled) -> (Vec<u32>, usize) {
     super::pair_tokens(item)
+}
+
+fn seed_typed(model: &mut TypedTransformer, seed: u64) -> Result<()> {
+    let mut byte = TinyTransformer::new(64, 256, 32, 4, &Device::Cpu)?;
+    converge::seed_pair(&mut byte, model, seed)
 }
 
 fn score_byte(model: &TinyTransformer, gate: &mut MaslowGate) -> Result<Score> {

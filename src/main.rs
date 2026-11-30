@@ -447,6 +447,24 @@ fn cmd_converge() -> anyhow::Result<()> {
     }
 }
 
+fn cmd_generalize() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_generalize(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: generalization protocol")
+    }
+}
+
+fn cmd_generalize_load() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_generalize_load(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: generalization reload")
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("save") => cmd_save(),
@@ -466,6 +484,13 @@ fn main() -> anyhow::Result<()> {
         Some("compiler") => cmd_compiler(),
         Some("typed") => cmd_typed(),
         Some("converge") => cmd_converge(),
+        Some("generalize") => {
+            if std::env::args().nth(2).as_deref() == Some("load") {
+                cmd_generalize_load()
+            } else {
+                cmd_generalize()
+            }
+        }
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -480,6 +505,8 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe compiler");
             println!("  maslow.exe typed");
             println!("  maslow.exe converge");
+            println!("  maslow.exe generalize");
+            println!("  maslow.exe generalize load");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }
