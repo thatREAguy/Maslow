@@ -7,7 +7,7 @@ use crate::specialists::{
 };
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Instant;
 
 const CHECKPOINT_LOAD_COST: u64 = 2_000;
@@ -276,12 +276,12 @@ impl MaslowGate {
 
     /// Test-only. Restores the backup if the direct write or the body fails.
     #[cfg(test)]
-    pub(crate) fn with_direct_apply<T>(
+    pub(crate) fn with_direct_apply(
         &mut self,
         incoming: &Path,
-        body: impl FnOnce(&mut Self) -> Result<T>,
-    ) -> Result<T> {
-        let backup: PathBuf = std::env::temp_dir().join(format!(
+        body: impl FnOnce(&mut Self) -> Result<()>,
+    ) -> Result<()> {
+        let backup = std::env::temp_dir().join(format!(
             "maslow_apply_backup_{}_{}.safetensors",
             std::process::id(),
             std::time::SystemTime::now()
