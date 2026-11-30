@@ -37,6 +37,8 @@ pub use fields::run_roles;
 pub use fields::run_roles_load;
 pub use fields::run_pointers;
 pub use fields::run_pointers_load;
+pub use fields::run_lambda;
+pub use fields::run_lambda_load;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -320,7 +322,7 @@ impl TypedTransformer {
         total.ok_or_else(|| candle_core::Error::Msg("empty role loss".into()))
     }
 
-    fn loss_pointed(&self, sentences: &[&str], targets: &[[u32; 5]], spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
+    fn loss_pointed(&self, sentences: &[&str], targets: &[[u32; 5]], spans: &[[(usize, usize); 3]], lambda: f64) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
@@ -328,7 +330,7 @@ impl TypedTransformer {
         let registers = weights.matmul(&hidden)?;
         let class_loss = self.class_loss(&registers, targets)?;
         let point_loss = pointer_nll(&weights, spans)?;
-        class_loss + point_loss
+        class_loss + (point_loss * lambda)?
     }
 
     fn class_loss(&self, registers: &Tensor, targets: &[[u32; 5]]) -> candle_core::Result<Tensor> {

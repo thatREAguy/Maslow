@@ -537,6 +537,24 @@ fn cmd_pointers_load() -> anyhow::Result<()> {
     }
 }
 
+fn cmd_lambda() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_lambda(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: lambda protocol")
+    }
+}
+
+fn cmd_lambda_load() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_lambda_load(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: lambda reload")
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("save") => cmd_save(),
@@ -591,6 +609,13 @@ fn main() -> anyhow::Result<()> {
                 cmd_pointers()
             }
         }
+        Some("lambda") => {
+            if std::env::args().nth(2).as_deref() == Some("load") {
+                cmd_lambda_load()
+            } else {
+                cmd_lambda()
+            }
+        }
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -615,6 +640,8 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe roles load");
             println!("  maslow.exe pointers");
             println!("  maslow.exe pointers load");
+            println!("  maslow.exe lambda");
+            println!("  maslow.exe lambda load");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }

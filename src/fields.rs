@@ -169,6 +169,7 @@ pub struct LoadReport {
 struct Experiment {
     roles: bool,
     point: bool,
+    pointer_weight: f64,
     stem: &'static str,
     command: &'static str,
     corpus_id: &'static str,
@@ -176,15 +177,25 @@ struct Experiment {
 }
 
 fn fields_experiment() -> Experiment {
-    Experiment { roles: false, point: false, stem: "maslow_v0941", command: "fields", corpus_id: "fields_v1", params: TYPED_PARAMS }
+    Experiment { roles: false, point: false, pointer_weight: 0.0, stem: "maslow_v0941", command: "fields", corpus_id: "fields_v1", params: TYPED_PARAMS }
 }
 
 fn roles_experiment() -> Experiment {
-    Experiment { roles: true, point: false, stem: "maslow_v0942", command: "roles", corpus_id: "roles_v1", params: ROLE_PARAMS }
+    Experiment { roles: true, point: false, pointer_weight: 0.0, stem: "maslow_v0942", command: "roles", corpus_id: "roles_v1", params: ROLE_PARAMS }
 }
 
 fn pointers_experiment() -> Experiment {
-    Experiment { roles: true, point: true, stem: "maslow_v0943", command: "pointers", corpus_id: "pointers_v1", params: ROLE_PARAMS }
+    Experiment { roles: true, point: true, pointer_weight: 1.0, stem: "maslow_v0943", command: "pointers", corpus_id: "pointers_v1", params: ROLE_PARAMS }
+}
+
+fn lambda_experiment(millis: u32) -> Experiment {
+    let (stem, corpus_id, point, pointer_weight) = match millis {
+        0 => ("maslow_v0944_l000", "lambda_0", false, 0.0),
+        250 => ("maslow_v0944_l025", "lambda_0.25", true, 0.25),
+        500 => ("maslow_v0944_l050", "lambda_0.50", true, 0.50),
+        _ => ("maslow_v0944_l100", "lambda_1.00", true, 1.0),
+    };
+    Experiment { roles: true, point, pointer_weight, stem, command: "lambda", corpus_id, params: ROLE_PARAMS }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -235,6 +246,10 @@ pub fn run_pointers(dir: &Path) -> Result<FieldReport> {
     run_capped(dir, STEP_CAP, &SEEDS, pointers_experiment(), true)
 }
 
+pub fn run_lambda(dir: &Path) -> Result<LambdaReport> {
+    run_lambda_capped(dir, STEP_CAP, &SEEDS, true)
+}
+
 pub fn run_load(dir: &Path) -> Result<LoadReport> {
     load_stem(dir, "maslow_v0941", "FIELDS")
 }
@@ -245,6 +260,10 @@ pub fn run_roles_load(dir: &Path) -> Result<LoadReport> {
 
 pub fn run_pointers_load(dir: &Path) -> Result<LoadReport> {
     load_stem(dir, "maslow_v0943", "POINTERS")
+}
+
+pub fn run_lambda_load(dir: &Path) -> Result<LoadReport> {
+    load_stem(dir, "maslow_v0944", "LAMBDA")
 }
 
 fn load_stem(dir: &Path, stem: &str, label: &str) -> Result<LoadReport> {
@@ -267,6 +286,69 @@ fn load_stem(dir: &Path, stem: &str, label: &str) -> Result<LoadReport> {
 
 fn winning_seed(rows: &[(u64, u32)]) -> Option<u64> {
     rows.iter().min_by_key(|(seed, score)| (std::cmp::Reverse(*score), *seed)).map(|(seed, _)| *seed)
+}
+
+fn winning_weight(rows: &[(u32, u32)]) -> Option<u32> {
+    rows.iter().min_by_key(|(score, millis)| (std::cmp::Reverse(*score), *millis)).map(|(_, millis)| *millis)
+}
+
+const LAMBDA_WEIGHTS: [u32; 4] = [0, 250, 500, 1000];
+
+#[derive(Clone, Debug, Serialize)]
+pub struct LambdaReport {
+    pub protocol_ok: bool,
+    pub chosen_millis: u32,
+    pub arms: Vec<FieldReport>,
+    pub load: LoadReport,
+}
+
+fn run_lambda_capped(dir: &Path, step_cap: u32, seeds: &[u64], spawn_load: bool) -> Result<LambdaReport> {
+    let language_path = dir.join("maslow_language.safetensors");
+    let before_checkpoint = super::super::file_len(&language_path);
+    let mut arms = Vec::new();
+    for millis in LAMBDA_WEIGHTS {
+        println!("=== lambda {:.2} ===", millis as f64 / 1000.0);
+        arms.push(run_capped(dir, step_cap, seeds, lambda_experiment(millis), false)?);
+    }
+    let choice = winning_weight(&arms.iter().map(|arm| (arm_val(arm), weight_millis(arm))).collect::<Vec<_>>()).unwrap_or(0);
+    let chosen = arms.iter().find(|arm| weight_millis(arm) == choice).ok_or_else(|| anyhow::anyhow!("missing lambda arm"))?;
+    std::fs::copy(dir.join(format!("{}_structures.json", lambda_experiment(choice).stem)), dir.join("maslow_v0944_structures.json"))?;
+    let load = if spawn_load {
+        let chosen_arm = lambda_experiment(choice);
+        let loader = Experiment { stem: "maslow_v0944", command: "lambda", ..chosen_arm };
+        spawn_load_process(dir, loader)?
+    } else {
+        let structures: Structures = serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0944_structures.json"))?)?;
+        let report = evaluate_load(&structures);
+        std::fs::write(dir.join("maslow_v0944_load.json"), serde_json::to_string_pretty(&report)?)?;
+        report
+    };
+    let after_checkpoint = super::super::file_len(&language_path);
+    let protocol_ok = before_checkpoint == after_checkpoint
+        && weight_millis(chosen) == choice
+        && arms.iter().all(|arm| arm.protocol_ok && arm.seeds.iter().all(|seed| seed.parameters == ROLE_PARAMS))
+        && choice == winning_weight(&arms.iter().map(|arm| (arm_val(arm), weight_millis(arm))).collect::<Vec<_>>()).unwrap_or(1)
+        && load.protocol_ok
+        && !load.interprets_sentences
+        && load.forwards == 0;
+    let report = LambdaReport { protocol_ok, chosen_millis: choice, arms, load };
+    std::fs::write(dir.join("maslow_v0944_experience.json"), serde_json::to_string_pretty(&report)?)?;
+    print_lambda(&report);
+    Ok(report)
+}
+
+fn arm_val(report: &FieldReport) -> u32 {
+    report.seeds.iter().find(|seed| seed.seed == report.chosen_seed).map(|seed| seed.best_val_complete).unwrap_or(0)
+}
+
+fn weight_millis(report: &FieldReport) -> u32 {
+    match report.corpus_id.as_str() {
+        "lambda_0" => 0,
+        "lambda_0.25" => 250,
+        "lambda_0.50" => 500,
+        "lambda_1.00" => 1000,
+        _ => 1000,
+    }
 }
 
 fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64], experiment: Experiment, spawn_load: bool) -> Result<FieldReport> {
@@ -364,7 +446,7 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32, experiment:
             spans.push(content_spans(row));
         }
         let before = model.forward_count();
-        let loss = if experiment.point { model.loss_pointed(&sentences, &targets, &spans)? } else { model.loss_targets(&sentences, &targets)? };
+        let loss = if experiment.point { model.loss_pointed(&sentences, &targets, &spans, experiment.pointer_weight)? } else { model.loss_targets(&sentences, &targets)? };
         model.backward(&loss, &mut opt)?;
         optimizer_forwards += model.forward_count() - before;
         steps += 1;
@@ -1120,7 +1202,9 @@ fn audit(corpus: &Corpus) -> bool {
 }
 
 fn print_report(report: &FieldReport) {
-    let title = if report.corpus_id.starts_with("pointers") {
+    let title = if report.corpus_id.starts_with("lambda") {
+        "LAMBDA v0.9.4.4"
+    } else if report.corpus_id.starts_with("pointers") {
         "POINTERS v0.9.4.3"
     } else if report.corpus_id.starts_with("roles") {
         "ROLES v0.9.4.2"
@@ -1133,7 +1217,9 @@ fn print_report(report: &FieldReport) {
         report.train_sentences, report.templates, report.chosen_seed, report.stored_facts, report.false_stores
     );
     let parameters = report.seeds.first().map(|seed| seed.parameters).unwrap_or(TYPED_PARAMS);
-    if report.corpus_id.starts_with("pointers") {
+    if report.corpus_id.starts_with("lambda") {
+        println!("Pointer weight is {}. Parameters stay {parameters}. Validation cells choose the weight.", report.corpus_id.trim_start_matches("lambda_"));
+    } else if report.corpus_id.starts_with("pointers") {
         println!("Pointer loss on the entity, context, and color words. Parameters stay {parameters}. No new weights.");
     } else if report.corpus_id.starts_with("roles") {
         println!("Role queries add 320 parameters. Total {parameters}. The backbone is unchanged. The Rust parser is the ceiling.");
@@ -1188,6 +1274,43 @@ fn print_snapshot(snapshot: &SnapshotScores) {
     let sky_as_grass = snapshot.confusions.iter().find(|confusion| confusion.field == "familiar:entity" && confusion.gold == 0 && confusion.predicted == 1).map(|confusion| confusion.count).unwrap_or(0);
     if snapshot.familiar.total > 0 {
         println!("  sky read as grass: {sky_as_grass}");
+    }
+}
+
+fn print_lambda(report: &LambdaReport) {
+    println!("=== LAMBDA v0.9.4.4 ===");
+    println!("Chosen lambda {:.2} by validation cells only. Wording, pairs, and operation accuracy did not vote.", report.chosen_millis as f64 / 1000.0);
+    for arm in &report.arms {
+        let wording = &arm.val_checkpoint.wording;
+        let familiar = &arm.val_checkpoint.familiar;
+        let both = &arm.val_checkpoint.both;
+        println!(
+            "lambda {:.2} seed {:08x} val {}/195 familiar {}/{} wording {}/{} op {}/{} both {}/{}",
+            weight_millis(arm) as f64 / 1000.0,
+            arm.chosen_seed,
+            arm_val(arm),
+            familiar.complete,
+            familiar.total,
+            wording.complete,
+            wording.total,
+            wording.op,
+            wording.total,
+            both.complete,
+            both.total
+        );
+        for pair in &arm.val_checkpoint.pairs {
+            println!("  pair {}: both correct {}/{} differ only in that field {}/{}", pair.kind, pair.both_correct, pair.total, pair.differ_only_there, pair.total);
+        }
+        println!(
+            "  registers: value {}/{} entity {}/{} context {}/{}",
+            arm.hits.value_on_color, arm.hits.familiar_asserts, arm.hits.entity_on_word, arm.hits.familiar_asserts, arm.hits.context_on_word, arm.hits.familiar_asserts
+        );
+    }
+    if report.protocol_ok {
+        println!("PASS: the lambda protocol held. The chosen weight is not a promotion.");
+        println!("This is not a 99.4% result.");
+    } else {
+        println!("FAIL: the lambda protocol did not hold.");
     }
 }
 
@@ -1281,7 +1404,7 @@ fn a_pointer_step_moves_the_role_queries() {
     let before = model.read_tensor("role_q").unwrap().to_vec2::<f32>().unwrap();
     let row = build_corpus().train.into_iter().find(|row| row.sentence == "day sky is blue").unwrap();
     let mut opt = model.optimizer(LEARNING_RATE).unwrap();
-    let loss = model.loss_pointed(&[&row.sentence], &[row.target], &[content_spans(&row)]).unwrap();
+    let loss = model.loss_pointed(&[&row.sentence], &[row.target], &[content_spans(&row)], 1.0).unwrap();
     model.backward(&loss, &mut opt).unwrap();
     let after = model.read_tensor("role_q").unwrap().to_vec2::<f32>().unwrap();
     assert!(before.iter().flatten().zip(after.iter().flatten()).any(|(left, right)| (left - right).abs() > 1e-8));
@@ -1302,6 +1425,43 @@ fn a_two_step_pointer_run_keeps_the_protocol() {
     assert_eq!(report.seeds[0].optimizer_forwards, 2);
     assert_eq!(report.hits.familiar_asserts, 64);
     assert!(!dir.join("maslow_v0942_experience.json").exists());
+    assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn validation_picks_the_pointer_weight_and_a_wording_score_cannot() {
+    assert_eq!(winning_weight(&[(10, 0), (10, 250), (9, 1000)]), Some(0));
+    assert_eq!(winning_weight(&[(10, 0), (11, 1000), (11, 250)]), Some(250));
+}
+
+#[test]
+fn pointer_weight_scales_the_extra_loss() {
+    let mut model = TypedTransformer::with_roles(&Device::Cpu).unwrap();
+    seed_roles(&mut model, 1).unwrap();
+    let row = build_corpus().train.into_iter().find(|row| row.sentence == "day sky is blue").unwrap();
+    let spans = [content_spans(&row)];
+    let full = model.loss_pointed(&[&row.sentence], &[row.target], &spans, 1.0).unwrap().to_scalar::<f32>().unwrap();
+    let half = model.loss_pointed(&[&row.sentence], &[row.target], &spans, 0.5).unwrap().to_scalar::<f32>().unwrap();
+    let quarter = model.loss_pointed(&[&row.sentence], &[row.target], &spans, 0.25).unwrap().to_scalar::<f32>().unwrap();
+    let class_from_half = 2.0 * half - full;
+    let class_from_quarter = 2.0 * quarter - half;
+    assert!((class_from_half - class_from_quarter).abs() < 1e-4, "{class_from_half} {class_from_quarter}");
+    assert!(full > half && half > quarter);
+}
+
+#[test]
+fn a_one_step_lambda_sweep_keeps_validation_in_charge() {
+    let dir = std::env::temp_dir().join(format!("maslow_v0944_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("maslow_language.safetensors"), b"sky-checkpoint").unwrap();
+    let report = run_lambda_capped(&dir, 1, &SEEDS[..1], false).unwrap();
+    assert!(report.protocol_ok, "protocol failed");
+    assert_eq!(report.arms.len(), 4);
+    assert_eq!(report.chosen_millis, winning_weight(&report.arms.iter().map(|arm| (arm_val(arm), weight_millis(arm))).collect::<Vec<_>>()).unwrap());
+    assert!(report.arms.iter().all(|arm| arm.seeds[0].parameters == ROLE_PARAMS));
+    assert!(!dir.join("maslow_v0943_experience.json").exists());
     assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
     let _ = std::fs::remove_dir_all(&dir);
 }
