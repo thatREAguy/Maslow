@@ -618,6 +618,36 @@ fn cmd_operation() -> anyhow::Result<()> {
     }
 }
 
+fn cmd_request() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_request(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: request protocol")
+    }
+}
+
+fn cmd_request_load() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_request_load(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: request reload")
+    }
+}
+
+fn cmd_compile() -> anyhow::Result<()> {
+    let sentence = std::env::args().nth(2).ok_or_else(|| anyhow::anyhow!("usage: maslow compile \"day sky is not green\""))?;
+    maslow::compiler::compile_sentence(Path::new("."), &sentence)?;
+    Ok(())
+}
+
+fn cmd_recall() -> anyhow::Result<()> {
+    let facts = std::env::args().nth(2).ok_or_else(|| anyhow::anyhow!("usage: maslow recall <structures.json> \"color of day sky\""))?;
+    let sentence = std::env::args().nth(3).ok_or_else(|| anyhow::anyhow!("usage: maslow recall <structures.json> \"color of day sky\""))?;
+    maslow::compiler::recall_sentence(Path::new("."), Path::new(&facts), &sentence)?;
+    Ok(())
+}
 fn cmd_operation_load() -> anyhow::Result<()> {
     let report = maslow::compiler::run_operation_load(Path::new("."))?;
     if report.protocol_ok {
@@ -716,6 +746,15 @@ fn main() -> anyhow::Result<()> {
                 cmd_operation()
             }
         }
+        Some("request") => {
+            if std::env::args().nth(2).as_deref() == Some("load") {
+                cmd_request_load()
+            } else {
+                cmd_request()
+            }
+        }
+        Some("compile") => cmd_compile(),
+        Some("recall") => cmd_recall(),
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -750,6 +789,10 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe local load");
             println!("  maslow.exe operation");
             println!("  maslow.exe operation load");
+            println!("  maslow.exe request");
+            println!("  maslow.exe request load");
+            println!("  maslow.exe compile \"day sky is not green\"");
+            println!("  maslow.exe recall maslow_v0947_structures.json \"color of day sky\"");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }

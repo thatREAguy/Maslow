@@ -24,6 +24,10 @@ pub use typed::run_local;
 pub use typed::run_local_load;
 pub use typed::run_operation;
 pub use typed::run_operation_load;
+pub use typed::run_request;
+pub use typed::run_request_load;
+pub use typed::compile_sentence;
+pub use typed::recall_sentence;
 
 #[path = "typed.rs"]
 mod typed;

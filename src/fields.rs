@@ -13,6 +13,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+#[path = "request.rs"]
+mod request;
+
+pub use request::compile_sentence;
+pub use request::recall_sentence;
+pub use request::run as run_request;
+pub use request::run_load as run_request_load;
+
 const SEEDS: [u64; 4] = [0x0091_0001, 0x0091_0002, 0x0091_0003, 0x0091_0004];
 const STEP_CAP: u32 = 2_000;
 const PATIENCE: u32 = 200;
