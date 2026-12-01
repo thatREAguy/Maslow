@@ -1,11 +1,15 @@
 # Changelog
 
-Research locks are recorded in the `SCOPE_v*.md` files. Package version in `Cargo.toml` remains `0.1.0`. Dates below are the lock-commit dates in this repository.
+Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package version in `Cargo.toml` is `0.1.0`. That package version is separate from the research milestone versions listed below (v0.9.x and earlier). Dates below are the lock-commit dates in this repository.
 
 ## Unreleased
 
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
+
+## v0.9.5.2 — 2026-12-01
+
+Structural reconstruction. A recognized query whose ledger status is `consistent` is filled back into the grammar slot `{w} {e} is {v}`. The sentence is computed on the request and is not written into the ledger. Asserts, negations, unrecognized wording, and any record that is not consistent are refused, and no weights are loaded. Command: `maslow reconstruct`. No training; v0.9.4.7 remains the leading reader.
 
 ## v0.9.5.1 — 2026-12-01
 
