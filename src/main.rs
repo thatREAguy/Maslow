@@ -784,6 +784,13 @@ fn main() -> anyhow::Result<()> {
                 maslow::acts::run(std::path::Path::new("."))
             }
         }
+        Some("join") => {
+            if std::env::args().nth(2).as_deref() == Some("load") {
+                maslow::compiler::run_join_load(std::path::Path::new("."))
+            } else {
+                maslow::compiler::run_join(std::path::Path::new("."))
+            }
+        }
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -824,6 +831,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe recall \"color of day sky\"");
             println!("  maslow.exe surfaces");
             println!("  maslow.exe acts");
+            println!("  maslow.exe join");
             println!("  maslow.exe verify");
             println!("  maslow.exe verify load");
             println!("  maslow.exe verify invalidate sun|clear_day");

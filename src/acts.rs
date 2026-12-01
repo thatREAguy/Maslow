@@ -15,12 +15,12 @@ const EVIDENCE: &[&str] = &["day grass grows", "day grass falls", "night snow fa
 const PROBES: &[&str] = &["grass|clear_day", "snow|night", "sun|clear_day", "sun|night", "sky|overcast", "grass|night", "coal|clear_day", "coal|night", "sun|sunset"];
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-struct Act {
-    subject: String,
-    relation: String,
-    context: String,
-    value: String,
-    status: String,
+pub(crate) struct Act {
+    pub(crate) subject: String,
+    pub(crate) relation: String,
+    pub(crate) context: String,
+    pub(crate) value: String,
+    pub(crate) status: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -184,6 +184,30 @@ fn speak_measured(facts: &BTreeMap<String, Act>) -> Tally {
         }
     }
     tally
+}
+
+pub(crate) fn open_acts(dir: &Path) -> Result<BTreeMap<String, Act>> {
+    let path = dir.join("maslow_v097_acts.json");
+    if !path.is_file() {
+        return Ok(BTreeMap::new());
+    }
+    let ledger: Ledger = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    Ok(ledger.facts)
+}
+
+pub(crate) fn action_refusal(act: &Act, key: &str) -> Option<String> {
+    if act.status != "consistent" {
+        return Some(act.status.clone());
+    }
+    if !identifies(act, key) {
+        return Some("mismatch".into());
+    }
+    None
+}
+
+pub(crate) fn speak_action(subject: &str, context: &str, action: &str) -> (Option<String>, u64) {
+    let (kept, checks) = clauses(subject, context, action);
+    (kept.into_iter().next(), checks)
 }
 
 fn identifies(act: &Act, key: &str) -> bool {

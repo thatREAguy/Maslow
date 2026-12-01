@@ -33,6 +33,8 @@ pub use typed::run_verify_load;
 pub use typed::invalidate_fact;
 pub use typed::run_reconstruct;
 pub use typed::run_surfaces;
+pub use typed::run_join;
+pub use typed::run_join_load;
 
 #[path = "typed.rs"]
 mod typed;

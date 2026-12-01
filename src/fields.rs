@@ -22,6 +22,9 @@ mod verify;
 #[path = "reconstruct.rs"]
 mod reconstruct;
 
+#[path = "join.rs"]
+mod join;
+
 pub use request::compile_sentence;
 pub use request::recall_sentence;
 pub use request::run as run_request;
@@ -31,6 +34,8 @@ pub use verify::run as run_verify;
 pub use verify::run_load as run_verify_load;
 pub use reconstruct::run as run_reconstruct;
 pub use reconstruct::run_surfaces;
+pub use join::run as run_join;
+pub use join::run_load as run_join_load;
 
 const SEEDS: [u64; 4] = [0x0091_0001, 0x0091_0002, 0x0091_0003, 0x0091_0004];
 const STEP_CAP: u32 = 2_000;

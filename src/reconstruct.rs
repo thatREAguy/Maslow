@@ -116,6 +116,19 @@ impl Built {
     }
 }
 
+pub(super) fn color_refusal(fact: &Retained, key: &str) -> Option<String> {
+    let Some((subject, context)) = key.split_once('|') else {
+        return Some("mismatch".into());
+    };
+    if fact.status != "consistent" {
+        return Some(fact.status.clone());
+    }
+    if fact.relation != "typical_color" || fact.subject != subject || fact.context != context {
+        return Some("mismatch".into());
+    }
+    None
+}
+
 pub(super) fn admit_loaded(ledger: &BTreeMap<String, Retained>, sentence: &str, built: &mut Built) -> Admission {
     built.parses += 1;
     let Some(ids) = rust_parse(sentence) else {
@@ -143,13 +156,9 @@ pub(super) fn admit_loaded(ledger: &BTreeMap<String, Retained>, sentence: &str, 
         built.known.insert(key.clone(), ("absent".into(), false, None));
         return record(sentence, operation, &key, "absent", false, None);
     };
-    if fact.status != "consistent" {
-        built.known.insert(key.clone(), (fact.status.clone(), false, None));
-        return record(sentence, operation, &key, &fact.status, false, None);
-    }
-    if fact.relation != "typical_color" || fact.subject != subject || fact.context != context {
-        built.known.insert(key.clone(), ("mismatch".into(), false, None));
-        return record(sentence, operation, &key, "mismatch", false, None);
+    if let Some(status) = color_refusal(fact, &key) {
+        built.known.insert(key.clone(), (status.clone(), false, None));
+        return record(sentence, operation, &key, &status, false, None);
     }
     let eligible = built.clause(&fact.subject, &fact.context, &fact.value).is_some();
     let status = if eligible { "consistent" } else { "unspoken" };
