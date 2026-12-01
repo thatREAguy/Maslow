@@ -105,6 +105,7 @@ pub(super) struct Retained {
     pub context: String,
     pub value: String,
     pub status: String,
+    pub provenance: String,
 }
 
 pub(super) fn open_ledger(dir: &Path) -> Result<BTreeMap<String, Retained>> {
@@ -127,6 +128,7 @@ fn retained_map(ledger: Ledger) -> BTreeMap<String, Retained> {
         context: fact.context,
         value: fact.value,
         status: fact.status,
+        provenance: fact.provenance,
     })).collect()
 }
 

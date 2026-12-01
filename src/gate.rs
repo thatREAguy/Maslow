@@ -96,6 +96,8 @@ pub struct MaslowGate {
     extreme_outcomes: Vec<ExtremeOutcome>,
     loaded_checkpoint_id: Option<String>,
     fail_training: bool,
+    language_constructions: u64,
+    language_restores: u64,
     language_meta: SpecialistMeta,
     planning_meta: SpecialistMeta,
 }
@@ -115,6 +117,8 @@ impl MaslowGate {
             extreme_outcomes: Vec::new(),
             loaded_checkpoint_id: None,
             fail_training: false,
+            language_constructions: 0,
+            language_restores: 0,
             language_meta: SpecialistMeta {
                 name: "language",
                 level: 3,
@@ -192,6 +196,7 @@ impl MaslowGate {
             self.language_meta.phase = SpecialistPhase::Dormant;
             return Err(error);
         }
+        self.language_constructions += 1;
         self.language_meta.parameter_estimate = self.active_language_parameters();
         self.language_meta.phase = SpecialistPhase::Active;
         Ok(())
@@ -247,12 +252,33 @@ impl MaslowGate {
         Ok(())
     }
 
-    /// Authorize the language specialist for one unresolved sentence. This loads it. The caller runs it and then unloads it.
+    /// Authorize the registered language checkpoint for one unresolved sentence.
+    /// A missing checkpoint is a refusal. This does not construct a fresh model.
     pub fn authorize_reader(&mut self) -> Result<()> {
         if self.language_phase() != SpecialistPhase::Dormant {
             anyhow::bail!("REFUSE: language specialist is not dormant");
         }
-        self.spawn_language()
+        let Some(path) = self.language_meta.checkpoint.clone() else {
+            anyhow::bail!("REFUSE: no trained specialist is registered");
+        };
+        self.load_language_weights(&path)
+    }
+
+    pub fn register_language_checkpoint(&mut self, path: &Path) -> Result<()> {
+        if !path.is_file() {
+            anyhow::bail!("REFUSE: no trained specialist is registered");
+        }
+        self.language_meta.checkpoint = Some(path.to_path_buf());
+        self.language_meta.activation_cost = CHECKPOINT_LOAD_COST;
+        Ok(())
+    }
+
+    pub fn language_constructions(&self) -> u64 {
+        self.language_constructions
+    }
+
+    pub fn language_restores(&self) -> u64 {
+        self.language_restores
     }
 
     /// Authorize the seeded arithmetic executor. This does not load a neural specialist.
@@ -616,6 +642,7 @@ impl MaslowGate {
         };
         self.language = Some(staged);
         self.loaded_checkpoint_id = Some(id);
+        self.language_restores += 1;
         self.remember_language_checkpoint(path);
         self.language_meta.phase = SpecialistPhase::Active;
         Ok(())

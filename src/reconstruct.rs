@@ -41,6 +41,8 @@ pub struct Admission {
     /// Retrieved while admitting. Not written. The formatter uses this record.
     #[serde(skip)]
     pub value: Option<String>,
+    #[serde(skip)]
+    pub provenance: String,
 }
 
 #[derive(Clone, Debug)]
@@ -93,7 +95,7 @@ pub fn admit(dir: &Path, sentence: &str) -> Result<Admission> {
 
 pub(super) struct Built {
     clauses: BTreeMap<String, Option<String>>,
-    known: BTreeMap<String, (String, bool, Option<String>)>,
+    known: BTreeMap<String, (String, bool, Option<String>, String)>,
     pub parses: u64,
     pub lookups: u64,
     pub validations: u64,
@@ -132,7 +134,7 @@ pub(super) fn color_refusal(fact: &Retained, key: &str) -> Option<String> {
 pub(super) fn admit_loaded(ledger: &BTreeMap<String, Retained>, sentence: &str, built: &mut Built) -> Admission {
     built.parses += 1;
     let Some(ids) = rust_parse(sentence) else {
-        return record(sentence, "none", "", "unrecognized", false, None);
+        return record(sentence, "none", "", "unrecognized", false, None, "");
     };
     admit_ids(ledger, sentence, ids, built)
 }
@@ -146,29 +148,29 @@ pub(super) fn admit_ids(ledger: &BTreeMap<String, Retained>, sentence: &str, ids
     };
     if ids[0] != 1 {
         let key = names_from_ids(ids).map(|(subject, context, _)| format!("{subject}|{context}")).unwrap_or_default();
-        return record(sentence, operation, &key, "not a query", false, None);
+        return record(sentence, operation, &key, "not a query", false, None, "");
     }
     let Some((subject, context, None)) = names_from_ids(ids) else {
-        return record(sentence, operation, "", "invalid", false, None);
+        return record(sentence, operation, "", "invalid", false, None, "");
     };
     let key = format!("{subject}|{context}");
-    if let Some((status, eligible, value)) = built.known.get(&key) {
-        return record(sentence, operation, &key, status, *eligible, value.clone());
+    if let Some((status, eligible, value, provenance)) = built.known.get(&key) {
+        return record(sentence, operation, &key, status, *eligible, value.clone(), provenance);
     }
     built.lookups += 1;
     let Some(fact) = ledger.get(&key) else {
-        built.known.insert(key.clone(), ("absent".into(), false, None));
-        return record(sentence, operation, &key, "absent", false, None);
+        built.known.insert(key.clone(), ("absent".into(), false, None, String::new()));
+        return record(sentence, operation, &key, "absent", false, None, "");
     };
     if let Some(status) = color_refusal(fact, &key) {
-        built.known.insert(key.clone(), (status.clone(), false, None));
-        return record(sentence, operation, &key, &status, false, None);
+        built.known.insert(key.clone(), (status.clone(), false, None, fact.provenance.clone()));
+        return record(sentence, operation, &key, &status, false, None, &fact.provenance);
     }
     let eligible = built.clause(&fact.subject, &fact.context, &fact.value).is_some();
     let status = if eligible { "consistent" } else { "unspoken" };
     let value = eligible.then(|| fact.value.clone());
-    built.known.insert(key.clone(), (status.into(), eligible, value.clone()));
-    record(sentence, operation, &key, status, eligible, value)
+    built.known.insert(key.clone(), (status.into(), eligible, value.clone(), fact.provenance.clone()));
+    record(sentence, operation, &key, status, eligible, value, &fact.provenance)
 }
 
 pub(super) fn reply_built(admission: &Admission, built: &mut Built) -> Line {
@@ -181,7 +183,15 @@ pub(super) fn reply_built(admission: &Admission, built: &mut Built) -> Line {
     let Some(clause) = built.clause(subject, context, value) else {
         return Line { sentence: admission.sentence.clone(), response: "REFUSE unspoken".into(), clause: None, status: "unspoken".into(), value: None };
     };
-    Line { sentence: admission.sentence.clone(), response: format!("consistent seeded: {clause}"), clause: Some(clause), status: admission.status.clone(), value: Some(value.to_string()) }
+    Line { sentence: admission.sentence.clone(), response: format!("consistent {}: {clause}", provenance_kind(&admission.provenance)), clause: Some(clause), status: admission.status.clone(), value: Some(value.to_string()) }
+}
+
+pub(super) fn provenance_kind(provenance: &str) -> &'static str {
+    match provenance {
+        "entered" => "entered",
+        "verified" => "verified",
+        _ => "seeded",
+    }
 }
 
 #[cfg(test)]
@@ -247,8 +257,8 @@ pub fn run_surfaces(dir: &Path) -> Result<()> {
     }
 }
 
-fn record(sentence: &str, operation: &str, key: &str, status: &str, eligible: bool, value: Option<String>) -> Admission {
-    Admission { sentence: sentence.into(), operation: operation.into(), key: key.into(), status: status.into(), eligible, value }
+fn record(sentence: &str, operation: &str, key: &str, status: &str, eligible: bool, value: Option<String>, provenance: &str) -> Admission {
+    Admission { sentence: sentence.into(), operation: operation.into(), key: key.into(), status: status.into(), eligible, value, provenance: provenance.into() }
 }
 
 fn same_clause(lines: &[Line], left: &str, right: &str) -> bool {

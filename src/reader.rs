@@ -161,6 +161,30 @@ pub(super) fn bind(sentence: &str) -> std::result::Result<[u32; 5], &'static str
     }
 }
 
+/// Ordinary color sentences that the short frames do not cover. Same record, no weights.
+pub(super) fn ordinary(sentence: &str) -> Option<[u32; 5]> {
+    let sentence = sentence.trim().trim_end_matches(['?', '.', '!']).to_ascii_lowercase();
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    let record = if words.len() == 8 && words[0] == "what" && words[1] == "color" && words[2] == "is" && words[3] == "the" && words[5] == "during" && words[6] == "the" {
+        query_ids(words[4], words[7])?
+    } else if words.len() == 7 && words[0] == "what" && words[1] == "color" && words[2] == "is" && words[3] == "the" && words[5] == "at" {
+        query_ids(words[4], words[6])?
+    } else if words.len() == 7 && words[0] == "the" && words[2] == "is" && words[4] == "during" && words[5] == "the" {
+        let entity = entity_id(words[1])?;
+        let value = COLORS.iter().position(|color| *color == words[3])? as u32;
+        let ctx = context_id(words[6])?;
+        [0, entity, 0, ctx, value]
+    } else {
+        return None;
+    };
+    super::super::ids_to_ir(record)?;
+    Some(record)
+}
+
+fn query_ids(entity: &str, when: &str) -> Option<[u32; 5]> {
+    Some([1, entity_id(entity)?, 0, context_id(when)?, 8])
+}
+
 fn specialist_authorized() -> bool {
     false
 }
