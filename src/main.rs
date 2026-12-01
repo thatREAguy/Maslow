@@ -802,10 +802,14 @@ fn main() -> anyhow::Result<()> {
             }
         }
         Some("learn") => {
-            if std::env::args().nth(2).as_deref() == Some("load") {
-                maslow::compiler::run_learn_load(std::path::Path::new("."))
-            } else {
-                maslow::compiler::run_learn(std::path::Path::new("."))
+            let mut args = std::env::args().skip(2);
+            let first = args.next();
+            let second = args.next();
+            match (first.as_deref(), second) {
+                (Some("load"), Some(sentence)) => maslow::compiler::run_learn_load_sentence(std::path::Path::new("."), &sentence),
+                (Some("load"), None) => maslow::compiler::run_learn_load(std::path::Path::new(".")),
+                (Some(sentence), None) => maslow::compiler::run_learn_sentence(std::path::Path::new("."), sentence),
+                _ => maslow::compiler::run_learn(std::path::Path::new(".")),
             }
         }
         _ => {
@@ -852,7 +856,9 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe reader");
             println!("  maslow.exe serve");
             println!("  maslow.exe learn");
+            println!("  maslow.exe learn \"coal appears black by sunset\"");
             println!("  maslow.exe learn load");
+            println!("  maslow.exe learn load \"what sunset coal\"");
             println!("  maslow.exe serve \"coal holds black night\"");
             println!("  maslow.exe verify");
             println!("  maslow.exe verify load");

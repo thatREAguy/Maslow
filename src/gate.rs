@@ -581,6 +581,99 @@ impl MaslowGate {
         Ok(())
     }
 
+    /// Commit a checkpoint that was already written and validated.
+    /// The final path is replaced only together with its experience record.
+    /// A failure rolls the previous checkpoint back. This does not construct a specialist.
+    pub fn commit_acquired(&mut self, weights_tmp: &Path, weights: &Path, experience: &Path, mut outcome: ExtremeOutcome) -> Result<()> {
+        self.language_meta.phase = SpecialistPhase::Persisting;
+        let id = match file_id(weights_tmp) {
+            Ok(id) => id,
+            Err(error) => {
+                self.language_meta.phase = SpecialistPhase::Dormant;
+                return Err(error);
+            }
+        };
+        outcome.checkpoint_id = Some(id.clone());
+        self.extreme_outcomes.push(outcome);
+        let experience_tmp = sibling(experience, ".tmp");
+        if let Err(error) = (|| -> Result<()> {
+            let file = std::fs::File::create(&experience_tmp)?;
+            serde_json::to_writer_pretty(file, &self.extreme_outcomes)?;
+            Ok(())
+        })() {
+            self.extreme_outcomes.pop();
+            self.language_meta.phase = SpecialistPhase::Dormant;
+            let _ = std::fs::remove_file(&experience_tmp);
+            return Err(error);
+        }
+        let weights_bak = match stage_replace(weights_tmp, weights) {
+            Ok(bak) => bak,
+            Err(error) => {
+                self.extreme_outcomes.pop();
+                self.language_meta.phase = SpecialistPhase::Dormant;
+                let _ = std::fs::remove_file(&experience_tmp);
+                return Err(error);
+            }
+        };
+        if let Err(error) = stage_replace(&experience_tmp, experience) {
+            if let Some(bak) = &weights_bak {
+                let _ = std::fs::remove_file(weights);
+                let _ = std::fs::rename(bak, weights);
+            }
+            self.extreme_outcomes.pop();
+            self.language_meta.phase = SpecialistPhase::Dormant;
+            return Err(error);
+        }
+        if let Some(bak) = weights_bak {
+            let _ = std::fs::remove_file(bak);
+        }
+        let _ = std::fs::remove_file(sibling(experience, ".bak"));
+        self.loaded_checkpoint_id = Some(id);
+        self.remember_language_checkpoint(weights);
+        self.language_meta.parameter_estimate = 0;
+        self.language_meta.phase = SpecialistPhase::Dormant;
+        Ok(())
+    }
+
+    /// The experience record must name this file, and the training it records must have succeeded.
+    /// This reads the checkpoint bytes to identify them. Structural recall must not call it.
+    pub fn matching_commitment(&self, path: &Path, task: &str, corpus: &str) -> Result<()> {
+        let Some(outcome) = self.extreme_outcomes.iter().rev().find(|outcome| outcome.task_type == task && outcome.corpus_id == corpus) else {
+            anyhow::bail!("REFUSE: training has no committed checkpoint");
+        };
+        if !outcome.success {
+            anyhow::bail!("REFUSE: the committed training did not succeed");
+        }
+        let Some(expected) = outcome.checkpoint_id.as_deref() else {
+            anyhow::bail!("REFUSE: the committed training has no checkpoint id");
+        };
+        let actual = file_id(path)?;
+        if actual != expected {
+            anyhow::bail!("REFUSE: checkpoint id {actual} does not match experience id {expected}.");
+        }
+        Ok(())
+    }
+
+    /// Count one authorized restore. This does not construct a language specialist.
+    pub fn begin_reader(&mut self, path: &Path, parameters: usize) -> Result<()> {
+        if self.language.is_some() {
+            anyhow::bail!("REFUSE: a language specialist is already resident");
+        }
+        if self.language_meta.phase != SpecialistPhase::Dormant {
+            anyhow::bail!("REFUSE: language specialist is not dormant");
+        }
+        self.language_meta.phase = SpecialistPhase::Loading;
+        if let Err(error) = self.charge(CHECKPOINT_LOAD_COST, "reader checkpoint") {
+            self.language_meta.phase = SpecialistPhase::Dormant;
+            return Err(error);
+        }
+        self.language_restores += 1;
+        self.language_meta.parameter_estimate = parameters;
+        self.remember_language_checkpoint(path);
+        self.language_meta.phase = SpecialistPhase::Active;
+        Ok(())
+    }
+
     pub fn record_experience_keeping_checkpoint(&mut self, experience: &Path) -> Result<()> {
         if let Some(last) = self.extreme_outcomes.iter_mut().rev().find(|outcome| {
             outcome.task_type == "language_training" && outcome.checkpoint_id.is_none()

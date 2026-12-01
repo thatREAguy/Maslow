@@ -39,7 +39,9 @@ pub use typed::run_reader;
 pub use typed::run_serve;
 pub use typed::serve_sentence;
 pub use typed::run_learn;
+pub use typed::run_learn_sentence;
 pub use typed::run_learn_load;
+pub use typed::run_learn_load_sentence;
 
 #[path = "typed.rs"]
 mod typed;
