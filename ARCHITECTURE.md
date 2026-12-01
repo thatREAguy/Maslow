@@ -1,3 +1,5 @@
+<!-- This document describes an earlier project phase. The locked research record is in the SCOPE_v*.md files. The current tip is v0.9.5.1. -->
+
 # Maslow Architecture
 
 ## Core
