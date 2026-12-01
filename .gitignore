@@ -17,8 +17,8 @@
 # maslow_v092_*.json, maslow_v093_*.json, maslow_v094_*.json,
 # maslow_v0941_*.json through maslow_v09410_*.json, maslow_v095_*.json,
 # and maslow_compiler_*.json.
-maslow_*.json
-maslow_*.tmp
+/maslow_*.json
+/maslow_*.tmp
 
 # Environment and editor
 .env

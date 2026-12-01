@@ -1,0 +1,11 @@
+{
+  "facts": {
+    "sky|clear_day": "blue",
+    "grass|clear_day": "green",
+    "snow|overcast": "white",
+    "sun|clear_day": "yellow"
+  },
+  "allowed": {
+    "sky|clear_day": "orange"
+  }
+}

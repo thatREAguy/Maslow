@@ -2,11 +2,14 @@
 name = "maslow"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.85"
 license = "Apache-2.0"
 authors = ["Elijah Godsil"]
 description = "Research prototype of a budget-aware hierarchical gate with on-demand Candle specialists, including a from-scratch TinyTransformer."
 repository = "https://github.com/thatREAguy/Maslow"
 readme = "README.md"
+keywords = ["machine-learning", "research", "candle", "transformer"]
+categories = ["science", "command-line-utilities"]
 
 [dependencies]
 candle-core = "0.8"
