@@ -1,7 +1,7 @@
-//! v0.9.5.3 request path.
-//! A request is admitted by the same check that reconstructs a query.
-//! The filled sentence is printed. The saved record does not keep it.
-//! The reader stays dormant.
+//! v0.9.5.5 request path.
+//! A live request reads the current ledger once.
+//! A saved admission authorizes a later answer only while that key is still consistent.
+//! Reload does not parse the saved sentence.
 
 use super::reconstruct::{admit, admit_loaded, reply, Admission, PROBES};
 use anyhow::Result;
@@ -31,7 +31,8 @@ struct LoadNote {
     forwards: u64,
     opened_safetensors: bool,
     reparses: u64,
-    eligible: usize,
+    authorized: usize,
+    stale: usize,
 }
 
 pub fn run(dir: &Path) -> Result<RequestReport> {
@@ -40,9 +41,9 @@ pub fn run(dir: &Path) -> Result<RequestReport> {
 
 pub fn run_load(dir: &Path) -> Result<()> {
     let note = evaluate_load(dir)?;
-    println!("=== REQUEST LOAD === forwards {} safetensors {} reparses {} eligible {}", note.forwards, note.opened_safetensors, note.reparses, note.eligible);
+    println!("=== REQUEST LOAD === forwards {} safetensors {} reparses {} authorized {} stale {}", note.forwards, note.opened_safetensors, note.reparses, note.authorized, note.stale);
     if note.protocol_ok {
-        println!("PASS: reload used the saved admission. It did not parse the requests again.");
+        println!("PASS: a saved admission authorized an answer only while the ledger still agreed. The requests were not parsed again.");
         Ok(())
     } else {
         println!("FAIL: request reload");
@@ -106,7 +107,8 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
         && load.forwards == 0
         && !load.opened_safetensors
         && load.reparses == 0
-        && load.eligible == eligible;
+        && load.stale == 0
+        && load.authorized == eligible;
     let report = RequestReport { protocol_ok, eligible, refused, forwards: 0, opened_safetensors: false, ledger_unchanged, admissions };
     print_report(&report, &spoken);
     Ok(report)
@@ -115,7 +117,6 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
 fn evaluate_load(dir: &Path) -> Result<LoadNote> {
     let text = std::fs::read_to_string(dir.join("maslow_v0953_request.json"))?;
     let saved: Saved = serde_json::from_str(&text)?;
-    let eligible = saved.admissions.iter().filter(|admission| admission.eligible).count();
     let sound = saved.admissions.iter().all(|admission| {
         if admission.eligible {
             admission.status == "consistent" && admission.key.contains('|')
@@ -123,15 +124,36 @@ fn evaluate_load(dir: &Path) -> Result<LoadNote> {
             admission.status != "consistent"
         }
     });
+    let ledger = super::verify::open_ledger(dir)?;
+    let mut authorized = 0;
+    let mut stale = 0;
+    for admission in saved.admissions.iter().filter(|admission| admission.eligible) {
+        if still_current(ledger.get(&admission.key), &admission.key) {
+            authorized += 1;
+        } else {
+            stale += 1;
+        }
+    }
     let note = LoadNote {
-        protocol_ok: sound && saved.note.contains("not stored") && !text.contains("consistent seeded:") && !text.contains("\"value\"") && !text.contains("\"clause\""),
+        protocol_ok: sound && saved.note.contains("not stored") && !text.contains("consistent seeded:") && !text.contains("\"value\"") && !text.contains("\"clause\"") && authorized + stale == saved.admissions.iter().filter(|admission| admission.eligible).count(),
         forwards: 0,
         opened_safetensors: false,
         reparses: 0,
-        eligible,
+        authorized,
+        stale,
     };
     std::fs::write(dir.join("maslow_v0953_load.json"), serde_json::to_string_pretty(&note)?)?;
     Ok(note)
+}
+
+fn still_current(fact: Option<&super::verify::Retained>, key: &str) -> bool {
+    let Some((subject, context)) = key.split_once('|') else {
+        return false;
+    };
+    let Some(fact) = fact else {
+        return false;
+    };
+    fact.status == "consistent" && fact.relation == "typical_color" && fact.subject == subject && fact.context == context && !fact.value.is_empty()
 }
 
 fn spawn_reload(dir: &Path) -> Result<LoadNote> {
@@ -144,9 +166,9 @@ fn spawn_reload(dir: &Path) -> Result<LoadNote> {
 }
 
 fn print_report(report: &RequestReport, spoken: &[super::reconstruct::Line]) {
-    println!("=== REQUEST v0.9.5.4 ===");
+    println!("=== REQUEST v0.9.5.5 ===");
     println!("Eligible: {}. Refused: {}. Forwards: {}. Safetensors: {}. Ledger unchanged: {}.", report.eligible, report.refused, report.forwards, report.opened_safetensors, report.ledger_unchanged);
-    println!("Interpret, key, admit, retrieve, reconstruct. The sentence is printed and not stored. The reader stayed dormant.");
+    println!("A live request uses the current ledger. A saved admission answers later only while that key is still consistent.");
     for line in spoken {
         println!("  {} -> {}", line.sentence, line.response);
     }
@@ -214,11 +236,20 @@ mod tests {
         assert_eq!(stored["facts"]["sky|clear_day"], "blue");
         assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
         assert_eq!(std::fs::read(dir.join("maslow_v095_facts.json")).unwrap(), before);
-        std::fs::remove_file(dir.join("maslow_v095_facts.json")).unwrap();
+        super::super::verify::invalidate(&dir, "sky|clear_day").unwrap();
         let note = evaluate_load(&dir).unwrap();
         assert!(note.protocol_ok);
         assert_eq!(note.reparses, 0);
-        assert_eq!(note.eligible, report.eligible);
+        assert_eq!(note.authorized, 0);
+        assert_eq!(note.stale, report.eligible);
+        let kept = std::fs::read_to_string(dir.join("maslow_v0953_request.json")).unwrap();
+        assert!(kept.contains("\"eligible\": true"));
+        assert!(!kept.contains("day sky is orange"));
+        std::fs::remove_file(dir.join("maslow_v095_facts.json")).unwrap();
+        let missing = evaluate_load(&dir).unwrap();
+        assert_eq!(missing.authorized, 0);
+        assert_eq!(missing.stale, report.eligible);
+        assert_eq!(missing.reparses, 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
