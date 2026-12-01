@@ -1,4 +1,4 @@
-//! v0.9.7.1 actions.
+//! v0.9.7.2 actions.
 //! One subject does one action in one context. Two facts are not composed.
 //! The action path does not open the color ledger. No weights are loaded.
 
@@ -12,7 +12,7 @@ const ENTITIES: &[&str] = &["grass", "snow", "coal", "sky", "sun"];
 const ACTIONS: &[&str] = &["covers", "grows", "falls", "rises", "sets"];
 const TEMPLATES: &[&str] = &["{w} {e} {a}", "{e} {a} {w}"];
 const EVIDENCE: &[&str] = &["day grass grows", "day grass falls", "night snow falls", "day sun rises", "night sun sets"];
-const PROBES: &[&str] = &["grass|clear_day", "snow|night", "sun|clear_day", "sun|night", "sky|overcast", "grass|night", "coal|clear_day"];
+const PROBES: &[&str] = &["grass|clear_day", "snow|night", "sun|clear_day", "sun|night", "sky|overcast", "grass|night", "coal|clear_day", "coal|night", "sun|sunset"];
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Act {
@@ -58,6 +58,7 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<()> {
     let (load, shown) = if spawn_load { spawn_reload(dir)? } else { let load = evaluate_load(dir)?; let shown = load.answers.clone(); (load, shown) };
     let text = std::fs::read_to_string(&path)?;
     let one_action = spoken.answers.iter().filter(|line| !line.contains("REFUSE")).all(|line| action_count(line.split(" -> ").nth(1).unwrap_or("")) == 1);
+    let refused = ["coal|night -> REFUSE mismatch", "sun|sunset -> REFUSE mismatch"];
     let protocol_ok = !text.contains("day grass")
         && !text.contains("\"clause\"")
         && !text.contains("maslow_v095")
@@ -65,15 +66,18 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<()> {
         && load.parses == 0
         && load.forwards == 0
         && !load.opened_safetensors
-        && load.lookups == 7
-        && load.validations == 6
-        && load.said == 6
-        && load.consistent == 3
-        && load.contradicted == 1
-        && load.unverified == 1
-        && load.invalid == 1
-        && load.absent == 1
-        && load.mismatch == 0
+        && load.lookups == spoken.lookups
+        && load.validations == spoken.validations
+        && load.said == spoken.said
+        && load.consistent == spoken.consistent
+        && load.contradicted == spoken.contradicted
+        && load.unverified == spoken.unverified
+        && load.invalid == spoken.invalid
+        && load.absent == spoken.absent
+        && load.mismatch == spoken.mismatch
+        && load.mismatch == refused.len()
+        && refused.iter().all(|line| spoken.answers.iter().any(|answer| answer == line))
+        && spoken.validations == (spoken.consistent as u64) * (TEMPLATES.len() as u64)
         && one_action
         && shown == spoken.answers;
     print_report(&spoken.answers, protocol_ok);
@@ -114,6 +118,8 @@ fn ledger_from_evidence() -> Ledger {
             None => act.status = "unverified".into(),
         }
     }
+    facts.insert("coal|night".into(), Act { subject: "snow".into(), relation: "performs".into(), context: "night".into(), value: "falls".into(), status: "consistent".into() });
+    facts.insert("sun|sunset".into(), Act { subject: "sun".into(), relation: "performs".into(), context: "night".into(), value: "sets".into(), status: "consistent".into() });
     Ledger { note: "an action is not a verified fact; the color ledger was not read".into(), facts }
 }
 
@@ -377,13 +383,13 @@ fn print_load(note: &LoadNote) {
 }
 
 fn print_report(spoken: &[String], protocol_ok: bool) {
-    println!("=== ACTS v0.9.7.1 ===");
+    println!("=== ACTS v0.9.7.2 ===");
     println!("One subject, one action, one context. Two records are not composed. No weights were loaded.");
     for line in spoken {
         println!("  {line}");
     }
     if protocol_ok {
-        println!("PASS: a consistent action was spoken. A conflict, a missing record, and an invalid record were refused.");
+        println!("PASS: a consistent action was spoken. A mismatched subject and a mismatched context were refused.");
         println!("This is not a claim that the retained actions are true. This is not a 99.4% result.");
     } else {
         println!("FAIL: the action protocol did not hold.");
@@ -417,6 +423,15 @@ mod tests {
         assert_eq!(mismatched.validations, 0);
         assert!(mismatched.answers.iter().any(|line| line == "grass|clear_day -> REFUSE mismatch"));
         assert!(!mismatched.answers.iter().any(|line| line.contains("falls")));
+        std::fs::remove_file(dir.join("maslow_v095_facts.json")).unwrap();
+        let reloaded = evaluate_load(&dir).unwrap();
+        assert!(reloaded.protocol_ok);
+        assert!(!dir.join("maslow_v095_facts.json").exists());
+        assert_eq!(reloaded.mismatch, 2);
+        assert!(reloaded.answers.iter().any(|line| line == "coal|night -> REFUSE mismatch"));
+        assert!(reloaded.answers.iter().any(|line| line == "sun|sunset -> REFUSE mismatch"));
+        assert!(!reloaded.answers.iter().any(|line| line.starts_with("coal|night -> ") && !line.ends_with("REFUSE mismatch")));
+        assert!(!reloaded.answers.iter().any(|line| line.starts_with("sun|sunset -> ") && !line.ends_with("REFUSE mismatch")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
