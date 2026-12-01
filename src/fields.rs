@@ -30,7 +30,6 @@ pub use verify::invalidate as invalidate_fact;
 pub use verify::run as run_verify;
 pub use verify::run_load as run_verify_load;
 pub use reconstruct::run as run_reconstruct;
-pub use reconstruct::reconstruct_sentence;
 pub use reconstruct::run_surfaces;
 
 const SEEDS: [u64; 4] = [0x0091_0001, 0x0091_0002, 0x0091_0003, 0x0091_0004];

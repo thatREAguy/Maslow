@@ -158,10 +158,6 @@ pub(super) fn admit_loaded(ledger: &BTreeMap<String, Retained>, sentence: &str, 
     record(sentence, operation, &key, status, eligible, value)
 }
 
-pub fn reply(admission: &Admission) -> Line {
-    reply_built(admission, &mut Built::new())
-}
-
 pub(super) fn reply_built(admission: &Admission, built: &mut Built) -> Line {
     let Some(value) = admission.value.as_deref().filter(|_| admission.eligible) else {
         return Line { sentence: admission.sentence.clone(), response: format!("REFUSE {}", admission.status), clause: None, status: admission.status.clone(), value: None };
@@ -175,25 +171,25 @@ pub(super) fn reply_built(admission: &Admission, built: &mut Built) -> Line {
     Line { sentence: admission.sentence.clone(), response: format!("consistent seeded: {clause}"), clause: Some(clause), status: admission.status.clone(), value: Some(value.to_string()) }
 }
 
+#[cfg(test)]
 pub fn speak(dir: &Path, sentence: &str) -> Result<Line> {
     let mut built = Built::new();
     let admission = admit_loaded(&super::verify::open_ledger(dir)?, sentence, &mut built);
     Ok(reply_built(&admission, &mut built))
 }
 
-pub fn reconstruct_sentence(dir: &Path, sentence: &str) -> Result<Line> {
-    speak(dir, sentence)
-}
-
 pub fn run_surfaces(dir: &Path) -> Result<()> {
-    let ledger = super::verify::open_ledger(dir)?;
+    let path = dir.join("maslow_v095_facts.json");
+    let before = std::fs::read(&path)?;
+    let ledger = super::verify::retained_from_bytes(&before)?;
     let mut said = 0usize;
+    let mut spoken_keys = 0usize;
     let mut lookups = 0u64;
     let mut validations = 0u64;
     let mut stale = 0usize;
     let mut unspoken = 0usize;
     let mut invalid = 0usize;
-    println!("=== SURFACES v0.9.6 ===");
+    println!("=== SURFACES v0.9.6.1 ===");
     println!("One ledger value is spoken through the existing assert templates. Inconsistent evidence is not unspoken. Nothing is stored.");
     for (key, fact) in &ledger {
         lookups += 1;
@@ -214,15 +210,28 @@ pub fn run_surfaces(dir: &Path) -> Result<()> {
             unspoken += 1;
             continue;
         }
+        spoken_keys += 1;
         for clause in surfaces {
             println!("  {key} -> {clause}");
             said += 1;
         }
     }
+    let after = std::fs::read(&path)?;
+    let accounted = stale + unspoken + invalid + spoken_keys;
+    let protocol_ok = before == after
+        && !dir.join("maslow_v0953_sentences.json").exists()
+        && lookups == ledger.len() as u64
+        && accounted == ledger.len()
+        && said >= spoken_keys;
     println!("parses 0 lookups {lookups} validations {validations} forwards 0 said {said} stale {stale} unspoken {unspoken} invalid {invalid}");
-    println!("PASS: a retained value was spoken through the existing grammar. Inconsistent evidence was not called unspoken.");
-    println!("This is not a claim that the retained colors are true. This is not a 99.4% result.");
-    Ok(())
+    if protocol_ok {
+        println!("PASS: a retained value was spoken through the existing grammar. Inconsistent evidence was not called unspoken.");
+        println!("This is not a claim that the retained colors are true. This is not a 99.4% result.");
+        Ok(())
+    } else {
+        println!("FAIL: the surface protocol did not hold.");
+        anyhow::bail!("surface protocol")
+    }
 }
 
 fn record(sentence: &str, operation: &str, key: &str, status: &str, eligible: bool, value: Option<String>) -> Admission {
@@ -305,6 +314,7 @@ mod tests {
         assert!(surfaces.contains(&"day grass is green".to_string()));
         assert!(surfaces.iter().all(|clause| rust_parse(clause).and_then(names_from_ids).and_then(|(_, _, written)| written) == Some("green")));
         assert!(surface_clauses("sun", "clear_day", "purple").0.is_empty());
+        run_surfaces(&dir).unwrap();
         let sky = report.lines.iter().find(|line| line.sentence == "color of day sky").unwrap();
         assert_eq!(sky.response, "REFUSE contradicted");
         assert!(!sky.response.contains("blue"));
@@ -318,7 +328,7 @@ mod tests {
         assert!(!purple.response.contains("purple"));
         let held = admit(&dir, "day grass color?").unwrap();
         std::fs::remove_file(dir.join("maslow_v095_facts.json")).unwrap();
-        assert_eq!(reply(&held).response, "consistent seeded: day grass is green");
+        assert_eq!(reply_built(&held, &mut Built::new()).response, "consistent seeded: day grass is green");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

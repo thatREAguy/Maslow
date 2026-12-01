@@ -664,20 +664,6 @@ fn cmd_recall() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn cmd_reconstruct() -> anyhow::Result<()> {
-    if let Some(sentence) = std::env::args().nth(2) {
-        let line = maslow::compiler::reconstruct_sentence(Path::new("."), &sentence)?;
-        println!("{}", line.response);
-        return Ok(());
-    }
-    let report = maslow::compiler::run_reconstruct(Path::new("."))?;
-    if report.protocol_ok {
-        Ok(())
-    } else {
-        anyhow::bail!("FAIL: structural reconstruction")
-    }
-}
-
 fn cmd_operation_load() -> anyhow::Result<()> {
     let report = maslow::compiler::run_operation_load(Path::new("."))?;
     if report.protocol_ok {
@@ -829,8 +815,6 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe request load");
             println!("  maslow.exe compile \"day sky is not green\"");
             println!("  maslow.exe recall \"color of day sky\"");
-            println!("  maslow.exe reconstruct");
-            println!("  maslow.exe reconstruct \"day grass color?\"");
             println!("  maslow.exe surfaces");
             println!("  maslow.exe verify");
             println!("  maslow.exe verify load");

@@ -32,7 +32,6 @@ pub use typed::run_verify;
 pub use typed::run_verify_load;
 pub use typed::invalidate_fact;
 pub use typed::run_reconstruct;
-pub use typed::reconstruct_sentence;
 pub use typed::run_surfaces;
 
 #[path = "typed.rs"]
