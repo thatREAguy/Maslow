@@ -107,6 +107,7 @@ struct TypedTransformer {
     entity_store: bool,
     local_store: bool,
     op_local: bool,
+    op_apart: bool,
     use_cache: std::cell::Cell<bool>,
     cache_hits: std::cell::Cell<u64>,
     cache_misses: std::cell::Cell<u64>,
@@ -153,6 +154,7 @@ impl TypedTransformer {
             entity_store: false,
             local_store: false,
             op_local: false,
+            op_apart: false,
             use_cache: std::cell::Cell::new(false),
             cache_hits: std::cell::Cell::new(0),
             cache_misses: std::cell::Cell::new(0),
@@ -194,6 +196,12 @@ impl TypedTransformer {
     fn with_operation(device: &Device) -> candle_core::Result<Self> {
         let mut model = Self::with_local(device)?;
         model.op_local = true;
+        Ok(model)
+    }
+
+    fn with_apart(device: &Device) -> candle_core::Result<Self> {
+        let mut model = Self::with_local(device)?;
+        model.op_apart = true;
         Ok(model)
     }
 
@@ -452,7 +460,7 @@ impl TypedTransformer {
 
     fn role_bundle(&self, token_ids: &Tensor, hidden: &Tensor, lengths: &[usize]) -> candle_core::Result<(Tensor, Tensor)> {
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
-        let weights = role_weights(hidden, role_q, lengths)?;
+        let weights = role_weights(hidden, role_q, lengths, self.op_apart)?;
         let contextual = weights.matmul(hidden)?;
         let registers = if self.word_store {
             weights.matmul(&self.token_embed.forward(token_ids)?)?
@@ -597,7 +605,7 @@ impl TypedTransformer {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
-        let weights = role_weights(&hidden, role_q, &lengths)?;
+        let weights = role_weights(&hidden, role_q, &lengths, self.op_apart)?;
         let mut peaks = Vec::with_capacity(sentences.len());
         for row in 0..sentences.len() {
             let mut slot = [0usize; 5];
@@ -613,7 +621,7 @@ impl TypedTransformer {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
-        let weights = role_weights(&hidden, role_q, &lengths)?;
+        let weights = role_weights(&hidden, role_q, &lengths, self.op_apart)?;
         let mut rows = Vec::with_capacity(sentences.len());
         for (row, spans) in spans.iter().enumerate() {
             let mut mass = [0.0f32; 3];
@@ -635,7 +643,7 @@ impl TypedTransformer {
         let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
-        let weights = role_weights(&hidden, role_q, &lengths)?;
+        let weights = role_weights(&hidden, role_q, &lengths, self.op_apart)?;
         let tokens = self.token_embed.forward(&ids)?;
         let registers = self.role_registers(&ids, &hidden, &lengths)?;
         let token_gap = mean_abs_diff(&registers, &weights.matmul(&tokens)?)?;
@@ -648,7 +656,7 @@ impl TypedTransformer {
         let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
-        let weights = role_weights(&hidden, role_q, &lengths)?;
+        let weights = role_weights(&hidden, role_q, &lengths, self.op_apart)?;
         let tokens = weights.matmul(&self.token_embed.forward(&ids)?)?;
         let contextual = weights.matmul(&hidden)?;
         let registers = self.role_registers(&ids, &hidden, &lengths)?;
@@ -672,7 +680,7 @@ impl TypedTransformer {
         let different = mean_abs_diff(&night_local.i((0, 8))?, &night_local.i((0, 0))?)?;
         let night_hidden = self.backbone(&night_ids)?;
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
-        let weights = role_weights(&night_hidden, role_q, &night_lengths)?;
+        let weights = role_weights(&night_hidden, role_q, &night_lengths, self.op_apart)?;
         let registers = self.role_registers(&night_ids, &night_hidden, &night_lengths)?;
         let contextual = weights.matmul(&night_hidden)?;
         let lexical = weights.matmul(&night_local)?;
@@ -693,12 +701,19 @@ fn mean_abs_diff(left: &Tensor, right: &Tensor) -> candle_core::Result<f32> {
     Ok(diff.sum_all()?.to_scalar::<f32>()? / count)
 }
 
-fn role_weights(hidden: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+fn role_weights(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], apart: bool) -> candle_core::Result<Tensor> {
     let (batch, seq, dim) = hidden.dims3()?;
     let flat = hidden.reshape((batch * seq, dim))?.contiguous()?;
     let scores = flat.matmul(&role_q.t()?.contiguous()?)?.reshape((batch, seq, 5))?.transpose(1, 2)?.contiguous()?;
-    let scores = (scores / (dim as f64).sqrt())?;
-    ops::softmax(&scores.broadcast_add(&pad_mask(lengths, seq, hidden.device())?)?, D::Minus1)
+    let scores = (scores / (dim as f64).sqrt())?.broadcast_add(&pad_mask(lengths, seq, hidden.device())?)?;
+    let mixed = ops::softmax(&scores, D::Minus1)?;
+    if !apart {
+        return Ok(mixed);
+    }
+    let content = (mixed.narrow(1, 1, 1)? + mixed.narrow(1, 3, 1)? + mixed.narrow(1, 4, 1)?)?.detach();
+    let op_scores = scores.narrow(1, 0, 1)?.broadcast_sub(&(content * 30.0)?)?;
+    let op_weights = ops::softmax(&op_scores, D::Minus1)?;
+    Tensor::cat(&[&op_weights, &mixed.narrow(1, 1, 4)?], 1)
 }
 
 fn pointer_nll(weights: &Tensor, spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {

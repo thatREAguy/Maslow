@@ -1,5 +1,6 @@
-//! v0.9.9.3 stage-1 reader.
-//! Each operation has an equal vote. A query does not carry a value.
+//! v0.9.9.4 stage-1 reader.
+//! The operation reads the request. The content fields read what it contains.
+//! Validation is scored on an interval. The operation register stays contextual.
 //! Validation holds one unseen form for each operation.
 
 use super::super::super::SHUFFLE_SEED;
@@ -15,6 +16,7 @@ use std::path::Path;
 const STEP_CAP: u32 = 2_000;
 const PATIENCE: u32 = 200;
 const POINTER: f64 = 0.50;
+const VAL_EVERY: u32 = 10;
 const SEEDS: [u64; 4] = [0x0091_0001, 0x0091_0002, 0x0091_0003, 0x0091_0004];
 
 pub fn run(dir: &Path) -> Result<()> {
@@ -46,15 +48,15 @@ fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64]) -> Result<()> {
         && before_acts == std::fs::read(&acts).ok()
         && reports.iter().all(|report| report.parameters == ROLE_PARAMS && report.steps > 0 && report.steps <= step_cap)
         && reports.iter().any(|report| report.seed == chosen)
-        && !dir.join("maslow_v0993_structures.json").exists();
+        && !dir.join("maslow_v0994_structures.json").exists();
     let report = Report { protocol_ok, parameters: ROLE_PARAMS, train: corpus.train.len(), val: corpus.val.len(), held: corpus.held.len(), chosen_seed: chosen, facts_stored: 0, seeds: reports, val_score, held_out: held };
-    std::fs::write(dir.join("maslow_v0993_experience.json"), serde_json::to_string_pretty(&report)?)?;
+    std::fs::write(dir.join("maslow_v0994_experience.json"), serde_json::to_string_pretty(&report)?)?;
     print_report(&report);
     if protocol_ok { Ok(()) } else { anyhow::bail!("reader protocol") }
 }
 
 fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<SeedReport> {
-    let mut model = TypedTransformer::with_local(&candle_core::Device::Cpu)?;
+    let mut model = TypedTransformer::with_apart(&candle_core::Device::Cpu)?;
     seed_roles(&mut model, seed)?;
     let parameters = model.parameter_count();
     let mut pools = [Vec::new(), Vec::new(), Vec::new()];
@@ -73,7 +75,8 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<S
     let mut best_step = 0u32;
     let mut best_counts = [0u32; 3];
     let mut stale = 0u32;
-    let path = dir.join(format!("maslow_v0993_{seed:08x}_val.safetensors"));
+    let mut val_passes = 0u32;
+    let path = dir.join(format!("maslow_v0994_{seed:08x}_val.safetensors"));
     while steps < step_cap {
         let mut sentences = Vec::with_capacity(BATCH);
         let mut targets = Vec::with_capacity(BATCH);
@@ -87,30 +90,34 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<S
         let loss = model.loss_pointed(&sentences, &targets, &spans, POINTER)?;
         model.backward(&loss, &mut opt)?;
         steps += 1;
-        let val = assess(&model, &corpus.val)?;
-        let balance = macro_balance(&val);
-        if steps == 1 || balance > best_balance {
-            best_balance = balance;
-            best_step = steps;
-            best_counts = operation_counts(&val);
-            stale = 0;
-            model.save_weights(&path)?;
-        } else {
-            stale += 1;
-            if stale >= PATIENCE {
-                break;
+        let scored = steps == 1 || steps % VAL_EVERY == 0;
+        if scored {
+            let val = assess(&model, &corpus.val)?;
+            val_passes += 1;
+            let balance = macro_balance(&val);
+            if steps == 1 || balance > best_balance {
+                best_balance = balance;
+                best_step = steps;
+                best_counts = operation_counts(&val);
+                stale = 0;
+                model.save_weights(&path)?;
+            } else {
+                stale += VAL_EVERY;
+            }
+            if steps % 100 == 0 {
+                let train = assess(&model, &corpus.train)?;
+                let query = operation(&train, "query");
+                let assert = operation(&val, "assert");
+                let negate = operation(&val, "negate");
+                let val_query = operation(&val, "query");
+                println!(
+                    "  seed {seed:08x} step {steps}: train query {}/{} val assert {}/{} negate {}/{} query {}/{} best {best_balance} val_passes {val_passes}",
+                    query.complete, query.total, assert.complete, assert.total, negate.complete, negate.total, val_query.complete, val_query.total
+                );
             }
         }
-        if steps % 100 == 0 {
-            let train = assess(&model, &corpus.train)?;
-            let query = operation(&train, "query");
-            let assert = operation(&val, "assert");
-            let negate = operation(&val, "negate");
-            let val_query = operation(&val, "query");
-            println!(
-                "  seed {seed:08x} step {steps}: train query {}/{} val assert {}/{} negate {}/{} query {}/{} best {best_balance}",
-                query.complete, query.total, assert.complete, assert.total, negate.complete, negate.total, val_query.complete, val_query.total
-            );
+        if stale >= PATIENCE {
+            break;
         }
     }
     Ok(SeedReport {
@@ -122,6 +129,7 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<S
         best_assert: best_counts[0],
         best_query: best_counts[1],
         best_negate: best_counts[2],
+        val_passes,
     })
 }
 
@@ -166,8 +174,8 @@ fn operation_counts(score: &SplitScore) -> [u32; 3] {
 }
 
 fn score_file(dir: &Path, seed: u64, rows: &[Row]) -> Result<SplitScore> {
-    let mut model = TypedTransformer::with_local(&candle_core::Device::Cpu)?;
-    model.load_weights(&dir.join(format!("maslow_v0993_{seed:08x}_val.safetensors")))?;
+    let mut model = TypedTransformer::with_apart(&candle_core::Device::Cpu)?;
+    model.load_weights(&dir.join(format!("maslow_v0994_{seed:08x}_val.safetensors")))?;
     assess(&model, rows)
 }
 
@@ -362,6 +370,7 @@ struct SeedReport {
     best_assert: u32,
     best_query: u32,
     best_negate: u32,
+    val_passes: u32,
 }
 
 #[derive(Clone, Serialize)]
@@ -393,14 +402,14 @@ struct OpScore {
 }
 
 fn print_report(report: &Report) {
-    println!("=== READER v0.9.9.3 ===");
+    println!("=== READER v0.9.9.4 ===");
     println!("Stage 1. The v0.9.4.7 block is unchanged. Parameters {}. Pointer weight 0.50.", report.parameters);
     println!("Train {}. Validation {}. Held-out wording {}. Facts stored {}.", report.train, report.val, report.held, report.facts_stored);
-    println!("Each operation has an equal vote. The raw total does not choose the seed.");
+    println!("The operation register stays contextual and is kept off the content words. Validation is scored every {VAL_EVERY} steps.");
     for seed in &report.seeds {
         println!(
-            "  seed {:08x} steps {} best balance {} assert {} query {} negate {} at step {}",
-            seed.seed, seed.steps, seed.best_balance, seed.best_assert, seed.best_query, seed.best_negate, seed.best_step
+            "  seed {:08x} steps {} best balance {} assert {} query {} negate {} at step {} val_passes {}",
+            seed.seed, seed.steps, seed.best_balance, seed.best_assert, seed.best_query, seed.best_negate, seed.best_step, seed.val_passes
         );
     }
     println!("Chosen seed {:08x} by balanced validation. The saved checkpoint is that step.", report.chosen_seed);
@@ -466,7 +475,12 @@ mod tests {
         assert!(super::super::super::ids_to_ir([1, 0, 0, 0, 0]).is_none());
         assert!(super::super::super::ids_to_ir([0, 0, 0, 0, 8]).is_none());
         assert!(super::super::super::ids_to_ir([1, 0, 0, 0, 8]).is_some());
-        let dir = std::env::temp_dir().join(format!("maslow_v0993_{}", std::process::id()));
+        let apart = TypedTransformer::with_apart(&candle_core::Device::Cpu).unwrap();
+        let local = TypedTransformer::with_local(&candle_core::Device::Cpu).unwrap();
+        assert_eq!(apart.parameter_count(), local.parameter_count());
+        assert!(apart.op_apart);
+        assert!(!apart.op_local);
+        let dir = std::env::temp_dir().join(format!("maslow_v0994_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("maslow_language.safetensors"), b"weights").unwrap();
@@ -474,9 +488,10 @@ mod tests {
         run_capped(&dir, 1, &[0x0091_0001]).unwrap();
         assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"weights");
         assert_eq!(std::fs::read(dir.join("maslow_v095_facts.json")).unwrap(), b"ledger");
-        assert!(!dir.join("maslow_v0993_structures.json").exists());
-        assert!(dir.join("maslow_v0993_00910001_val.safetensors").is_file());
-        let saved = std::fs::read_to_string(dir.join("maslow_v0993_experience.json")).unwrap();
+        assert!(!dir.join("maslow_v0994_structures.json").exists());
+        assert!(dir.join("maslow_v0994_00910001_val.safetensors").is_file());
+        let saved = std::fs::read_to_string(dir.join("maslow_v0994_experience.json")).unwrap();
+        assert!(saved.contains("\"val_passes\": 1"));
         assert!(saved.contains("\"facts_stored\": 0"));
         assert!(!saved.contains("night snow is white"));
         let _ = std::fs::remove_dir_all(&dir);
