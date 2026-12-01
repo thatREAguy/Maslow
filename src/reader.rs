@@ -24,25 +24,31 @@ pub fn run(dir: &Path) -> Result<()> {
 fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64]) -> Result<()> {
     let corpus = corpus();
     let language = dir.join("maslow_language.safetensors");
-    let before = std::fs::metadata(&language).ok().map(|meta| meta.len());
+    let facts = dir.join("maslow_v095_facts.json");
+    let acts = dir.join("maslow_v097_acts.json");
+    let before = std::fs::read(&language).ok();
+    let before_facts = std::fs::read(&facts).ok();
+    let before_acts = std::fs::read(&acts).ok();
     let mut reports = Vec::new();
     for seed in seeds {
         reports.push(train_seed(dir, &corpus, *seed, step_cap)?);
     }
     let chosen = reports.iter().min_by_key(|report| (std::cmp::Reverse(report.best_val), report.seed)).map(|report| report.seed).unwrap_or(0);
+    let val_score = score_file(dir, chosen, &corpus.val)?;
     let held = score_file(dir, chosen, &corpus.held)?;
-    let after = std::fs::metadata(&language).ok().map(|meta| meta.len());
     let protocol_ok = corpus.train.len() >= 1_000
+        && corpus.labels_trained()
         && corpus.disjoint()
         && corpus.unparsed()
         && corpus.fits()
-        && before == after
+        && before == std::fs::read(&language).ok()
+        && before_facts == std::fs::read(&facts).ok()
+        && before_acts == std::fs::read(&acts).ok()
         && reports.iter().all(|report| report.parameters == ROLE_PARAMS && report.steps > 0 && report.steps <= step_cap)
         && reports.iter().any(|report| report.seed == chosen)
-        && !dir.join("maslow_v099_structures.json").exists()
-        && !dir.join("maslow_v095_facts.json").exists();
-    let report = Report { protocol_ok, parameters: ROLE_PARAMS, train: corpus.train.len(), val: corpus.val.len(), held: corpus.held.len(), chosen_seed: chosen, facts_stored: 0, seeds: reports, held_out: held };
-    std::fs::write(dir.join("maslow_v099_experience.json"), serde_json::to_string_pretty(&report)?)?;
+        && !dir.join("maslow_v0991_structures.json").exists();
+    let report = Report { protocol_ok, parameters: ROLE_PARAMS, train: corpus.train.len(), val: corpus.val.len(), held: corpus.held.len(), chosen_seed: chosen, facts_stored: 0, seeds: reports, val_score, held_out: held };
+    std::fs::write(dir.join("maslow_v0991_experience.json"), serde_json::to_string_pretty(&report)?)?;
     print_report(&report);
     if protocol_ok { Ok(()) } else { anyhow::bail!("reader protocol") }
 }
@@ -59,7 +65,7 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<S
     let mut best_val = 0u32;
     let mut best_step = 0u32;
     let mut stale = 0u32;
-    let path = dir.join(format!("maslow_v099_{seed:08x}_val.safetensors"));
+    let path = dir.join(format!("maslow_v0991_{seed:08x}_val.safetensors"));
     while steps < step_cap {
         let mut sentences = Vec::with_capacity(BATCH);
         let mut targets = Vec::with_capacity(BATCH);
@@ -87,7 +93,8 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<S
             }
         }
         if steps % 100 == 0 {
-            println!("  seed {seed:08x} step {steps}: val {val}/{} best {best_val}", corpus.val.len());
+            let train = complete(&model, &corpus.train)?;
+            println!("  seed {seed:08x} step {steps}: train {train}/{} val {val}/{} best {best_val}", corpus.train.len(), corpus.val.len());
         }
     }
     Ok(SeedReport { seed, parameters, steps, best_val, best_step })
@@ -95,7 +102,7 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<S
 
 fn score_file(dir: &Path, seed: u64, rows: &[Row]) -> Result<Score> {
     let mut model = TypedTransformer::with_local(&candle_core::Device::Cpu)?;
-    model.load_weights(&dir.join(format!("maslow_v099_{seed:08x}_val.safetensors")))?;
+    model.load_weights(&dir.join(format!("maslow_v0991_{seed:08x}_val.safetensors")))?;
     score_rows(&model, rows)
 }
 
@@ -128,6 +135,14 @@ struct Corpus {
 }
 
 impl Corpus {
+    fn labels_trained(&self) -> bool {
+        let contexts: BTreeSet<_> = self.train.iter().map(|row| row.target[3]).collect();
+        let entities: BTreeSet<_> = self.train.iter().map(|row| row.target[1]).collect();
+        let operations: BTreeSet<_> = self.train.iter().map(|row| row.target[0]).collect();
+        let values: BTreeSet<_> = self.train.iter().map(|row| row.target[4]).collect();
+        (0..4).all(|id| contexts.contains(&id)) && (0..5).all(|id| entities.contains(&id)) && (0..3).all(|id| operations.contains(&id)) && (0..9).all(|id| values.contains(&id))
+    }
+
     fn disjoint(&self) -> bool {
         let train: BTreeSet<_> = self.train.iter().map(|row| row.sentence.as_str()).collect();
         let val: BTreeSet<_> = self.val.iter().map(|row| row.sentence.as_str()).collect();
@@ -165,12 +180,10 @@ fn corpus() -> Corpus {
                 };
                 for value in values {
                     let row = render(&form, entity, ctx, *value);
-                    let bucket = if form.held {
-                        &mut held
-                    } else if ctx == Ctx::Sunset {
-                        &mut val
-                    } else {
-                        &mut train
+                    let bucket = match form.place {
+                        Place::Held => &mut held,
+                        Place::Val => &mut val,
+                        Place::Train => &mut train,
                     };
                     bucket.push(row);
                 }
@@ -221,23 +234,29 @@ fn locate(sentence: &str, word: &str) -> (usize, usize) {
 struct Form {
     kind: Op,
     template: &'static str,
-    held: bool,
+    place: Place,
+}
+
+enum Place {
+    Train,
+    Val,
+    Held,
 }
 
 const FORMS: [Form; 13] = [
-    Form { kind: Op::Assert, template: "{e} looks {v} by {w}", held: false },
-    Form { kind: Op::Assert, template: "see {v} {e} by {w}", held: false },
-    Form { kind: Op::Assert, template: "{w} has {v} {e}", held: false },
-    Form { kind: Op::Assert, template: "spot {v} {e} {w}", held: false },
-    Form { kind: Op::Assert, template: "{e} shows {v} at {w}", held: false },
-    Form { kind: Op::Assert, template: "{v} {e} during {w}", held: false },
-    Form { kind: Op::Negate, template: "{e} lacks {v} by {w}", held: false },
-    Form { kind: Op::Negate, template: "no {v} {e} by {w}", held: false },
-    Form { kind: Op::Negate, template: "{w} {e} misses {v}", held: false },
-    Form { kind: Op::Query, template: "which {e} by {w}", held: false },
-    Form { kind: Op::Query, template: "ask {e} tone {w}", held: false },
-    Form { kind: Op::Assert, template: "{e} seems {v} {w}", held: true },
-    Form { kind: Op::Query, template: "name {e} at {w}", held: true },
+    Form { kind: Op::Assert, template: "{e} looks {v} by {w}", place: Place::Train },
+    Form { kind: Op::Assert, template: "see {v} {e} by {w}", place: Place::Train },
+    Form { kind: Op::Assert, template: "{w} has {v} {e}", place: Place::Train },
+    Form { kind: Op::Assert, template: "spot {v} {e} {w}", place: Place::Train },
+    Form { kind: Op::Assert, template: "{e} shows {v} at {w}", place: Place::Train },
+    Form { kind: Op::Assert, template: "{v} {e} during {w}", place: Place::Val },
+    Form { kind: Op::Negate, template: "{e} lacks {v} by {w}", place: Place::Train },
+    Form { kind: Op::Negate, template: "no {v} {e} by {w}", place: Place::Train },
+    Form { kind: Op::Negate, template: "{w} {e} misses {v}", place: Place::Train },
+    Form { kind: Op::Query, template: "which {e} by {w}", place: Place::Train },
+    Form { kind: Op::Query, template: "ask {e} tone {w}", place: Place::Train },
+    Form { kind: Op::Assert, template: "{e} seems {v} {w}", place: Place::Held },
+    Form { kind: Op::Query, template: "name {e} at {w}", place: Place::Held },
 ];
 
 #[derive(Serialize)]
@@ -250,6 +269,7 @@ struct Report {
     chosen_seed: u64,
     facts_stored: usize,
     seeds: Vec<SeedReport>,
+    val_score: Score,
     held_out: Score,
 }
 
@@ -273,13 +293,18 @@ struct Score {
 }
 
 fn print_report(report: &Report) {
-    println!("=== READER v0.9.9 ===");
+    println!("=== READER v0.9.9.1 ===");
     println!("Stage 1. The v0.9.4.7 block is unchanged. Parameters {}. Pointer weight 0.50.", report.parameters);
     println!("Train {}. Validation {}. Held-out wording {}. Facts stored {}.", report.train, report.val, report.held, report.facts_stored);
+    println!("Every validation label appears in training. Sunset is not held out.");
     for seed in &report.seeds {
         println!("  seed {:08x} steps {} best val {}/{} at step {}", seed.seed, seed.steps, seed.best_val, report.val, seed.best_step);
     }
     println!("Chosen seed {:08x} by validation only.", report.chosen_seed);
+    println!(
+        "Validation complete {}/{} op {} entity {} context {} value {}.",
+        report.val_score.complete, report.val_score.total, report.val_score.op, report.val_score.entity, report.val_score.context, report.val_score.value
+    );
     println!(
         "Held-out wording complete {}/{} op {} entity {} context {} value {}.",
         report.held_out.complete, report.held_out.total, report.held_out.op, report.held_out.entity, report.held_out.context, report.held_out.value
@@ -307,16 +332,21 @@ mod tests {
         assert!(built.train.iter().any(|row| row.target[0] == 0));
         assert!(built.train.iter().any(|row| row.target[0] == 1));
         assert!(built.train.iter().any(|row| row.target[0] == 2));
-        let dir = std::env::temp_dir().join(format!("maslow_v099_{}", std::process::id()));
+        assert!(built.labels_trained());
+        assert!(built.train.iter().any(|row| row.sentence.contains("sunset")));
+        assert!(built.val.iter().all(|row| row.sentence.contains("during")));
+        assert!(built.train.iter().all(|row| !row.sentence.contains("during")));
+        let dir = std::env::temp_dir().join(format!("maslow_v0991_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("maslow_language.safetensors"), b"weights").unwrap();
+        std::fs::write(dir.join("maslow_v095_facts.json"), b"ledger").unwrap();
         run_capped(&dir, 1, &[0x0091_0001]).unwrap();
         assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"weights");
-        assert!(!dir.join("maslow_v099_structures.json").exists());
-        assert!(!dir.join("maslow_v095_facts.json").exists());
-        assert!(dir.join("maslow_v099_00910001_val.safetensors").is_file());
-        let saved = std::fs::read_to_string(dir.join("maslow_v099_experience.json")).unwrap();
+        assert_eq!(std::fs::read(dir.join("maslow_v095_facts.json")).unwrap(), b"ledger");
+        assert!(!dir.join("maslow_v0991_structures.json").exists());
+        assert!(dir.join("maslow_v0991_00910001_val.safetensors").is_file());
+        let saved = std::fs::read_to_string(dir.join("maslow_v0991_experience.json")).unwrap();
         assert!(saved.contains("\"facts_stored\": 0"));
         assert!(!saved.contains("night snow is white"));
         let _ = std::fs::remove_dir_all(&dir);
