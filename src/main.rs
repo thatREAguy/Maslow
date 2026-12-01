@@ -777,6 +777,13 @@ fn main() -> anyhow::Result<()> {
         Some("compile") => cmd_compile(),
         Some("recall") => cmd_recall(),
         Some("surfaces") => maslow::compiler::run_surfaces(std::path::Path::new(".")),
+        Some("acts") => {
+            if std::env::args().nth(2).as_deref() == Some("load") {
+                maslow::acts::run_load(std::path::Path::new("."))
+            } else {
+                maslow::acts::run(std::path::Path::new("."))
+            }
+        }
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -816,6 +823,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe compile \"day sky is not green\"");
             println!("  maslow.exe recall \"color of day sky\"");
             println!("  maslow.exe surfaces");
+            println!("  maslow.exe acts");
             println!("  maslow.exe verify");
             println!("  maslow.exe verify load");
             println!("  maslow.exe verify invalidate sun|clear_day");
