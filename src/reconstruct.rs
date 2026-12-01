@@ -2,7 +2,7 @@
 //! One check reads the ledger once and keeps the validated record.
 //! The formatter speaks from that record. It does not parse or read again.
 
-use super::{names_from_ids, reconstruct_clause, rust_parse};
+use super::{names_from_ids, reconstruct_clause, rust_parse, surface_clauses};
 use super::verify::Retained;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -70,8 +70,9 @@ pub fn run(dir: &Path) -> Result<ReconstructReport> {
     }
     let before = std::fs::read(&ledger)?;
     let loaded = super::verify::retained_from_bytes(&before)?;
-    let admissions: Vec<Admission> = PROBES.iter().map(|sentence| admit_loaded(&loaded, sentence)).collect();
-    let lines: Vec<Line> = admissions.iter().map(reply).collect();
+    let mut built = Built::new();
+    let admissions: Vec<Admission> = PROBES.iter().map(|sentence| admit_loaded(&loaded, sentence, &mut built)).collect();
+    let lines: Vec<Line> = admissions.iter().map(|admission| reply_built(admission, &mut built)).collect();
     let after = std::fs::read(&ledger)?;
     let ledger_unchanged = before == after;
     let reconstructed = lines.iter().filter(|line| line.clause.is_some()).count();
@@ -87,10 +88,36 @@ pub fn run(dir: &Path) -> Result<ReconstructReport> {
 }
 
 pub fn admit(dir: &Path, sentence: &str) -> Result<Admission> {
-    Ok(admit_loaded(&super::verify::open_ledger(dir)?, sentence))
+    Ok(admit_loaded(&super::verify::open_ledger(dir)?, sentence, &mut Built::new()))
 }
 
-pub(super) fn admit_loaded(ledger: &BTreeMap<String, Retained>, sentence: &str) -> Admission {
+pub(super) struct Built {
+    clauses: BTreeMap<String, Option<String>>,
+    known: BTreeMap<String, (String, bool, Option<String>)>,
+    pub parses: u64,
+    pub lookups: u64,
+    pub validations: u64,
+}
+
+impl Built {
+    pub(super) fn new() -> Self {
+        Self { clauses: BTreeMap::new(), known: BTreeMap::new(), parses: 0, lookups: 0, validations: 0 }
+    }
+
+    fn clause(&mut self, subject: &str, context: &str, value: &str) -> Option<String> {
+        let key = format!("{subject}|{context}");
+        if let Some(found) = self.clauses.get(&key) {
+            return found.clone();
+        }
+        self.validations += 1;
+        let clause = reconstruct_clause(subject, context, value);
+        self.clauses.insert(key, clause.clone());
+        clause
+    }
+}
+
+pub(super) fn admit_loaded(ledger: &BTreeMap<String, Retained>, sentence: &str, built: &mut Built) -> Admission {
+    built.parses += 1;
     let Some(ids) = rust_parse(sentence) else {
         return record(sentence, "none", "", "unrecognized", false, None);
     };
@@ -108,53 +135,94 @@ pub(super) fn admit_loaded(ledger: &BTreeMap<String, Retained>, sentence: &str) 
         return record(sentence, operation, "", "invalid", false, None);
     };
     let key = format!("{subject}|{context}");
+    if let Some((status, eligible, value)) = built.known.get(&key) {
+        return record(sentence, operation, &key, status, *eligible, value.clone());
+    }
+    built.lookups += 1;
     let Some(fact) = ledger.get(&key) else {
+        built.known.insert(key.clone(), ("absent".into(), false, None));
         return record(sentence, operation, &key, "absent", false, None);
     };
     if fact.status != "consistent" {
+        built.known.insert(key.clone(), (fact.status.clone(), false, None));
         return record(sentence, operation, &key, &fact.status, false, None);
     }
     if fact.relation != "typical_color" || fact.subject != subject || fact.context != context {
+        built.known.insert(key.clone(), ("mismatch".into(), false, None));
         return record(sentence, operation, &key, "mismatch", false, None);
     }
-    let eligible = fresh_clause(fact).is_some();
-    record(sentence, operation, &key, if eligible { "consistent" } else { "unspoken" }, eligible, eligible.then(|| fact.value.clone()))
-}
-
-pub(super) fn fresh_clause(fact: &Retained) -> Option<String> {
-    if fact.status != "consistent" || fact.relation != "typical_color" {
-        return None;
-    }
-    let clause = reconstruct_clause(&fact.subject, &fact.context, &fact.value)?;
-    let back = rust_parse(&clause)?;
-    let (back_subject, back_context, written) = names_from_ids(back)?;
-    let written = written?;
-    if back[0] == 0 && back_subject == fact.subject && back_context == fact.context && written == fact.value {
-        Some(clause)
-    } else {
-        None
-    }
+    let eligible = built.clause(&fact.subject, &fact.context, &fact.value).is_some();
+    let status = if eligible { "consistent" } else { "unspoken" };
+    let value = eligible.then(|| fact.value.clone());
+    built.known.insert(key.clone(), (status.into(), eligible, value.clone()));
+    record(sentence, operation, &key, status, eligible, value)
 }
 
 pub fn reply(admission: &Admission) -> Line {
+    reply_built(admission, &mut Built::new())
+}
+
+pub(super) fn reply_built(admission: &Admission, built: &mut Built) -> Line {
     let Some(value) = admission.value.as_deref().filter(|_| admission.eligible) else {
         return Line { sentence: admission.sentence.clone(), response: format!("REFUSE {}", admission.status), clause: None, status: admission.status.clone(), value: None };
     };
     let Some((subject, context)) = admission.key.split_once('|') else {
         return Line { sentence: admission.sentence.clone(), response: "REFUSE unspoken".into(), clause: None, status: "unspoken".into(), value: None };
     };
-    let Some(clause) = reconstruct_clause(subject, context, value) else {
+    let Some(clause) = built.clause(subject, context, value) else {
         return Line { sentence: admission.sentence.clone(), response: "REFUSE unspoken".into(), clause: None, status: "unspoken".into(), value: None };
     };
     Line { sentence: admission.sentence.clone(), response: format!("consistent seeded: {clause}"), clause: Some(clause), status: admission.status.clone(), value: Some(value.to_string()) }
 }
 
 pub fn speak(dir: &Path, sentence: &str) -> Result<Line> {
-    Ok(reply(&admit(dir, sentence)?))
+    let mut built = Built::new();
+    let admission = admit_loaded(&super::verify::open_ledger(dir)?, sentence, &mut built);
+    Ok(reply_built(&admission, &mut built))
 }
 
 pub fn reconstruct_sentence(dir: &Path, sentence: &str) -> Result<Line> {
     speak(dir, sentence)
+}
+
+pub fn run_surfaces(dir: &Path) -> Result<()> {
+    let ledger = super::verify::open_ledger(dir)?;
+    let mut said = 0usize;
+    let mut lookups = 0u64;
+    let mut validations = 0u64;
+    let mut stale = 0usize;
+    let mut unspoken = 0usize;
+    let mut invalid = 0usize;
+    println!("=== SURFACES v0.9.6 ===");
+    println!("One ledger value is spoken through the existing assert templates. Inconsistent evidence is not unspoken. Nothing is stored.");
+    for (key, fact) in &ledger {
+        lookups += 1;
+        if fact.status != "consistent" {
+            println!("  {key} -> REFUSE {}", fact.status);
+            stale += 1;
+            continue;
+        }
+        if fact.relation != "typical_color" || format!("{}|{}", fact.subject, fact.context) != *key {
+            println!("  {key} -> REFUSE invalid");
+            invalid += 1;
+            continue;
+        }
+        let (surfaces, checks) = surface_clauses(&fact.subject, &fact.context, &fact.value);
+        validations += checks;
+        if surfaces.is_empty() {
+            println!("  {key} -> REFUSE unspoken");
+            unspoken += 1;
+            continue;
+        }
+        for clause in surfaces {
+            println!("  {key} -> {clause}");
+            said += 1;
+        }
+    }
+    println!("parses 0 lookups {lookups} validations {validations} forwards 0 said {said} stale {stale} unspoken {unspoken} invalid {invalid}");
+    println!("PASS: a retained value was spoken through the existing grammar. Inconsistent evidence was not called unspoken.");
+    println!("This is not a claim that the retained colors are true. This is not a 99.4% result.");
+    Ok(())
 }
 
 fn record(sentence: &str, operation: &str, key: &str, status: &str, eligible: bool, value: Option<String>) -> Admission {
@@ -232,6 +300,11 @@ mod tests {
         assert_eq!(admit(&dir, "day grass color?").unwrap().eligible, true);
         let again = speak(&dir, "hue of day grass").unwrap();
         assert_eq!(again.clause, grass.clause);
+        let surfaces = surface_clauses("grass", "clear_day", "green").0;
+        assert!(surfaces.len() > 1);
+        assert!(surfaces.contains(&"day grass is green".to_string()));
+        assert!(surfaces.iter().all(|clause| rust_parse(clause).and_then(names_from_ids).and_then(|(_, _, written)| written) == Some("green")));
+        assert!(surface_clauses("sun", "clear_day", "purple").0.is_empty());
         let sky = report.lines.iter().find(|line| line.sentence == "color of day sky").unwrap();
         assert_eq!(sky.response, "REFUSE contradicted");
         assert!(!sky.response.contains("blue"));

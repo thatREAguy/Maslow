@@ -31,6 +31,7 @@ pub use verify::run as run_verify;
 pub use verify::run_load as run_verify_load;
 pub use reconstruct::run as run_reconstruct;
 pub use reconstruct::reconstruct_sentence;
+pub use reconstruct::run_surfaces;
 
 const SEEDS: [u64; 4] = [0x0091_0001, 0x0091_0002, 0x0091_0003, 0x0091_0004];
 const STEP_CAP: u32 = 2_000;
@@ -1267,6 +1268,38 @@ pub(super) fn reconstruct_clause(subject: &str, context: &str, value: &str) -> O
     };
     let color = value_from(value)?;
     Some(fill(ASSERT_TRAIN[0], when_word(ctx), entity_word(entity), value_name(color), ""))
+}
+
+pub(super) fn surface_clauses(subject: &str, context: &str, value: &str) -> (Vec<String>, u64) {
+    let Some(entity) = entity_from(subject) else {
+        return (Vec::new(), 0);
+    };
+    let ctx = match context {
+        "clear_day" => Ctx::ClearDay,
+        "night" => Ctx::Night,
+        "overcast" => Ctx::Overcast,
+        "sunset" => Ctx::Sunset,
+        _ => return (Vec::new(), 0),
+    };
+    let Some(color) = value_from(value) else {
+        return (Vec::new(), 0);
+    };
+    let mut kept = Vec::new();
+    let mut validations = 0u64;
+    for template in ASSERT_TRAIN {
+        let clause = fill(template, when_word(ctx), entity_word(entity), value_name(color), "");
+        validations += 1;
+        let Some(ids) = rust_parse(&clause) else {
+            continue;
+        };
+        let Some((back_subject, back_context, Some(written))) = names_from_ids(ids) else {
+            continue;
+        };
+        if ids[0] == 0 && back_subject == subject && back_context == context && written == value {
+            kept.push(clause);
+        }
+    }
+    (kept, validations)
 }
 
 pub(super) fn names_from_ids(ids: [u32; 5]) -> Option<(&'static str, &'static str, Option<&'static str>)> {

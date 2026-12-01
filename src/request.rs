@@ -1,12 +1,12 @@
-//! v0.9.5.6 request path.
-//! A live request reads the current ledger once.
-//! Reload authorizes a saved key only while that record is still consistent,
-//! then reconstructs a fresh answer through the clause contract.
-//! It does not parse the saved sentence.
+//! v0.9.5.7 request path. The v0.9.5 series ends here.
+//! Reload reads a saved key, takes the current value, and calls reconstruct_clause.
+//! It does not parse the saved sentence and it does not parse the clause again.
 
-use super::reconstruct::{admit, admit_loaded, fresh_clause, reply, Admission, PROBES};
+use super::reconstruct::{admit, admit_loaded, reply_built, Admission, Built, PROBES};
+use super::reconstruct_clause;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -29,12 +29,16 @@ pub struct RequestReport {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct LoadNote {
     protocol_ok: bool,
+    parses: u64,
+    lookups: u64,
+    validations: u64,
     forwards: u64,
     opened_safetensors: bool,
-    reparses: u64,
-    authorized: usize,
     reconstructed: usize,
+    served: usize,
     stale: usize,
+    unspoken: usize,
+    invalid: usize,
     #[serde(skip)]
     answers: Vec<String>,
 }
@@ -45,12 +49,12 @@ pub fn run(dir: &Path) -> Result<RequestReport> {
 
 pub fn run_load(dir: &Path) -> Result<()> {
     let note = evaluate_load(dir)?;
-    println!("=== REQUEST LOAD === forwards {} safetensors {} reparses {} authorized {} reconstructed {} stale {}", note.forwards, note.opened_safetensors, note.reparses, note.authorized, note.reconstructed, note.stale);
+    println!("=== REQUEST LOAD === parses {} lookups {} validations {} forwards {} reconstructed {} served {} stale {} unspoken {} invalid {}", note.parses, note.lookups, note.validations, note.forwards, note.reconstructed, note.served, note.stale, note.unspoken, note.invalid);
     for answer in &note.answers {
         println!("  {answer}");
     }
     if note.protocol_ok {
-        println!("PASS: an authorized key was reconstructed from the current ledger. A failed contract was not an answer. The requests were not parsed again.");
+        println!("PASS: the restarted process returned one sentence per key. The saved sentence was not parsed. Inconsistent evidence was not called unspoken.");
         Ok(())
     } else {
         println!("FAIL: request reload");
@@ -82,11 +86,12 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
         Some(bytes) => super::verify::retained_from_bytes(bytes)?,
         None => std::collections::BTreeMap::new(),
     };
+    let mut built = Built::new();
     let mut admissions = Vec::new();
     let mut spoken = Vec::new();
     for sentence in PROBES {
-        let admission = admit_loaded(&loaded, sentence);
-        let line = reply(&admission);
+        let admission = admit_loaded(&loaded, sentence, &mut built);
+        let line = reply_built(&admission, &mut built);
         if line.status != admission.status || line.clause.is_some() != admission.eligible {
             anyhow::bail!("{sentence} admission and reply disagree");
         }
@@ -97,7 +102,8 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
     let path = dir.join("maslow_v0953_request.json");
     std::fs::write(&path, serde_json::to_string_pretty(&saved)?)?;
     let text = std::fs::read_to_string(&path)?;
-    let load = if spawn_load { spawn_reload(dir)? } else { evaluate_load(dir)? };
+    let expected = share(&admissions, &loaded).answers;
+    let (load, shown) = if spawn_load { spawn_reload(dir)? } else { let load = evaluate_load(dir)?; let shown = load.answers.clone(); (load, shown) };
     let after_language = std::fs::metadata(&language).ok().map(|meta| meta.len());
     let after_ledger = ledger.is_file().then(|| std::fs::read(&ledger)).transpose()?;
     let ledger_unchanged = before_ledger == after_ledger;
@@ -113,12 +119,17 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
         && load.protocol_ok
         && load.forwards == 0
         && !load.opened_safetensors
-        && load.reparses == 0
+        && load.parses == 0
         && load.stale == 0
-        && load.authorized == eligible
-        && load.reconstructed == load.authorized;
+        && load.unspoken == 0
+        && load.invalid == 0
+        && load.served == eligible
+        && load.lookups == load.reconstructed as u64
+        && load.validations == load.reconstructed as u64
+        && load.reconstructed == expected.len()
+        && shown == expected;
     let report = RequestReport { protocol_ok, eligible, refused, forwards: 0, opened_safetensors: false, ledger_unchanged, admissions };
-    print_report(&report, &spoken);
+    print_report(&report, &spoken, &built);
     Ok(report)
 }
 
@@ -133,56 +144,111 @@ fn evaluate_load(dir: &Path) -> Result<LoadNote> {
         }
     });
     let ledger = super::verify::open_ledger(dir)?;
-    let mut authorized = 0;
-    let mut reconstructed = 0;
-    let mut stale = 0;
-    let mut answers = Vec::new();
-    for admission in saved.admissions.iter().filter(|admission| admission.eligible) {
-        match ledger.get(&admission.key).filter(|fact| authorizes(fact, &admission.key)) {
-            Some(fact) => {
-                authorized += 1;
-                if let Some(clause) = fresh_clause(fact) {
-                    reconstructed += 1;
-                    answers.push(format!("{} -> {clause}", admission.key));
-                }
-            }
-            None => stale += 1,
-        }
-    }
+    let shared = share(&saved.admissions, &ledger);
     let note = LoadNote {
-        protocol_ok: sound && saved.note.contains("not stored") && !text.contains("consistent seeded:") && !text.contains("\"value\"") && !text.contains("\"clause\"") && authorized + stale == saved.admissions.iter().filter(|admission| admission.eligible).count() && reconstructed <= authorized,
-        forwards: 0,
+        protocol_ok: sound && saved.note.contains("not stored") && !text.contains("consistent seeded:") && !text.contains("\"value\"") && !text.contains("\"clause\"") && shared.parses == 0 && shared.forwards == 0 && shared.lookups == (shared.reconstructed + shared.stale + shared.unspoken + shared.invalid) as u64 && shared.validations == (shared.reconstructed + shared.unspoken) as u64,
+        parses: shared.parses,
+        lookups: shared.lookups,
+        validations: shared.validations,
+        forwards: shared.forwards,
         opened_safetensors: false,
-        reparses: 0,
-        authorized,
-        reconstructed,
-        stale,
-        answers,
+        reconstructed: shared.reconstructed,
+        served: shared.served,
+        stale: shared.stale,
+        unspoken: shared.unspoken,
+        invalid: shared.invalid,
+        answers: shared.answers,
     };
     std::fs::write(dir.join("maslow_v0953_load.json"), serde_json::to_string_pretty(&note)?)?;
     Ok(note)
 }
 
-fn authorizes(fact: &super::verify::Retained, key: &str) -> bool {
+struct Shared {
+    parses: u64,
+    lookups: u64,
+    validations: u64,
+    forwards: u64,
+    reconstructed: usize,
+    served: usize,
+    stale: usize,
+    unspoken: usize,
+    invalid: usize,
+    answers: Vec<String>,
+}
+
+fn share(admissions: &[Admission], ledger: &BTreeMap<String, super::verify::Retained>) -> Shared {
+    let mut seen: BTreeMap<String, &'static str> = BTreeMap::new();
+    let mut answers = Vec::new();
+    let mut lookups = 0u64;
+    let mut validations = 0u64;
+    let mut reconstructed = 0usize;
+    let mut served = 0usize;
+    let mut stale = 0usize;
+    let mut unspoken = 0usize;
+    let mut invalid = 0usize;
+    for admission in admissions.iter().filter(|admission| admission.eligible) {
+        if let Some(kind) = seen.get(&admission.key) {
+            if *kind == "reconstructed" {
+                served += 1;
+            }
+            continue;
+        }
+        lookups += 1;
+        let kind = match ledger.get(&admission.key) {
+            Some(fact) if fact.status == "consistent" && structure_matches(fact, &admission.key) => {
+                validations += 1;
+                match reconstruct_clause(&fact.subject, &fact.context, &fact.value) {
+                    Some(clause) => {
+                        reconstructed += 1;
+                        served += 1;
+                        answers.push(format!("{} -> {clause}", admission.key));
+                        "reconstructed"
+                    }
+                    None => {
+                        unspoken += 1;
+                        "unspoken"
+                    }
+                }
+            }
+            Some(fact) if fact.status == "consistent" => {
+                invalid += 1;
+                "invalid"
+            }
+            _ => {
+                stale += 1;
+                "stale"
+            }
+        };
+        seen.insert(admission.key.clone(), kind);
+    }
+    Shared { parses: 0, lookups, validations, forwards: 0, reconstructed, served, stale, unspoken, invalid, answers }
+}
+
+fn structure_matches(fact: &super::verify::Retained, key: &str) -> bool {
     let Some((subject, context)) = key.split_once('|') else {
         return false;
     };
-    fact.status == "consistent" && fact.relation == "typical_color" && fact.subject == subject && fact.context == context
+    fact.relation == "typical_color" && fact.subject == subject && fact.context == context
 }
 
-fn spawn_reload(dir: &Path) -> Result<LoadNote> {
+fn spawn_reload(dir: &Path) -> Result<(LoadNote, Vec<String>)> {
     let output = std::process::Command::new(std::env::current_exe()?).arg("request").arg("load").current_dir(dir).output()?;
     if !output.status.success() {
         anyhow::bail!("request reload failed: {}", String::from_utf8_lossy(&output.stderr));
     }
-    println!("{}", String::from_utf8_lossy(&output.stdout));
-    Ok(serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0953_load.json"))?)?)
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    println!("{stdout}");
+    let shown = stdout.lines().filter_map(|line| {
+        let line = line.trim();
+        if line.contains(" -> ") && !line.contains("REFUSE") { Some(line.to_string()) } else { None }
+    }).collect();
+    Ok((serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0953_load.json"))?)?, shown))
 }
 
-fn print_report(report: &RequestReport, spoken: &[super::reconstruct::Line]) {
-    println!("=== REQUEST v0.9.5.6 ===");
-    println!("Eligible: {}. Refused: {}. Forwards: {}. Safetensors: {}. Ledger unchanged: {}.", report.eligible, report.refused, report.forwards, report.opened_safetensors, report.ledger_unchanged);
-    println!("A live request uses the current ledger. A saved admission answers later only while that key is still consistent.");
+fn print_report(report: &RequestReport, spoken: &[super::reconstruct::Line], built: &Built) {
+    println!("=== REQUEST v0.9.5.7 ===");
+    println!("Eligible: {}. Refused: {}. Parses: {}. Lookups: {}. Validations: {}. Forwards: 0. Safetensors: {}. Ledger unchanged: {}.", report.eligible, report.refused, built.parses, built.lookups, built.validations, report.opened_safetensors, report.ledger_unchanged);
+    println!("A live request parses each sentence. One ledger snapshot reconstructs each key once. The reader stayed dormant.");
     for line in spoken {
         println!("  {} -> {}", line.sentence, line.response);
     }
@@ -254,9 +320,14 @@ mod tests {
         std::fs::write(dir.join("maslow_v095_facts.json"), orange).unwrap();
         let unspoken = evaluate_load(&dir).unwrap();
         assert!(unspoken.protocol_ok);
-        assert_eq!(unspoken.reparses, 0);
-        assert_eq!(unspoken.authorized, report.eligible);
+        assert_eq!(unspoken.parses, 0);
+        assert_eq!(unspoken.lookups, 1);
+        assert_eq!(unspoken.validations, 1);
+        assert_eq!(unspoken.forwards, 0);
         assert_eq!(unspoken.reconstructed, 0);
+        assert_eq!(unspoken.served, 0);
+        assert_eq!(unspoken.unspoken, 1);
+        assert_eq!(unspoken.invalid, 0);
         assert!(unspoken.answers.is_empty());
         assert_eq!(unspoken.stale, 0);
         let load_text = std::fs::read_to_string(dir.join("maslow_v0953_load.json")).unwrap();
@@ -265,19 +336,27 @@ mod tests {
         super::super::verify::invalidate(&dir, "sky|clear_day").unwrap();
         let note = evaluate_load(&dir).unwrap();
         assert!(note.protocol_ok);
-        assert_eq!(note.reparses, 0);
-        assert_eq!(note.authorized, 0);
+        assert_eq!(note.parses, 0);
+        assert_eq!(note.lookups, 1);
+        assert_eq!(note.validations, 0);
+        assert_eq!(note.forwards, 0);
         assert_eq!(note.reconstructed, 0);
-        assert_eq!(note.stale, report.eligible);
+        assert_eq!(note.unspoken, 0);
+        assert_eq!(note.invalid, 0);
+        assert_eq!(note.stale, 1);
         let kept = std::fs::read_to_string(dir.join("maslow_v0953_request.json")).unwrap();
         assert!(kept.contains("\"eligible\": true"));
         assert!(!kept.contains("day sky is orange"));
         std::fs::remove_file(dir.join("maslow_v095_facts.json")).unwrap();
         let missing = evaluate_load(&dir).unwrap();
-        assert_eq!(missing.authorized, 0);
+        assert_eq!(missing.parses, 0);
+        assert_eq!(missing.lookups, 1);
+        assert_eq!(missing.validations, 0);
         assert_eq!(missing.reconstructed, 0);
-        assert_eq!(missing.stale, report.eligible);
-        assert_eq!(missing.reparses, 0);
+        assert_eq!(missing.unspoken, 0);
+        assert_eq!(missing.invalid, 0);
+        assert_eq!(missing.stale, 1);
+        assert_eq!(missing.forwards, 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

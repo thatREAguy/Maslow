@@ -790,7 +790,7 @@ fn main() -> anyhow::Result<()> {
         },
         Some("compile") => cmd_compile(),
         Some("recall") => cmd_recall(),
-        Some("reconstruct") => cmd_reconstruct(),
+        Some("surfaces") => maslow::compiler::run_surfaces(std::path::Path::new(".")),
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -831,6 +831,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe recall \"color of day sky\"");
             println!("  maslow.exe reconstruct");
             println!("  maslow.exe reconstruct \"day grass color?\"");
+            println!("  maslow.exe surfaces");
             println!("  maslow.exe verify");
             println!("  maslow.exe verify load");
             println!("  maslow.exe verify invalidate sun|clear_day");

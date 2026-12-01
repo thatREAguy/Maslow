@@ -56,6 +56,7 @@ pub use fields::run_verify_load;
 pub use fields::invalidate_fact;
 pub use fields::run_reconstruct;
 pub use fields::reconstruct_sentence;
+pub use fields::run_surfaces;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
