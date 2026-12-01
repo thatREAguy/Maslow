@@ -663,9 +663,8 @@ fn cmd_verify_invalidate() -> anyhow::Result<()> {
     Ok(())
 }
 fn cmd_recall() -> anyhow::Result<()> {
-    let facts = std::env::args().nth(2).ok_or_else(|| anyhow::anyhow!("usage: maslow recall <structures.json> \"color of day sky\""))?;
-    let sentence = std::env::args().nth(3).ok_or_else(|| anyhow::anyhow!("usage: maslow recall <structures.json> \"color of day sky\""))?;
-    maslow::compiler::recall_sentence(Path::new("."), Path::new(&facts), &sentence)?;
+    let sentence = std::env::args().nth(2).ok_or_else(|| anyhow::anyhow!("usage: maslow recall \"color of day sky\""))?;
+    maslow::compiler::recall_sentence(Path::new("."), &sentence)?;
     Ok(())
 }
 fn cmd_operation_load() -> anyhow::Result<()> {
@@ -817,7 +816,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe request");
             println!("  maslow.exe request load");
             println!("  maslow.exe compile \"day sky is not green\"");
-            println!("  maslow.exe recall maslow_v0947_structures.json \"color of day sky\"");
+            println!("  maslow.exe recall \"color of day sky\"");
             println!("  maslow.exe verify");
             println!("  maslow.exe verify load");
             println!("  maslow.exe verify invalidate sun|clear_day");

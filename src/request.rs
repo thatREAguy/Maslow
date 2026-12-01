@@ -24,8 +24,6 @@ const PROBES: &[(&str, bool)] = &[
     ("the sky is blue", false),
 ];
 
-const RELOAD_MISS: &str = "what day sky";
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Reading {
     pub sentence: String,
@@ -42,7 +40,6 @@ pub struct Reading {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Store {
     note: String,
-    facts: BTreeMap<String, String>,
     readings: Vec<Reading>,
     neural_forwards: u64,
     opened_checkpoint: bool,
@@ -106,21 +103,20 @@ pub fn compile_sentence(dir: &Path, sentence: &str) -> Result<Reading> {
     Ok(reading)
 }
 
-pub fn recall_sentence(dir: &Path, facts_path: &Path, sentence: &str) -> Result<Reading> {
-    let facts = read_facts(facts_path)?;
+pub fn recall_sentence(dir: &Path, sentence: &str) -> Result<Reading> {
+    let facts = super::verify::consistent_colors(dir)?;
     let reading = decide_sentence(dir, sentence, &facts)?;
     match &reading.answer {
         Some(color) => println!("{color}"),
         None => println!("MISS"),
     }
-    let _ = dir;
     Ok(reading)
 }
 
 fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
     let language = dir.join("maslow_language.safetensors");
     let before = std::fs::metadata(&language).ok().map(|meta| meta.len());
-    let original = read_facts(&dir.join("maslow_v0947_structures.json")).unwrap_or_default();
+    let served = super::verify::consistent_colors(dir)?;
     let mut readings = Vec::new();
     let mut refusals = Vec::new();
     for (sentence, expect_parsed) in PROBES {
@@ -131,14 +127,14 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
         if parsed.is_none() {
             refusals.push((*sentence).to_string());
         } else {
-            readings.push(from_ids(sentence, "seeded", parsed.unwrap(), &original));
+            readings.push(from_ids(sentence, "seeded", parsed.unwrap(), &served));
         }
     }
     let (neural_ids, neural_forwards, opened_checkpoint, gate_credits) = read_refusals(dir, &refusals)?;
     for (sentence, ids) in refusals.iter().zip(neural_ids) {
         let source = if opened_checkpoint { "neural" } else { "unanswered" };
         readings.push(match ids {
-            Some(ids) => from_ids(sentence, source, ids, &original),
+            Some(ids) => from_ids(sentence, source, ids, &served),
             None => proposal(sentence, source),
         });
     }
@@ -150,8 +146,7 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
     let refused_stores = readings.iter().filter(|reading| reading.refused_store).count();
     let proposals_ok = readings.iter().filter(|reading| reading.source != "seeded").all(|reading| reading.answer.is_none() && !reading.kept && reading.evidence == "unverified");
     let store = Store {
-        note: "a neural proposal is not an answer; a value is a stored fact, not the answer key".into(),
-        facts: original.clone(),
+        note: "a neural proposal is not an answer; a stored answer comes from the ledger".into(),
         readings: readings.clone(),
         neural_forwards,
         opened_checkpoint,
@@ -159,9 +154,9 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
     std::fs::write(dir.join("maslow_v09410_readings.json"), serde_json::to_string_pretty(&store)?)?;
     let load = if spawn_load { spawn_reload(dir)? } else { evaluate_load(dir)? };
     let after = std::fs::metadata(&language).ok().map(|meta| meta.len());
-    let query_ok = readings.iter().filter(|reading| reading.source == "seeded" && reading.operation == "query").all(|reading| reading.answer.as_deref() == original.get(&reading.key).map(String::as_str));
-    let assert_ok = readings.iter().filter(|reading| reading.source == "seeded" && reading.operation == "assert").all(|reading| reading.kept == (original.get(&reading.key).map(String::as_str) == Some(reading.written.as_str())));
-    let negate_ok = readings.iter().filter(|reading| reading.source == "seeded" && reading.operation == "negate").all(|reading| negation_holds(reading, &original));
+    let query_ok = readings.iter().filter(|reading| reading.source == "seeded" && reading.operation == "query").all(|reading| reading.answer.as_deref() == served.get(&reading.key).map(String::as_str));
+    let assert_ok = readings.iter().filter(|reading| reading.source == "seeded" && reading.operation == "assert").all(|reading| reading.kept == (served.get(&reading.key).map(String::as_str) == Some(reading.written.as_str())));
+    let negate_ok = readings.iter().filter(|reading| reading.source == "seeded" && reading.operation == "negate").all(|reading| negation_holds(reading, &served));
     let protocol_ok = before == after
         && false_stores == 0
         && query_ok
@@ -175,9 +170,8 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
         && load.protocol_ok
         && !load.interprets_sentences
         && load.forwards == 0
-        && !load.opened_safetensors
-        && store.facts == original;
-    let report = RequestReport { protocol_ok, seeded, neural, unanswered, neural_forwards, opened_checkpoint, facts: original.len(), false_stores, kept, refused_stores, gate_credits, readings, load };
+        && !load.opened_safetensors;
+    let report = RequestReport { protocol_ok, seeded, neural, unanswered, neural_forwards, opened_checkpoint, facts: served.len(), false_stores, kept, refused_stores, gate_credits, readings, load };
     std::fs::write(dir.join("maslow_v09410_experience.json"), serde_json::to_string_pretty(&report)?)?;
     print_report(&report);
     Ok(report)
@@ -307,28 +301,15 @@ fn fields_of(ids: [u32; 5]) -> (String, String, String) {
     (operation.into(), format!("{entity}|{context}"), written.into())
 }
 
-fn read_facts(path: &Path) -> Result<BTreeMap<String, String>> {
-    if !path.is_file() {
-        return Ok(BTreeMap::new());
-    }
-    let file: FactsFile = serde_json::from_str(&std::fs::read_to_string(path)?)?;
-    Ok(file.facts)
-}
-
 fn evaluate_load(dir: &Path) -> Result<LoadNote> {
     let store: Store = serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v09410_readings.json"))?)?;
-    let answered = store.readings.iter().filter(|reading| reading.kept && reading.answer.is_some()).filter(|reading| lookup(&store.readings, &reading.sentence).and_then(|found| found.answer.as_deref()) == reading.answer.as_deref()).count();
-    let missed = usize::from(lookup(&store.readings, RELOAD_MISS).is_none());
-    let facts_ok = store.facts.iter().all(|(key, value)| {
-        store.readings.iter().filter(|reading| reading.source == "seeded" && reading.operation == "query" && reading.key == *key).all(|reading| lookup(&store.readings, &reading.sentence).and_then(|found| found.answer.as_deref()) == Some(value.as_str()))
-    });
-    let note = LoadNote { protocol_ok: store.note.contains("not an answer") && missed == 1 && facts_ok && answered == store.readings.iter().filter(|reading| reading.kept && reading.answer.is_some()).count(), forwards: 0, opened_safetensors: false, interprets_sentences: false, answered, missed };
+    let served = super::verify::consistent_colors(dir)?;
+    let answered = store.readings.iter().filter(|reading| reading.source == "seeded" && reading.operation == "query" && reading.answer.is_some()).filter(|reading| served.get(&reading.key).map(String::as_str) == reading.answer.as_deref()).count();
+    let missed = usize::from(served.get("sky|night").is_none());
+    let facts_ok = store.readings.iter().filter(|reading| reading.source == "seeded" && reading.operation == "query").all(|reading| reading.answer.as_deref() == served.get(&reading.key).map(String::as_str));
+    let note = LoadNote { protocol_ok: store.note.contains("comes from the ledger") && missed == 1 && facts_ok && answered == store.readings.iter().filter(|reading| reading.source == "seeded" && reading.operation == "query" && reading.answer.is_some()).count(), forwards: 0, opened_safetensors: false, interprets_sentences: false, answered, missed };
     std::fs::write(dir.join("maslow_v09410_load.json"), serde_json::to_string_pretty(&note)?)?;
     Ok(note)
-}
-
-fn lookup<'a>(readings: &'a [Reading], sentence: &str) -> Option<&'a Reading> {
-    readings.iter().find(|reading| reading.sentence == sentence && reading.kept)
 }
 
 fn spawn_reload(dir: &Path) -> Result<LoadNote> {
@@ -341,10 +322,10 @@ fn spawn_reload(dir: &Path) -> Result<LoadNote> {
 }
 
 fn print_report(report: &RequestReport) {
-    println!("=== REQUEST v0.9.4.10 ===");
+    println!("=== REQUEST v0.9.5.1 ===");
     println!("Seeded readings: {}. Neural proposals: {}. Unanswered: {}. Neural forwards: {}. Gate credits: {}. Checkpoint opened: {}.", report.seeded, report.neural, report.unanswered, report.neural_forwards, report.gate_credits, report.opened_checkpoint);
-    println!("Stored facts read: {}. False stores: {}. Kept readings: {}. Refused assertions: {}.", report.facts, report.false_stores, report.kept, report.refused_stores);
-    println!("A neural proposal is not an answer. The allowed map is not read. v0.9.4.7 stays the leading reader.");
+    println!("Ledger answers: {}. False stores: {}. Kept readings: {}. Refused assertions: {}.", report.facts, report.false_stores, report.kept, report.refused_stores);
+    println!("A stored answer comes from the ledger. The old fact table is not read. A neural proposal is not an answer.");
     for reading in &report.readings {
         let answer = reading.answer.clone().unwrap_or_else(|| "MISS".into());
         println!("  {} [{}] {} {} {} -> {answer}", reading.sentence, reading.source, reading.evidence, reading.operation, reading.key);
@@ -379,7 +360,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("maslow_language.safetensors"), b"sky-checkpoint").unwrap();
-        std::fs::write(dir.join("maslow_v0947_structures.json"), r#"{"seed":1,"note":"lookup","facts":{"sky|clear_day":"orange"},"allowed":{"sky|clear_day":"blue"}}"#).unwrap();
+        std::fs::write(dir.join("maslow_v0947_structures.json"), r#"{"seed":1,"note":"lookup","facts":{"sky|clear_day":"blue"},"allowed":{"sky|clear_day":"blue"}}"#).unwrap();
+        std::fs::write(dir.join("maslow_v095_facts.json"), r#"{"note":"a retained value is not a verified fact; the answer key was not read","facts":{"sky|clear_day":{"subject":"sky","relation":"typical_color","context":"clear_day","value":"orange","provenance":"test","status":"consistent","evidence":[]}},"ignored_evidence":[]}"#).unwrap();
         let report = run_inner(&dir, false).unwrap();
         assert!(report.protocol_ok, "protocol failed");
         assert_eq!(report.neural_forwards, 0);
@@ -405,7 +387,7 @@ mod tests {
         assert!(!contradicts.kept);
         assert!(!valid_ir([0, 0, 1, 0, 0]));
         let stored: FactsFile = serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0947_structures.json")).unwrap()).unwrap();
-        assert_eq!(stored.facts.get("sky|clear_day").map(String::as_str), Some("orange"));
+        assert_eq!(stored.facts.get("sky|clear_day").map(String::as_str), Some("blue"));
         assert_eq!(stored.facts.len(), 1);
         assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
         assert!(!dir.join("maslow_v0948_experience.json").exists());
@@ -432,6 +414,7 @@ mod tests {
         assert!(report.gate_credits > 0);
         assert!(report.readings.iter().filter(|reading| reading.source == "neural").all(|reading| reading.answer.is_none() && !reading.kept && reading.evidence == "unverified"));
         assert_eq!(std::fs::metadata(dir.join("maslow_v0947_00000001_val.safetensors")).unwrap().len(), before);
+        assert!(!dir.join("maslow_v095_facts.json").exists());
         let stored: FactsFile = serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0947_structures.json")).unwrap()).unwrap();
         assert_eq!(stored.facts.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
