@@ -8,7 +8,7 @@ Maslow is a public research project in Rust. It studies a budget-aware hierarchi
 
 ## Quick start
 
-Rust 1.85 or later is required. From the repository root:
+Rust 1.85 or later is required (the minimum supported version, tested in CI). From the repository root:
 
 ```
 cargo test --release -- --test-threads=1
@@ -25,7 +25,7 @@ cargo run --release -- recall "day grass color?"
 cargo run --release -- recall "day sky color?"
 ```
 
-`verify` reads `maslow_v0947_structures.json` once, when `maslow_v095_facts.json` does not already exist, and writes a ledger in the current directory. `recall` answers only from consistent ledger values. On that example table, a real run of the release binary produced:
+`verify` reads `maslow_v0947_structures.json` once, when `maslow_v095_facts.json` does not already exist, and writes a ledger in the current directory. It does not load weights. `recall` answers a recognized query from the grammar and from consistent ledger values, without loading weights. Unrecognized wording can activate the neural reader if a v0.9.4.7 checkpoint is present; that reading is an unverified proposal, and it cannot answer or be stored. The example queries below are recognized by the grammar, so no weights are loaded. On that example table, a real run of the release binary produced:
 
 ```
 === VERIFY v0.9.5.1 ===
@@ -56,13 +56,13 @@ A full `maslow local` run trains the leading reader and writes its own structure
 
 The gate decides whether a specialist may run, and unloads it when it should be dormant. The language specialist is a from-scratch Candle `TinyTransformer` (width 64, byte vocabulary 256, maximum sequence length 32, 4 heads, 84,800 parameters, locked in tests). The typed compiler used by later experiments has 69,915 parameters, or 70,235 with role vectors; v0.9.4.7 (`maslow local`) is the leading reader.
 
-From v0.9.4.9, a seeded grammar answers a sentence it recognizes. Weights are used only after a grammar refusal, and only as a proposal. v0.9.4.10 keeps that proposal from becoming an answer. v0.9.5.1 stores answers in a ledger (`maslow_v095_facts.json`) rather than in the old fact table. The planning specialist and the Doctor, Lawyer, and Librarian domain brains are still stubs.
+From v0.9.4.9, a seeded grammar answers a sentence it recognizes. Unrecognized wording can activate the neural reader; that reading is only an unverified proposal and cannot answer or be stored (v0.9.4.10). v0.9.5.1 stores answers in a ledger (`maslow_v095_facts.json`) rather than in the old fact table. v0.9.5.2 reconstructs a consistent query into the grammar slot `{w} {e} is {v}` and refuses every other request without loading weights (`maslow reconstruct`). The planning specialist and the Doctor, Lawyer, and Librarian domain brains are still stubs. The implemented networks use FP32; quantization is a possible future optimization.
 
 Details are in [MODEL_CARD.md](MODEL_CARD.md). `ARCHITECTURE.md` and `NEXT_PHASE.md` describe earlier phases.
 
 ## Project status
 
-The locked research tip is **v0.9.5.1**: one ledger. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.9.5.1.md`.
+The locked research tip is **v0.9.5.2**: structural reconstruction. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.9.5.2.md`.
 
 Language training is in progress. Model weights, checkpoints, and runtime experience or structure files are not committed.
 
@@ -80,6 +80,11 @@ Weights are trained from scratch in this repository, on corpora written for Masl
 
 Current work is language training toward a public weight release under Apache-2.0. The locked experiment record is the `SCOPE_v*.md` files. [NEXT_PHASE.md](NEXT_PHASE.md) is an earlier planning note; it is not a schedule.
 
+
+## Versioning
+
+The Cargo package version is `0.1.0` (`Cargo.toml`). Research milestone versions, such as v0.9.5.2, are recorded in the `SCOPE_v*.md` files and in [CHANGELOG.md](CHANGELOG.md). Those two series are independent; a research lock does not bump the crate version.
+
 ## Citation
 
 Please cite this repository if you use it. Metadata is in [CITATION.cff](CITATION.cff).
@@ -91,7 +96,7 @@ Please cite this repository if you use it. Metadata is in [CITATION.cff](CITATIO
   year   = {2026},
   url    = {https://github.com/thatREAguy/Maslow},
   license = {Apache-2.0},
-  version = {0.9.5.1}
+  version = {0.9.5.2}
 }
 ```
 

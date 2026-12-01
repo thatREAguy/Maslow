@@ -1,4 +1,4 @@
-<!-- This document describes an earlier project phase. The language specialist is now a custom Candle TinyTransformer. The locked research record is in the SCOPE_v*.md files. The current tip is v0.9.5.1. -->
+<!-- This document describes an earlier project phase. The language specialist is now a custom Candle TinyTransformer. The locked research record is in the SCOPE_v*.md files. The current tip is v0.9.5.2. -->
 
 # Next Phase: True Model Implementation
 
