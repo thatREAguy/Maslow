@@ -38,6 +38,8 @@ pub use typed::run_join_load;
 pub use typed::run_reader;
 pub use typed::run_serve;
 pub use typed::serve_sentence;
+pub use typed::run_learn;
+pub use typed::run_learn_load;
 
 #[path = "typed.rs"]
 mod typed;

@@ -222,6 +222,9 @@ fn ledger_from(retained: &BTreeMap<String, String>) -> Ledger {
 
 fn apply_evidence(ledger: &mut Ledger) {
     for fact in ledger.facts.values_mut() {
+        if fact.provenance == "entered" {
+            continue;
+        }
         fact.evidence.clear();
     }
     for sentence in EVIDENCE {
@@ -242,7 +245,7 @@ fn apply_evidence(ledger: &mut Ledger) {
         fact.evidence.push(Evidence { sentence: (*sentence).into(), agrees: color == fact.value, color });
     }
     for fact in ledger.facts.values_mut() {
-        if fact.status == "invalid" {
+        if fact.provenance == "entered" || fact.status == "invalid" {
             continue;
         }
         let colors: Vec<&str> = fact.evidence.iter().map(|item| item.color.as_str()).collect();
@@ -402,18 +405,21 @@ mod tests {
         assert!(report.retrievals.iter().any(|row| row.key == "coal|clear_day" && row.result == "REFUSE"));
         std::fs::write(dir.join("maslow_v0947_structures.json"), r#"{"facts":{"sky|clear_day":"orange"},"allowed":{"sky|clear_day":"orange"}}"#).unwrap();
         invalidate(&dir, "sun|clear_day").unwrap();
+        assert_eq!(enter_color(&dir, "coal", "sunset", "black", "coal appears black by sunset").unwrap(), "entered");
         let again = run_inner(&dir, false).unwrap();
         assert!(again.protocol_ok, "second protocol failed");
         let ledger: Ledger = serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v095_facts.json")).unwrap()).unwrap();
         assert_eq!(ledger.facts["sky|clear_day"].value, "blue");
         assert_eq!(ledger.facts["sun|clear_day"].status, "invalid");
+        assert_eq!(ledger.facts["coal|sunset"].status, "consistent");
+        assert_eq!(ledger.facts["coal|sunset"].value, "black");
         assert!(again.retrievals.iter().any(|row| row.key == "sun|clear_day" && row.result == "REFUSE"));
         let saved = std::fs::read(dir.join("maslow_v095_facts.json")).unwrap();
         std::fs::write(dir.join("maslow_v095_facts.json"), b"{").unwrap();
         assert!(run_inner(&dir, false).is_err());
         assert_eq!(std::fs::read(dir.join("maslow_v095_facts.json")).unwrap(), b"{");
         std::fs::write(dir.join("maslow_v095_facts.json"), saved).unwrap();
-        assert!(ledger.facts.values().all(|fact| fact.provenance.starts_with("maslow_v0947_structures.json")));
+        assert!(ledger.facts.iter().all(|(key, fact)| key == "coal|sunset" || fact.provenance.starts_with("maslow_v0947_structures.json")));
         assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
         assert!(!dir.join("maslow_v0949_experience.json").exists());
         let _ = std::fs::remove_dir_all(&dir);

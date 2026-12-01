@@ -31,6 +31,9 @@ mod reader;
 #[path = "serve.rs"]
 mod serve;
 
+#[path = "learn.rs"]
+mod learn;
+
 pub use request::compile_sentence;
 pub use request::recall_sentence;
 pub use request::run as run_request;
@@ -45,6 +48,8 @@ pub use join::run_load as run_join_load;
 pub use reader::run as run_reader;
 pub use serve::run as run_serve;
 pub use serve::sentence as serve_sentence;
+pub use learn::run as run_learn;
+pub use learn::run_load as run_learn_load;
 
 const SEEDS: [u64; 4] = [0x0091_0001, 0x0091_0002, 0x0091_0003, 0x0091_0004];
 const STEP_CAP: u32 = 2_000;

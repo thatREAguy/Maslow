@@ -801,6 +801,13 @@ fn main() -> anyhow::Result<()> {
                 maslow::compiler::run_serve(std::path::Path::new("."))
             }
         }
+        Some("learn") => {
+            if std::env::args().nth(2).as_deref() == Some("load") {
+                maslow::compiler::run_learn_load(std::path::Path::new("."))
+            } else {
+                maslow::compiler::run_learn(std::path::Path::new("."))
+            }
+        }
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -844,6 +851,8 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe join");
             println!("  maslow.exe reader");
             println!("  maslow.exe serve");
+            println!("  maslow.exe learn");
+            println!("  maslow.exe learn load");
             println!("  maslow.exe serve \"coal holds black night\"");
             println!("  maslow.exe verify");
             println!("  maslow.exe verify load");
