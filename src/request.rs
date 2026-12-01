@@ -3,7 +3,7 @@
 //! The filled sentence is printed. The saved record does not keep it.
 //! The reader stays dormant.
 
-use super::reconstruct::{admit, speak, Admission, PROBES};
+use super::reconstruct::{admit, admit_loaded, reply, Admission, PROBES};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -30,7 +30,7 @@ struct LoadNote {
     protocol_ok: bool,
     forwards: u64,
     opened_safetensors: bool,
-    interprets_sentences: bool,
+    reparses: u64,
     eligible: usize,
 }
 
@@ -40,9 +40,9 @@ pub fn run(dir: &Path) -> Result<RequestReport> {
 
 pub fn run_load(dir: &Path) -> Result<()> {
     let note = evaluate_load(dir)?;
-    println!("=== REQUEST LOAD === forwards {} safetensors {} interprets_sentences {} eligible {}", note.forwards, note.opened_safetensors, note.interprets_sentences, note.eligible);
+    println!("=== REQUEST LOAD === forwards {} safetensors {} reparses {} eligible {}", note.forwards, note.opened_safetensors, note.reparses, note.eligible);
     if note.protocol_ok {
-        println!("PASS: reload admitted the stored requests again. No sentence was stored.");
+        println!("PASS: reload used the saved admission. It did not parse the requests again.");
         Ok(())
     } else {
         println!("FAIL: request reload");
@@ -58,13 +58,9 @@ pub fn compile_sentence(dir: &Path, sentence: &str) -> Result<()> {
 
 pub fn recall_sentence(dir: &Path, sentence: &str) -> Result<()> {
     let admission = admit(dir, sentence)?;
-    if !admission.eligible {
-        println!("MISS");
-        return Ok(());
-    }
-    match super::verify::retained_fact(dir, &admission.key)? {
-        Some(fact) => println!("{}", fact.value),
-        None => println!("MISS"),
+    match admission.value {
+        Some(value) if admission.eligible => println!("{value}"),
+        _ => println!("MISS"),
     }
     Ok(())
 }
@@ -74,11 +70,15 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
     let ledger = dir.join("maslow_v095_facts.json");
     let before_language = std::fs::metadata(&language).ok().map(|meta| meta.len());
     let before_ledger = ledger.is_file().then(|| std::fs::read(&ledger)).transpose()?;
+    let loaded = match &before_ledger {
+        Some(bytes) => super::verify::retained_from_bytes(bytes)?,
+        None => std::collections::BTreeMap::new(),
+    };
     let mut admissions = Vec::new();
     let mut spoken = Vec::new();
     for sentence in PROBES {
-        let admission = admit(dir, sentence)?;
-        let line = speak(dir, sentence)?;
+        let admission = admit_loaded(&loaded, sentence);
+        let line = reply(&admission);
         if line.status != admission.status || line.clause.is_some() != admission.eligible {
             anyhow::bail!("{sentence} admission and reply disagree");
         }
@@ -105,7 +105,7 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
         && load.protocol_ok
         && load.forwards == 0
         && !load.opened_safetensors
-        && !load.interprets_sentences
+        && load.reparses == 0
         && load.eligible == eligible;
     let report = RequestReport { protocol_ok, eligible, refused, forwards: 0, opened_safetensors: false, ledger_unchanged, admissions };
     print_report(&report, &spoken);
@@ -115,22 +115,19 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
 fn evaluate_load(dir: &Path) -> Result<LoadNote> {
     let text = std::fs::read_to_string(dir.join("maslow_v0953_request.json"))?;
     let saved: Saved = serde_json::from_str(&text)?;
-    let mut eligible = 0;
-    let mut matched = true;
-    for admission in &saved.admissions {
-        let again = admit(dir, &admission.sentence)?;
-        if again != *admission {
-            matched = false;
+    let eligible = saved.admissions.iter().filter(|admission| admission.eligible).count();
+    let sound = saved.admissions.iter().all(|admission| {
+        if admission.eligible {
+            admission.status == "consistent" && admission.key.contains('|')
+        } else {
+            admission.status != "consistent"
         }
-        if again.eligible {
-            eligible += 1;
-        }
-    }
+    });
     let note = LoadNote {
-        protocol_ok: matched && saved.note.contains("not stored") && !text.contains("consistent seeded:") && eligible == saved.admissions.iter().filter(|admission| admission.eligible).count(),
+        protocol_ok: sound && saved.note.contains("not stored") && !text.contains("consistent seeded:") && !text.contains("\"value\"") && !text.contains("\"clause\""),
         forwards: 0,
         opened_safetensors: false,
-        interprets_sentences: false,
+        reparses: 0,
         eligible,
     };
     std::fs::write(dir.join("maslow_v0953_load.json"), serde_json::to_string_pretty(&note)?)?;
@@ -147,7 +144,7 @@ fn spawn_reload(dir: &Path) -> Result<LoadNote> {
 }
 
 fn print_report(report: &RequestReport, spoken: &[super::reconstruct::Line]) {
-    println!("=== REQUEST v0.9.5.3 ===");
+    println!("=== REQUEST v0.9.5.4 ===");
     println!("Eligible: {}. Refused: {}. Forwards: {}. Safetensors: {}. Ledger unchanged: {}.", report.eligible, report.refused, report.forwards, report.opened_safetensors, report.ledger_unchanged);
     println!("Interpret, key, admit, retrieve, reconstruct. The sentence is printed and not stored. The reader stayed dormant.");
     for line in spoken {
@@ -197,8 +194,8 @@ mod tests {
         assert_eq!(sky.key, known.key);
         assert_eq!(sky.operation, known.operation);
         assert!(known.eligible);
-        let spoken = speak(&dir, "color of day sky").unwrap();
-        let also = speak(&dir, "is day sky known").unwrap();
+        let spoken = super::super::reconstruct::speak(&dir, "color of day sky").unwrap();
+        let also = super::super::reconstruct::speak(&dir, "is day sky known").unwrap();
         assert_eq!(spoken.response, "consistent seeded: day sky is orange");
         assert_eq!(spoken.clause, also.clause);
         let text = std::fs::read_to_string(dir.join("maslow_v0953_request.json")).unwrap();
@@ -217,6 +214,11 @@ mod tests {
         assert_eq!(stored["facts"]["sky|clear_day"], "blue");
         assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
         assert_eq!(std::fs::read(dir.join("maslow_v095_facts.json")).unwrap(), before);
+        std::fs::remove_file(dir.join("maslow_v095_facts.json")).unwrap();
+        let note = evaluate_load(&dir).unwrap();
+        assert!(note.protocol_ok);
+        assert_eq!(note.reparses, 0);
+        assert_eq!(note.eligible, report.eligible);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

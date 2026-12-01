@@ -1,10 +1,12 @@
-//! v0.9.5.3 admission.
-//! One check interprets a request, keys it, and admits a consistent query.
-//! The filled sentence is spoken. It is not written.
+//! v0.9.5.4 admission.
+//! One check reads the ledger once and keeps the validated record.
+//! The formatter speaks from that record. It does not parse or read again.
 
 use super::{names_from_ids, reconstruct_clause, rust_parse};
+use super::verify::Retained;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 pub(super) const PROBES: &[&str] = &[
@@ -36,6 +38,9 @@ pub struct Admission {
     pub key: String,
     pub status: String,
     pub eligible: bool,
+    /// Retrieved while admitting. Not written. The formatter uses this record.
+    #[serde(skip)]
+    pub value: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -64,8 +69,9 @@ pub fn run(dir: &Path) -> Result<ReconstructReport> {
         anyhow::bail!("no ledger; reconstruct does not create one");
     }
     let before = std::fs::read(&ledger)?;
-    let lines: Vec<Line> = PROBES.iter().map(|sentence| speak(dir, sentence)).collect::<Result<_>>()?;
-    let admissions: Vec<Admission> = PROBES.iter().map(|sentence| admit(dir, sentence)).collect::<Result<_>>()?;
+    let loaded = super::verify::retained_from_bytes(&before)?;
+    let admissions: Vec<Admission> = PROBES.iter().map(|sentence| admit_loaded(&loaded, sentence)).collect();
+    let lines: Vec<Line> = admissions.iter().map(reply).collect();
     let after = std::fs::read(&ledger)?;
     let ledger_unchanged = before == after;
     let reconstructed = lines.iter().filter(|line| line.clause.is_some()).count();
@@ -81,8 +87,12 @@ pub fn run(dir: &Path) -> Result<ReconstructReport> {
 }
 
 pub fn admit(dir: &Path, sentence: &str) -> Result<Admission> {
+    Ok(admit_loaded(&super::verify::open_ledger(dir)?, sentence))
+}
+
+pub(super) fn admit_loaded(ledger: &BTreeMap<String, Retained>, sentence: &str) -> Admission {
     let Some(ids) = rust_parse(sentence) else {
-        return Ok(record(sentence, "none", "", "unrecognized", false));
+        return record(sentence, "none", "", "unrecognized", false, None);
     };
     let operation = match ids[0] {
         0 => "assert",
@@ -92,54 +102,57 @@ pub fn admit(dir: &Path, sentence: &str) -> Result<Admission> {
     };
     if ids[0] != 1 {
         let key = names_from_ids(ids).map(|(subject, context, _)| format!("{subject}|{context}")).unwrap_or_default();
-        return Ok(record(sentence, operation, &key, "not a query", false));
+        return record(sentence, operation, &key, "not a query", false, None);
     }
     let Some((subject, context, None)) = names_from_ids(ids) else {
-        return Ok(record(sentence, operation, "", "invalid", false));
+        return record(sentence, operation, "", "invalid", false, None);
     };
     let key = format!("{subject}|{context}");
-    let Some(fact) = super::verify::retained_fact(dir, &key)? else {
-        return Ok(record(sentence, operation, &key, "absent", false));
+    let Some(fact) = ledger.get(&key) else {
+        return record(sentence, operation, &key, "absent", false, None);
     };
     if fact.status != "consistent" {
-        return Ok(record(sentence, operation, &key, &fact.status, false));
+        return record(sentence, operation, &key, &fact.status, false, None);
     }
     if fact.relation != "typical_color" || fact.subject != subject || fact.context != context {
-        return Ok(record(sentence, operation, &key, "mismatch", false));
+        return record(sentence, operation, &key, "mismatch", false, None);
     }
     let Some(clause) = reconstruct_clause(&fact.subject, &fact.context, &fact.value) else {
-        return Ok(record(sentence, operation, &key, "unspoken", false));
+        return record(sentence, operation, &key, "unspoken", false, None);
     };
     let Some(back) = rust_parse(&clause) else {
-        return Ok(record(sentence, operation, &key, "unspoken", false));
+        return record(sentence, operation, &key, "unspoken", false, None);
     };
     let Some((back_subject, back_context, Some(written))) = names_from_ids(back) else {
-        return Ok(record(sentence, operation, &key, "unspoken", false));
+        return record(sentence, operation, &key, "unspoken", false, None);
     };
     let eligible = back[0] == 0 && back_subject == subject && back_context == context && written == fact.value;
-    Ok(record(sentence, operation, &key, if eligible { "consistent" } else { "unspoken" }, eligible))
+    record(sentence, operation, &key, if eligible { "consistent" } else { "unspoken" }, eligible, eligible.then(|| fact.value.clone()))
+}
+
+pub fn reply(admission: &Admission) -> Line {
+    let Some(value) = admission.value.as_deref().filter(|_| admission.eligible) else {
+        return Line { sentence: admission.sentence.clone(), response: format!("REFUSE {}", admission.status), clause: None, status: admission.status.clone(), value: None };
+    };
+    let Some((subject, context)) = admission.key.split_once('|') else {
+        return Line { sentence: admission.sentence.clone(), response: "REFUSE unspoken".into(), clause: None, status: "unspoken".into(), value: None };
+    };
+    let Some(clause) = reconstruct_clause(subject, context, value) else {
+        return Line { sentence: admission.sentence.clone(), response: "REFUSE unspoken".into(), clause: None, status: "unspoken".into(), value: None };
+    };
+    Line { sentence: admission.sentence.clone(), response: format!("consistent seeded: {clause}"), clause: Some(clause), status: admission.status.clone(), value: Some(value.to_string()) }
 }
 
 pub fn speak(dir: &Path, sentence: &str) -> Result<Line> {
-    let admission = admit(dir, sentence)?;
-    if !admission.eligible {
-        return Ok(Line { sentence: admission.sentence, response: format!("REFUSE {}", admission.status), clause: None, status: admission.status, value: None });
-    }
-    let Some(fact) = super::verify::retained_fact(dir, &admission.key)? else {
-        return Ok(Line { sentence: admission.sentence, response: "REFUSE absent".into(), clause: None, status: "absent".into(), value: None });
-    };
-    let Some(clause) = reconstruct_clause(&fact.subject, &fact.context, &fact.value) else {
-        return Ok(Line { sentence: admission.sentence, response: "REFUSE unspoken".into(), clause: None, status: "unspoken".into(), value: None });
-    };
-    Ok(Line { sentence: admission.sentence, response: format!("consistent seeded: {clause}"), clause: Some(clause), status: admission.status, value: Some(fact.value) })
+    Ok(reply(&admit(dir, sentence)?))
 }
 
 pub fn reconstruct_sentence(dir: &Path, sentence: &str) -> Result<Line> {
     speak(dir, sentence)
 }
 
-fn record(sentence: &str, operation: &str, key: &str, status: &str, eligible: bool) -> Admission {
-    Admission { sentence: sentence.into(), operation: operation.into(), key: key.into(), status: status.into(), eligible }
+fn record(sentence: &str, operation: &str, key: &str, status: &str, eligible: bool, value: Option<String>) -> Admission {
+    Admission { sentence: sentence.into(), operation: operation.into(), key: key.into(), status: status.into(), eligible, value }
 }
 
 fn same_clause(lines: &[Line], left: &str, right: &str) -> bool {
@@ -169,7 +182,7 @@ fn says_nothing(line: &Line) -> bool {
 }
 
 fn print_report(report: &ReconstructReport) {
-    println!("=== RECONSTRUCT v0.9.5.3 ===");
+    println!("=== RECONSTRUCT v0.9.5.4 ===");
     println!("Reconstructed: {}. Refused: {}. Forwards: {}. Safetensors: {}. Ledger unchanged: {}.", report.reconstructed, report.refused, report.forwards, report.opened_safetensors, report.ledger_unchanged);
     println!("The sentence is spoken from the same admission as request. It is not stored. Seeded evidence is not a truth claim.");
     for line in &report.lines {
@@ -224,6 +237,9 @@ mod tests {
         let purple = report.lines.iter().find(|line| line.sentence == "day sun color?").unwrap();
         assert_eq!(purple.response, "REFUSE unspoken");
         assert!(!purple.response.contains("purple"));
+        let held = admit(&dir, "day grass color?").unwrap();
+        std::fs::remove_file(dir.join("maslow_v095_facts.json")).unwrap();
+        assert_eq!(reply(&held).response, "consistent seeded: day grass is green");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

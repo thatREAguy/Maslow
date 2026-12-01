@@ -107,17 +107,27 @@ pub(super) struct Retained {
     pub status: String,
 }
 
-pub(super) fn retained_fact(dir: &Path, key: &str) -> Result<Option<Retained>> {
-    let Some(ledger) = read_ledger(dir)? else {
-        return Ok(None);
+pub(super) fn open_ledger(dir: &Path) -> Result<BTreeMap<String, Retained>> {
+    let Some(bytes) = dir.join("maslow_v095_facts.json").is_file().then(|| std::fs::read(dir.join("maslow_v095_facts.json"))).transpose()? else {
+        return Ok(BTreeMap::new());
     };
-    Ok(ledger.facts.get(key).map(|fact| Retained {
-        subject: fact.subject.clone(),
-        relation: fact.relation.clone(),
-        context: fact.context.clone(),
-        value: fact.value.clone(),
-        status: fact.status.clone(),
-    }))
+    retained_from_bytes(&bytes)
+}
+
+pub(super) fn retained_from_bytes(bytes: &[u8]) -> Result<BTreeMap<String, Retained>> {
+    let text = std::str::from_utf8(bytes)?;
+    let ledger: Ledger = serde_json::from_str(text).map_err(|error| anyhow::anyhow!("REFUSE: maslow_v095_facts.json is corrupt and was not replaced: {error}"))?;
+    Ok(retained_map(ledger))
+}
+
+fn retained_map(ledger: Ledger) -> BTreeMap<String, Retained> {
+    ledger.facts.into_iter().map(|(key, fact)| (key, Retained {
+        subject: fact.subject,
+        relation: fact.relation,
+        context: fact.context,
+        value: fact.value,
+        status: fact.status,
+    })).collect()
 }
 
 pub fn invalidate(dir: &Path, key: &str) -> Result<usize> {
