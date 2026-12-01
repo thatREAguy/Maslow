@@ -1,7 +1,7 @@
-//! v0.9.11.2 acquired reading.
-//! The gate authorizes a reader turn before any checkpoint byte is read.
-//! Structural recall does not open that checkpoint.
-//! A user sentence and `serve` share this path. `serve` does not train.
+//! v0.9.11.3 acquired reading.
+//! A failed training attempt is spent and recorded without keeping its weights.
+//! A sentence the grammar already parses uses the same admission as `serve`.
+//! An uncertain neural reading still cannot write permanent knowledge.
 
 use super::reader::{bind, ordinary};
 use super::reconstruct::{admit_ids, reply_built, Built};
@@ -43,6 +43,7 @@ struct Sample {
 struct Report {
     protocol_ok: bool,
     parameters: usize,
+    resident_parameters: usize,
     active_parameters: usize,
     trained: bool,
     steps: u32,
@@ -82,7 +83,7 @@ pub fn run_sentence(dir: &Path, sentence: &str) -> Result<()> {
             let protocol_ok = (reason == "truncated" || reason == "budget") && ledger_after == before;
             let report = refused_report(reason);
             std::fs::write(dir.join("maslow_v0911_experience.json"), serde_json::to_string_pretty(&report)?)?;
-            println!("=== LEARN v0.9.11.2 ===");
+            println!("=== LEARN v0.9.11.3 ===");
             println!("The sentence was refused before the reader was loaded.");
             println!("  {sentence} -> REFUSE {reason} forwards 0");
             println!("trained false steps 0 restores 0 constructions 0 equivalent_forwards 0 credits 0 learning_steps 0 elapsed {elapsed_ms}ms peak_rss {peak}");
@@ -133,6 +134,7 @@ struct Reading {
     train_complete: u32,
     train_total: usize,
     parameters: usize,
+    resident_parameters: usize,
     active_parameters: usize,
     learning_steps: u64,
 }
@@ -141,6 +143,7 @@ fn refused_report(reason: &str) -> Report {
     Report {
         protocol_ok: reason == "truncated" || reason == "budget",
         parameters: 0,
+        resident_parameters: 0,
         active_parameters: 0,
         trained: false,
         steps: 0,
@@ -168,6 +171,7 @@ fn finish_read(dir: &Path, sentence: &str, read: &Reading, before: &[u8], gate: 
     let equivalent_forwards = if gate.language_restores() == restores_before && gate.remaining() == budget_after { 0 } else { 1 };
     let value = names_from_ids(read.ids).and_then(|(_, _, value)| value).unwrap_or("").to_string();
     let turn_ok = read.parameters == ROLE_PARAMS
+        && read.resident_parameters == read.parameters
         && read.active_parameters == 0
         && read.constructions == 0
         && read.restores == 1
@@ -190,6 +194,7 @@ fn finish_read(dir: &Path, sentence: &str, read: &Reading, before: &[u8], gate: 
     let report = Report {
         protocol_ok,
         parameters: read.parameters,
+        resident_parameters: read.resident_parameters,
         active_parameters: read.active_parameters,
         trained: read.trained,
         steps: read.steps,
@@ -205,7 +210,7 @@ fn finish_read(dir: &Path, sentence: &str, read: &Reading, before: &[u8], gate: 
         equivalent: equivalent.clone(),
     };
     std::fs::write(dir.join("maslow_v0911_experience.json"), serde_json::to_string_pretty(&report)?)?;
-    println!("=== LEARN v0.9.11.2 ===");
+    println!("=== LEARN v0.9.11.3 ===");
     if stored_ok {
         println!("The structural parsers miss the sentence. The gate restores the committed reader for that one read.");
     } else {
@@ -268,7 +273,13 @@ fn read_with_gate(dir: &Path, sentence: &str, gate: &mut MaslowGate, allow_train
         }
     };
     let forwards = model.forward_count();
+    let resident_parameters = model.parameter_count();
+    let gate_resident = gate.active_language_parameters();
     drop(model);
+    if gate_resident != resident_parameters {
+        gate.release_language();
+        anyhow::bail!("REFUSE: the gate did not account for the resident reader");
+    }
     if let Err(error) = gate.charge_reader_forward() {
         gate.release_language();
         return Err(error);
@@ -293,6 +304,7 @@ fn read_with_gate(dir: &Path, sentence: &str, gate: &mut MaslowGate, allow_train
         train_complete,
         train_total,
         parameters,
+        resident_parameters,
         active_parameters,
         learning_steps,
     }))
@@ -317,43 +329,31 @@ fn prepare_reader(dir: &Path, gate: &mut MaslowGate, allow_train: bool) -> Resul
         return Ok(None);
     }
     gate.learning_decision(STEP_CAP as u64, STRATEGY, CORPUS)?;
-    let (steps, complete, total) = match train(&partial, STEP_CAP) {
-        Ok(stats) => stats,
+    let attempt = match train(&partial, STEP_CAP) {
+        Ok(attempt) => attempt,
         Err(error) => {
             let _ = std::fs::remove_file(&partial);
             return Err(error);
         }
     };
+    if !attempt.fit {
+        let _ = std::fs::remove_file(&partial);
+        note_failure(gate, &experience, &attempt, "the reader did not fit its training family")?;
+        anyhow::bail!("the reader did not fit its training family after {} steps", attempt.steps);
+    }
     if let Err(error) = open_reader(&partial) {
         let _ = std::fs::remove_file(&partial);
+        note_failure(gate, &experience, &attempt, "the reader checkpoint did not validate")?;
         return Err(error);
     }
-    let outcome = ExtremeOutcome {
-        task_type: TASK.into(),
-        corpus_id: CORPUS.into(),
-        strategy: STRATEGY.into(),
-        success: true,
-        initial_loss: None,
-        final_loss: None,
-        held_out_accuracy: None,
-        validation_loss_before: None,
-        validation_loss_after: None,
-        accuracy_before: Some(0.0),
-        accuracy_after: Some(1.0),
-        improvement_per_step: None,
-        validation_predictions: None,
-        elapsed_ms: 0,
-        inference_credits_used: 0,
-        learning_steps_used: steps as u64,
-        checkpoint_id: None,
-        note: Some(format!("train {complete}/{total}")),
-    };
+    let outcome = measured_outcome(&attempt, true, None);
     if let Err(error) = gate.commit_acquired(&partial, &path, &experience, outcome) {
         let _ = std::fs::remove_file(&partial);
+        note_failure(gate, &experience, &attempt, "the reader checkpoint was not committed")?;
         return Err(error);
     }
-    gate.spend_learning_steps(steps as u64)?;
-    Ok(Some((true, steps, complete, total)))
+    gate.spend_learning_steps(attempt.steps as u64)?;
+    Ok(Some((true, attempt.steps, attempt.complete, attempt.total)))
 }
 
 pub fn run_load(dir: &Path) -> Result<()> {
@@ -383,8 +383,9 @@ pub fn run_load_sentence(dir: &Path, sentence: &str) -> Result<()> {
 fn structural_sentence(dir: &Path, sentence: &str, ids: [u32; 5], before: &[u8], elapsed_ms: u128) -> Result<()> {
     let ledger = dir.join("maslow_v095_facts.json");
     let outcome = match ids[0] {
-        0 | 2 => commit_reading(dir, sentence, ids)?,
+        0 => commit_structural(dir, sentence, ids)?,
         1 => recall(dir, sentence)?,
+        2 => "refused".to_string(),
         _ => "refused".to_string(),
     };
     let after = std::fs::read(&ledger)?;
@@ -395,7 +396,7 @@ fn structural_sentence(dir: &Path, sentence: &str, ids: [u32; 5], before: &[u8],
         2 => !wrote && outcome == "refused",
         _ => !wrote,
     };
-    println!("=== LEARN v0.9.11.2 ===");
+    println!("=== LEARN v0.9.11.3 ===");
     println!("The sentence is already structural. The reader checkpoint was not opened.");
     println!("  {sentence} -> {outcome} {ids:?} forwards 0");
     println!("trained false steps 0 restores 0 constructions 0 equivalent_forwards 0 credits 0 elapsed {elapsed_ms}ms peak_rss {}", crate::measure::peak_rss_bytes().map(|bytes| bytes.to_string()).unwrap_or_else(|| "unavailable".into()));
@@ -406,6 +407,21 @@ fn structural_sentence(dir: &Path, sentence: &str, ids: [u32; 5], before: &[u8],
     } else {
         println!("FAIL: the structural sentence changed the ledger without an accepted assert.");
         anyhow::bail!("learn protocol")
+    }
+}
+
+fn commit_structural(dir: &Path, sentence: &str, ids: [u32; 5]) -> Result<String> {
+    let Some(ir) = super::super::ids_to_ir(ids) else {
+        return Ok("refused".into());
+    };
+    match ir.op {
+        Op::Assert => {
+            let Some((subject, context, Some(value))) = names_from_ids(ids) else {
+                return Ok("refused".into());
+            };
+            Ok(super::verify::enter_color(dir, subject, context, value, sentence)?.into())
+        }
+        Op::Query | Op::Negate => Ok("refused".into()),
     }
 }
 
@@ -425,7 +441,53 @@ fn commit_reading(dir: &Path, sentence: &str, ids: [u32; 5]) -> Result<String> {
     }
 }
 
-fn train(path: &Path, step_cap: u32) -> Result<(u32, u32, usize)> {
+struct Attempt {
+    steps: u32,
+    complete: u32,
+    total: usize,
+    elapsed_ms: u64,
+    first_accuracy: Option<f64>,
+    best_accuracy: Option<f64>,
+    initial_loss: Option<f64>,
+    final_loss: Option<f64>,
+    fit: bool,
+}
+
+fn measured_outcome(attempt: &Attempt, success: bool, failure: Option<&str>) -> ExtremeOutcome {
+    let improvement = match (attempt.initial_loss, attempt.final_loss) {
+        (Some(before), Some(after)) if attempt.steps > 0 => Some((before - after) / attempt.steps as f64),
+        _ => None,
+    };
+    ExtremeOutcome {
+        task_type: TASK.into(),
+        corpus_id: CORPUS.into(),
+        strategy: STRATEGY.into(),
+        success,
+        initial_loss: attempt.initial_loss,
+        final_loss: attempt.final_loss,
+        held_out_accuracy: None,
+        validation_loss_before: attempt.initial_loss,
+        validation_loss_after: attempt.final_loss,
+        accuracy_before: attempt.first_accuracy,
+        accuracy_after: attempt.best_accuracy,
+        improvement_per_step: improvement,
+        validation_predictions: Some(attempt.total as u64),
+        elapsed_ms: attempt.elapsed_ms,
+        inference_credits_used: 0,
+        learning_steps_used: attempt.steps as u64,
+        checkpoint_id: None,
+        note: Some(match failure {
+            Some(reason) => format!("{reason}; train {}/{}", attempt.complete, attempt.total),
+            None => format!("train {}/{}", attempt.complete, attempt.total),
+        }),
+    }
+}
+
+fn note_failure(gate: &mut MaslowGate, experience: &Path, attempt: &Attempt, reason: &str) -> Result<()> {
+    gate.record_failed_reader(experience, measured_outcome(attempt, false, Some(reason)))
+}
+
+fn train(path: &Path, step_cap: u32) -> Result<Attempt> {
     let samples = family();
     let mut model = TypedTransformer::with_roles(&Device::Cpu)?;
     seed_roles(&mut model, SEED)?;
@@ -439,6 +501,10 @@ fn train(path: &Path, step_cap: u32) -> Result<(u32, u32, usize)> {
     let mut opt = model.optimizer(LEARNING_RATE)?;
     let mut best = 0u32;
     let mut steps = 0u32;
+    let mut first_accuracy = None;
+    let mut best_accuracy = None;
+    let mut initial_loss = None;
+    let mut final_loss = None;
     let started = Instant::now();
     while steps < step_cap {
         let mut sentences = Vec::with_capacity(BATCH);
@@ -451,17 +517,27 @@ fn train(path: &Path, step_cap: u32) -> Result<(u32, u32, usize)> {
             targets.push(sample.target);
             spans.push(sample.spans);
         }
-        let loss = model.loss_pointed(&sentences, &targets, &spans, LAMBDA)?;
-        model.backward(&loss, &mut opt)?;
+        let loss = model.loss_pointed(&sentences, &targets, &spans, LAMBDA).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let loss_value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))? as f64;
+        if initial_loss.is_none() {
+            initial_loss = Some(loss_value);
+        }
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
         steps += 1;
         if steps % 5 != 0 && steps != step_cap {
             continue;
         }
-        let preds = model.classify(&samples.iter().map(|sample| sample.sentence.as_str()).collect::<Vec<_>>())?;
+        let preds = model.classify(&samples.iter().map(|sample| sample.sentence.as_str()).collect::<Vec<_>>()).map_err(|error| anyhow::anyhow!("{error}"))?;
         let complete = samples.iter().zip(&preds).filter(|(sample, pred)| sample.target == **pred).count() as u32;
+        let accuracy = complete as f64 / samples.len() as f64;
+        if first_accuracy.is_none() {
+            first_accuracy = Some(accuracy);
+        }
         if complete > best {
             best = complete;
-            model.save_weights(path)?;
+            best_accuracy = Some(accuracy);
+            final_loss = Some(loss_value);
+            model.save_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
         }
         if steps % 10 == 0 || complete == samples.len() as u32 {
             println!("  step {steps}: train {complete}/{} best {best} elapsed {:.0}s", samples.len(), started.elapsed().as_secs_f64());
@@ -470,11 +546,21 @@ fn train(path: &Path, step_cap: u32) -> Result<(u32, u32, usize)> {
             break;
         }
     }
-    if !path.is_file() || best != samples.len() as u32 {
+    let fit = path.is_file() && best == samples.len() as u32;
+    if !fit {
         let _ = std::fs::remove_file(path);
-        anyhow::bail!("the reader did not fit its training family");
     }
-    Ok((steps, best, samples.len()))
+    Ok(Attempt {
+        steps,
+        complete: best,
+        total: samples.len(),
+        elapsed_ms: started.elapsed().as_millis() as u64,
+        first_accuracy,
+        best_accuracy,
+        initial_loss,
+        final_loss,
+        fit,
+    })
 }
 
 fn open_reader(path: &Path) -> Result<TypedTransformer> {
@@ -657,8 +743,11 @@ mod tests {
         std::fs::write(&checkpoint, b"role_q is not a reader").unwrap();
         assert!(open_reader(&checkpoint).is_err());
         assert!(recall(&dir, EQUIVALENT).unwrap().contains("black"));
-        let error = train(&dir.join("partial.safetensors"), 1).unwrap_err();
-        assert!(error.to_string().contains("did not fit"), "{error}");
+        let attempt = train(&dir.join("partial.safetensors"), 1).unwrap();
+        assert!(!attempt.fit, "one step cannot fit the family");
+        assert_eq!(attempt.steps, 1);
+        assert!(attempt.first_accuracy.is_some());
+        assert!(attempt.initial_loss.is_some());
         assert!(!dir.join("partial.safetensors").is_file());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -701,6 +790,7 @@ mod tests {
         let loaded = open_reader(&path).unwrap();
         assert_eq!(loaded.parameter_count(), ROLE_PARAMS);
         gate.begin_reader(&path, loaded.parameter_count()).unwrap();
+        assert_eq!(gate.active_language_parameters(), ROLE_PARAMS);
         assert_eq!(gate.language_constructions(), 0);
         assert_eq!(gate.language_restores(), 1);
         drop(loaded);
@@ -768,6 +858,15 @@ mod tests {
         assert_eq!(saved["equivalent_forwards"], 0);
         assert!(saved["learning_steps"].as_u64().unwrap_or(0) > 0);
         assert_eq!(saved["active_parameters"], 0);
+        assert_eq!(saved["resident_parameters"], ROLE_PARAMS);
+        let gate_file: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(dir.join(GATE_FILE)).unwrap()).unwrap();
+        let trained = gate_file.iter().rev().find(|row| row["task_type"] == "reader_training").unwrap();
+        assert_eq!(trained["success"], true);
+        assert!(trained["elapsed_ms"].as_u64().unwrap_or(0) > 0);
+        assert!(trained["accuracy_before"].as_f64().is_some());
+        assert!(trained["initial_loss"].as_f64().is_some());
+        assert_eq!(trained["accuracy_after"].as_f64().unwrap(), 1.0);
+        assert!(trained["learning_steps_used"].as_u64().unwrap_or(0) > 0);
         let ledger = std::fs::read(dir.join("maslow_v095_facts.json")).unwrap();
         run_sentence(&dir, "coal appears not black by sunset").unwrap();
         let after = std::fs::read(dir.join("maslow_v095_facts.json")).unwrap();
@@ -781,6 +880,56 @@ mod tests {
         assert_eq!(super::super::serve::sentence(&dir, "what sunset coal").unwrap().starts_with("consistent entered:"), true);
         assert_eq!(super::super::serve::sentence(&dir, "why is the sky blue").unwrap(), "REFUSE unsupported");
         assert_eq!(std::fs::read(dir.join("maslow_v095_facts.json")).unwrap(), ledger);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_attempt_is_spent_and_the_same_strategy_is_not_repeated() {
+        let dir = std::env::temp_dir().join(format!("maslow_v09113_fail_{}", std::process::id()));
+        empty_ledger(&dir);
+        let partial = dir.join("partial.safetensors");
+        let attempt = train(&partial, 1).unwrap();
+        assert!(!attempt.fit);
+        assert_eq!(attempt.steps, 1);
+        assert!(attempt.initial_loss.is_some());
+        let mut gate = MaslowGate::with_learning_steps(50_000, 10);
+        let experience = dir.join(GATE_FILE);
+        note_failure(&mut gate, &experience, &attempt, "the reader did not fit its training family").unwrap();
+        assert_eq!(gate.remaining_learning_steps(), 9);
+        assert!(!dir.join(CHECKPOINT).is_file());
+        assert!(!partial.is_file());
+        let error = gate.learning_decision(1, STRATEGY, CORPUS).unwrap_err();
+        assert!(error.to_string().contains("previous training failed"), "{error}");
+        let mut restarted = MaslowGate::with_learning_steps(50_000, STEP_CAP as u64);
+        restarted.load_experience(&experience).unwrap();
+        let error = restarted.learning_decision(STEP_CAP as u64, STRATEGY, CORPUS).unwrap_err();
+        assert!(error.to_string().contains("previous training failed"), "{error}");
+        let saved: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(&experience).unwrap()).unwrap();
+        assert_eq!(saved[0]["success"], false);
+        assert_eq!(saved[0]["task_type"], "reader_training");
+        assert_eq!(saved[0]["learning_steps_used"], 1);
+        assert!(saved[0]["checkpoint_id"].is_null());
+        assert!(saved[0]["elapsed_ms"].as_u64().is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_structural_assertion_uses_serve_admission_and_a_negation_does_not_write() {
+        let dir = std::env::temp_dir().join(format!("maslow_v09113_admit_{}", std::process::id()));
+        empty_ledger(&dir);
+        let sentence = "day grass is green";
+        let ids = structural_ids(sentence).unwrap();
+        assert_eq!(ids[0], 0);
+        assert!(!supported_assertion(sentence, ids));
+        run_sentence(&dir, sentence).unwrap();
+        let ledger = std::fs::read(dir.join("maslow_v095_facts.json")).unwrap();
+        assert!(std::str::from_utf8(&ledger).unwrap().contains("\"green\""));
+        let recalled = super::super::serve::sentence(&dir, "what day grass").unwrap();
+        assert!(recalled.starts_with("consistent entered:"), "{recalled}");
+        assert!(recalled.contains("green"), "{recalled}");
+        run_sentence(&dir, "day grass is not blue").unwrap();
+        assert_eq!(std::fs::read(dir.join("maslow_v095_facts.json")).unwrap(), ledger);
+        assert!(!dir.join(CHECKPOINT).is_file());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

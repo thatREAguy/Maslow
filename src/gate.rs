@@ -161,7 +161,14 @@ impl MaslowGate {
     }
 
     pub fn active_language_parameters(&self) -> usize {
-        self.language.as_ref().map(|lang| lang.parameter_count()).unwrap_or(0)
+        if let Some(lang) = &self.language {
+            return lang.parameter_count();
+        }
+        if self.language_meta.phase == SpecialistPhase::Active {
+            self.language_meta.parameter_estimate
+        } else {
+            0
+        }
     }
 
     pub fn active_weight_bytes(&self) -> usize {
@@ -328,9 +335,9 @@ impl MaslowGate {
 
     pub fn assess_experience(&self, strategy: &str, corpus_id: &str) -> Result<()> {
         let Some(last) = self.extreme_outcomes.iter().rev().find(|outcome| {
-            outcome.task_type == "language_training"
-                && outcome.corpus_id == corpus_id
+            outcome.corpus_id == corpus_id
                 && outcome.strategy == strategy
+                && matches!(outcome.task_type.as_str(), "language_training" | "reader_training")
         }) else {
             return Ok(());
         };
@@ -700,7 +707,8 @@ impl MaslowGate {
         self.charge(LOGIT_PROBE_COST, "reader forward")
     }
 
-    /// Spend steps that `learning_decision` already allowed. A failed train does not call this.
+    /// Spend steps that `learning_decision` already allowed.
+    /// A failed attempt spends the steps it actually ran. It does not keep weights.
     pub fn spend_learning_steps(&mut self, used: u64) -> Result<()> {
         if self.learning_steps_remaining < used {
             anyhow::bail!(
@@ -709,6 +717,38 @@ impl MaslowGate {
             );
         }
         self.learning_steps_remaining -= used;
+        Ok(())
+    }
+
+    /// Keep a failed reader attempt in the experience file and spend its steps.
+    /// The accepted checkpoint, if one already exists, is not replaced.
+    pub fn record_failed_reader(&mut self, experience: &Path, outcome: ExtremeOutcome) -> Result<()> {
+        if outcome.success || outcome.checkpoint_id.is_some() {
+            anyhow::bail!("REFUSE: a failed training record cannot keep a checkpoint");
+        }
+        if outcome.task_type != "reader_training" {
+            anyhow::bail!("REFUSE: a failed reader record must name the reader");
+        }
+        let used = outcome.learning_steps_used;
+        self.spend_learning_steps(used)?;
+        self.extreme_outcomes.push(outcome);
+        let tmp = sibling(experience, ".tmp");
+        if let Err(error) = (|| -> Result<()> {
+            let file = std::fs::File::create(&tmp)?;
+            serde_json::to_writer_pretty(file, &self.extreme_outcomes)?;
+            Ok(())
+        })() {
+            self.extreme_outcomes.pop();
+            self.learning_steps_remaining += used;
+            let _ = std::fs::remove_file(&tmp);
+            return Err(error);
+        }
+        if let Err(error) = stage_replace(&tmp, experience) {
+            self.extreme_outcomes.pop();
+            self.learning_steps_remaining += used;
+            return Err(error);
+        }
+        let _ = std::fs::remove_file(sibling(experience, ".bak"));
         Ok(())
     }
 
