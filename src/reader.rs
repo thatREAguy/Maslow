@@ -1,6 +1,6 @@
-//! v0.9.9 stage-1 reader.
-//! The v0.9.4.7 block learns sentence role, intent, and structure.
-//! A reading is not a fact. The ledger is not opened.
+//! v0.9.9.2 stage-1 reader.
+//! Validation holds one unseen form for each operation.
+//! The final split is scored after the validation checkpoint is restored.
 
 use super::super::super::SHUFFLE_SEED;
 use super::super::{label_ids, seed_roles, Ctx, Entity, Ir, Op, TypedTransformer, Value, BATCH, LEARNING_RATE, ROLE_PARAMS};
@@ -46,9 +46,9 @@ fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64]) -> Result<()> {
         && before_acts == std::fs::read(&acts).ok()
         && reports.iter().all(|report| report.parameters == ROLE_PARAMS && report.steps > 0 && report.steps <= step_cap)
         && reports.iter().any(|report| report.seed == chosen)
-        && !dir.join("maslow_v0991_structures.json").exists();
+        && !dir.join("maslow_v0992_structures.json").exists();
     let report = Report { protocol_ok, parameters: ROLE_PARAMS, train: corpus.train.len(), val: corpus.val.len(), held: corpus.held.len(), chosen_seed: chosen, facts_stored: 0, seeds: reports, val_score, held_out: held };
-    std::fs::write(dir.join("maslow_v0991_experience.json"), serde_json::to_string_pretty(&report)?)?;
+    std::fs::write(dir.join("maslow_v0992_experience.json"), serde_json::to_string_pretty(&report)?)?;
     print_report(&report);
     if protocol_ok { Ok(()) } else { anyhow::bail!("reader protocol") }
 }
@@ -65,7 +65,7 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<S
     let mut best_val = 0u32;
     let mut best_step = 0u32;
     let mut stale = 0u32;
-    let path = dir.join(format!("maslow_v0991_{seed:08x}_val.safetensors"));
+    let path = dir.join(format!("maslow_v0992_{seed:08x}_val.safetensors"));
     while steps < step_cap {
         let mut sentences = Vec::with_capacity(BATCH);
         let mut targets = Vec::with_capacity(BATCH);
@@ -100,10 +100,37 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<S
     Ok(SeedReport { seed, parameters, steps, best_val, best_step })
 }
 
-fn score_file(dir: &Path, seed: u64, rows: &[Row]) -> Result<Score> {
+fn score_file(dir: &Path, seed: u64, rows: &[Row]) -> Result<SplitScore> {
     let mut model = TypedTransformer::with_local(&candle_core::Device::Cpu)?;
-    model.load_weights(&dir.join(format!("maslow_v0991_{seed:08x}_val.safetensors")))?;
-    score_rows(&model, rows)
+    model.load_weights(&dir.join(format!("maslow_v0992_{seed:08x}_val.safetensors")))?;
+    Ok(SplitScore { overall: score_rows(&model, rows)?, by_operation: by_operation(&model, rows)? })
+}
+
+fn by_operation(model: &TypedTransformer, rows: &[Row]) -> Result<Vec<OpScore>> {
+    let mut scores = [
+        OpScore { operation: "assert".into(), complete: 0, value: 0, total: 0 },
+        OpScore { operation: "query".into(), complete: 0, value: 0, total: 0 },
+        OpScore { operation: "negate".into(), complete: 0, value: 0, total: 0 },
+    ];
+    for chunk in rows.chunks(32) {
+        let sentences: Vec<&str> = chunk.iter().map(|row| row.sentence.as_str()).collect();
+        let preds = model.classify(&sentences)?;
+        for (row, pred) in chunk.iter().zip(preds) {
+            let slot = match row.target[0] {
+                1 => 1,
+                2 => 2,
+                _ => 0,
+            };
+            scores[slot].total += 1;
+            if pred == row.target {
+                scores[slot].complete += 1;
+            }
+            if pred[4] == row.target[4] {
+                scores[slot].value += 1;
+            }
+        }
+    }
+    Ok(scores.into_iter().filter(|score| score.total > 0).collect())
 }
 
 fn complete(model: &TypedTransformer, rows: &[Row]) -> Result<u32> {
@@ -219,16 +246,8 @@ fn render(form: &Form, entity: Entity, ctx: Ctx, value: Option<Value>) -> Row {
         None => "",
     };
     let sentence = form.template.replace("{e}", entity_word).replace("{w}", when).replace("{v}", color);
-    let spans = [locate(&sentence, entity_word), locate(&sentence, when), locate(&sentence, color)];
+    let spans = [super::word_span(&sentence, entity_word), super::word_span(&sentence, when), super::word_span(&sentence, color)];
     Row { sentence, target: label_ids(Ir { op: form.kind, entity, ctx, value }), spans }
-}
-
-fn locate(sentence: &str, word: &str) -> (usize, usize) {
-    if word.is_empty() {
-        return (0, 0);
-    }
-    let start = sentence.find(word).unwrap_or(0);
-    (start, start + word.len())
 }
 
 struct Form {
@@ -243,7 +262,7 @@ enum Place {
     Held,
 }
 
-const FORMS: [Form; 13] = [
+const FORMS: [Form; 16] = [
     Form { kind: Op::Assert, template: "{e} looks {v} by {w}", place: Place::Train },
     Form { kind: Op::Assert, template: "see {v} {e} by {w}", place: Place::Train },
     Form { kind: Op::Assert, template: "{w} has {v} {e}", place: Place::Train },
@@ -253,10 +272,13 @@ const FORMS: [Form; 13] = [
     Form { kind: Op::Negate, template: "{e} lacks {v} by {w}", place: Place::Train },
     Form { kind: Op::Negate, template: "no {v} {e} by {w}", place: Place::Train },
     Form { kind: Op::Negate, template: "{w} {e} misses {v}", place: Place::Train },
+    Form { kind: Op::Negate, template: "{e} never {v} by {w}", place: Place::Val },
     Form { kind: Op::Query, template: "which {e} by {w}", place: Place::Train },
     Form { kind: Op::Query, template: "ask {e} tone {w}", place: Place::Train },
+    Form { kind: Op::Query, template: "shade of {e} {w}", place: Place::Val },
     Form { kind: Op::Assert, template: "{e} seems {v} {w}", place: Place::Held },
     Form { kind: Op::Query, template: "name {e} at {w}", place: Place::Held },
+    Form { kind: Op::Negate, template: "{e} refuses {v} at {w}", place: Place::Held },
 ];
 
 #[derive(Serialize)]
@@ -269,8 +291,8 @@ struct Report {
     chosen_seed: u64,
     facts_stored: usize,
     seeds: Vec<SeedReport>,
-    val_score: Score,
-    held_out: Score,
+    val_score: SplitScore,
+    held_out: SplitScore,
 }
 
 #[derive(Serialize)]
@@ -292,29 +314,47 @@ struct Score {
     value: u32,
 }
 
+#[derive(Clone, Serialize)]
+struct SplitScore {
+    overall: Score,
+    by_operation: Vec<OpScore>,
+}
+
+#[derive(Clone, Serialize)]
+struct OpScore {
+    operation: String,
+    complete: u32,
+    value: u32,
+    total: u32,
+}
+
 fn print_report(report: &Report) {
-    println!("=== READER v0.9.9.1 ===");
+    println!("=== READER v0.9.9.2 ===");
     println!("Stage 1. The v0.9.4.7 block is unchanged. Parameters {}. Pointer weight 0.50.", report.parameters);
     println!("Train {}. Validation {}. Held-out wording {}. Facts stored {}.", report.train, report.val, report.held, report.facts_stored);
-    println!("Every validation label appears in training. Sunset is not held out.");
+    println!("Validation has its own assert, negate, and query wording. The final split is not used to choose the seed.");
     for seed in &report.seeds {
         println!("  seed {:08x} steps {} best val {}/{} at step {}", seed.seed, seed.steps, seed.best_val, report.val, seed.best_step);
     }
-    println!("Chosen seed {:08x} by validation only.", report.chosen_seed);
-    println!(
-        "Validation complete {}/{} op {} entity {} context {} value {}.",
-        report.val_score.complete, report.val_score.total, report.val_score.op, report.val_score.entity, report.val_score.context, report.val_score.value
-    );
-    println!(
-        "Held-out wording complete {}/{} op {} entity {} context {} value {}.",
-        report.held_out.complete, report.held_out.total, report.held_out.op, report.held_out.entity, report.held_out.context, report.held_out.value
-    );
+    println!("Chosen seed {:08x} by validation only. The saved checkpoint is that step.", report.chosen_seed);
+    print_split("Validation", &report.val_score);
+    print_split("Held-out", &report.held_out);
     println!("The held-out score did not choose the seed. No fact was stored. The ledger was not read.");
     if report.protocol_ok {
         println!("PASS: the reader protocol held. A score is not a promotion.");
         println!("v0.9.4.7 stays the leading reader. This is not a 99.4% result.");
     } else {
         println!("FAIL: the reader protocol did not hold.");
+    }
+}
+
+fn print_split(label: &str, score: &SplitScore) {
+    println!(
+        "{label} complete {}/{} value {}/{}.",
+        score.overall.complete, score.overall.total, score.overall.value, score.overall.total
+    );
+    for operation in &score.by_operation {
+        println!("  {} complete {}/{} value {}/{}.", operation.operation, operation.complete, operation.total, operation.value, operation.total);
     }
 }
 
@@ -334,9 +374,16 @@ mod tests {
         assert!(built.train.iter().any(|row| row.target[0] == 2));
         assert!(built.labels_trained());
         assert!(built.train.iter().any(|row| row.sentence.contains("sunset")));
-        assert!(built.val.iter().all(|row| row.sentence.contains("during")));
-        assert!(built.train.iter().all(|row| !row.sentence.contains("during")));
-        let dir = std::env::temp_dir().join(format!("maslow_v0991_{}", std::process::id()));
+        assert!(built.val.iter().any(|row| row.target[0] == 0 && row.sentence.contains("during")));
+        assert!(built.val.iter().any(|row| row.target[0] == 2 && row.sentence.contains("never")));
+        assert!(built.val.iter().any(|row| row.target[0] == 1 && row.sentence.contains("shade")));
+        assert!(built.held.iter().any(|row| row.target[0] == 0));
+        assert!(built.held.iter().any(|row| row.target[0] == 1));
+        assert!(built.held.iter().any(|row| row.target[0] == 2 && row.sentence.contains("refuses")));
+        assert!(built.train.iter().all(|row| !row.sentence.contains("during") && !row.sentence.contains("never") && !row.sentence.contains("shade") && !row.sentence.contains("seems") && !row.sentence.contains("refuses")));
+        let sun = built.train.iter().find(|row| row.sentence.contains("sunset") && row.sentence.contains(" sun ") == false && row.target[1] != 4).unwrap();
+        assert_ne!(super::super::word_span(&sun.sentence, "sun"), (sun.sentence.find("sun").unwrap(), sun.sentence.find("sun").unwrap() + 3));
+        let dir = std::env::temp_dir().join(format!("maslow_v0992_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("maslow_language.safetensors"), b"weights").unwrap();
@@ -344,9 +391,9 @@ mod tests {
         run_capped(&dir, 1, &[0x0091_0001]).unwrap();
         assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"weights");
         assert_eq!(std::fs::read(dir.join("maslow_v095_facts.json")).unwrap(), b"ledger");
-        assert!(!dir.join("maslow_v0991_structures.json").exists());
-        assert!(dir.join("maslow_v0991_00910001_val.safetensors").is_file());
-        let saved = std::fs::read_to_string(dir.join("maslow_v0991_experience.json")).unwrap();
+        assert!(!dir.join("maslow_v0992_structures.json").exists());
+        assert!(dir.join("maslow_v0992_00910001_val.safetensors").is_file());
+        let saved = std::fs::read_to_string(dir.join("maslow_v0992_experience.json")).unwrap();
         assert!(saved.contains("\"facts_stored\": 0"));
         assert!(!saved.contains("night snow is white"));
         let _ = std::fs::remove_dir_all(&dir);
