@@ -1,6 +1,6 @@
 [package]
 name = "maslow"
-version = "0.1.0"
+version = "0.1.0" # Cargo package version; research milestones (e.g. v0.9.5.2) are separate. See README "Versioning".
 edition = "2021"
 rust-version = "1.85"
 license = "Apache-2.0"
