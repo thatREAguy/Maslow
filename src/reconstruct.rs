@@ -134,6 +134,10 @@ pub(super) fn admit_loaded(ledger: &BTreeMap<String, Retained>, sentence: &str, 
     let Some(ids) = rust_parse(sentence) else {
         return record(sentence, "none", "", "unrecognized", false, None);
     };
+    admit_ids(ledger, sentence, ids, built)
+}
+
+pub(super) fn admit_ids(ledger: &BTreeMap<String, Retained>, sentence: &str, ids: [u32; 5], built: &mut Built) -> Admission {
     let operation = match ids[0] {
         0 => "assert",
         1 => "query",

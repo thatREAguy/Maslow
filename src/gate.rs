@@ -247,6 +247,14 @@ impl MaslowGate {
         Ok(())
     }
 
+    /// An unresolved sentence may ask for a specialist. Nothing is registered, so this refuses without loading weights or spending a forward.
+    pub fn authorize_unresolved(&self) -> Result<()> {
+        if self.active_language_parameters() != 0 {
+            anyhow::bail!("REFUSE: language specialist is resident");
+        }
+        anyhow::bail!("REFUSE: no trained reader is registered");
+    }
+
     /// Authorize the seeded arithmetic executor. This does not load a neural specialist.
     pub fn authorize_executor(&mut self) -> Result<()> {
         if self.active_language_parameters() != 0 {

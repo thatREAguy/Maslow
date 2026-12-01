@@ -36,6 +36,7 @@ pub use typed::run_surfaces;
 pub use typed::run_join;
 pub use typed::run_join_load;
 pub use typed::run_reader;
+pub use typed::run_serve;
 
 #[path = "typed.rs"]
 mod typed;

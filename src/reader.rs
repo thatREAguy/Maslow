@@ -153,6 +153,14 @@ fn structural(sentence: &str) -> Result<[u32; 5], Verdict> {
     Ok(record)
 }
 
+pub(super) fn bind(sentence: &str) -> std::result::Result<[u32; 5], &'static str> {
+    match structural(sentence) {
+        Ok(record) => Ok(record),
+        Err(Verdict::Unfamiliar) => Err("unfamiliar"),
+        Err(_) => Err("ambiguous"),
+    }
+}
+
 fn specialist_authorized() -> bool {
     false
 }
