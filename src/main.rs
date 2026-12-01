@@ -642,6 +642,26 @@ fn cmd_compile() -> anyhow::Result<()> {
     Ok(())
 }
 
+fn cmd_verify() -> anyhow::Result<()> {
+    let report = maslow::compiler::run_verify(Path::new("."))?;
+    if report.protocol_ok {
+        Ok(())
+    } else {
+        anyhow::bail!("FAIL: fact verification")
+    }
+}
+
+fn cmd_verify_load() -> anyhow::Result<()> {
+    maslow::compiler::run_verify_load(Path::new("."))?;
+    Ok(())
+}
+
+fn cmd_verify_invalidate() -> anyhow::Result<()> {
+    let key = std::env::args().nth(3).ok_or_else(|| anyhow::anyhow!("usage: maslow verify invalidate sky|clear_day"))?;
+    let answering = maslow::compiler::invalidate_fact(Path::new("."), &key)?;
+    println!("invalidated {key}. consistent facts remaining: {answering}");
+    Ok(())
+}
 fn cmd_recall() -> anyhow::Result<()> {
     let facts = std::env::args().nth(2).ok_or_else(|| anyhow::anyhow!("usage: maslow recall <structures.json> \"color of day sky\""))?;
     let sentence = std::env::args().nth(3).ok_or_else(|| anyhow::anyhow!("usage: maslow recall <structures.json> \"color of day sky\""))?;
@@ -753,6 +773,11 @@ fn main() -> anyhow::Result<()> {
                 cmd_request()
             }
         }
+        Some("verify") => match std::env::args().nth(2).as_deref() {
+            Some("load") => cmd_verify_load(),
+            Some("invalidate") => cmd_verify_invalidate(),
+            _ => cmd_verify(),
+        },
         Some("compile") => cmd_compile(),
         Some("recall") => cmd_recall(),
         _ => {
@@ -793,6 +818,9 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe request load");
             println!("  maslow.exe compile \"day sky is not green\"");
             println!("  maslow.exe recall maslow_v0947_structures.json \"color of day sky\"");
+            println!("  maslow.exe verify");
+            println!("  maslow.exe verify load");
+            println!("  maslow.exe verify invalidate sun|clear_day");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }

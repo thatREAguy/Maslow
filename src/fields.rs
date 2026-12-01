@@ -16,10 +16,16 @@ use std::time::Instant;
 #[path = "request.rs"]
 mod request;
 
+#[path = "verify.rs"]
+mod verify;
+
 pub use request::compile_sentence;
 pub use request::recall_sentence;
 pub use request::run as run_request;
 pub use request::run_load as run_request_load;
+pub use verify::invalidate as invalidate_fact;
+pub use verify::run as run_verify;
+pub use verify::run_load as run_verify_load;
 
 const SEEDS: [u64; 4] = [0x0091_0001, 0x0091_0002, 0x0091_0003, 0x0091_0004];
 const STEP_CAP: u32 = 2_000;

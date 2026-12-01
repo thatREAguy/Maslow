@@ -156,7 +156,7 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
         neural_forwards,
         opened_checkpoint,
     };
-    std::fs::write(dir.join("maslow_v0949_readings.json"), serde_json::to_string_pretty(&store)?)?;
+    std::fs::write(dir.join("maslow_v09410_readings.json"), serde_json::to_string_pretty(&store)?)?;
     let load = if spawn_load { spawn_reload(dir)? } else { evaluate_load(dir)? };
     let after = std::fs::metadata(&language).ok().map(|meta| meta.len());
     let query_ok = readings.iter().filter(|reading| reading.source == "seeded" && reading.operation == "query").all(|reading| reading.answer.as_deref() == original.get(&reading.key).map(String::as_str));
@@ -178,7 +178,7 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
         && !load.opened_safetensors
         && store.facts == original;
     let report = RequestReport { protocol_ok, seeded, neural, unanswered, neural_forwards, opened_checkpoint, facts: original.len(), false_stores, kept, refused_stores, gate_credits, readings, load };
-    std::fs::write(dir.join("maslow_v0949_experience.json"), serde_json::to_string_pretty(&report)?)?;
+    std::fs::write(dir.join("maslow_v09410_experience.json"), serde_json::to_string_pretty(&report)?)?;
     print_report(&report);
     Ok(report)
 }
@@ -316,14 +316,14 @@ fn read_facts(path: &Path) -> Result<BTreeMap<String, String>> {
 }
 
 fn evaluate_load(dir: &Path) -> Result<LoadNote> {
-    let store: Store = serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0949_readings.json"))?)?;
+    let store: Store = serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v09410_readings.json"))?)?;
     let answered = store.readings.iter().filter(|reading| reading.kept && reading.answer.is_some()).filter(|reading| lookup(&store.readings, &reading.sentence).and_then(|found| found.answer.as_deref()) == reading.answer.as_deref()).count();
     let missed = usize::from(lookup(&store.readings, RELOAD_MISS).is_none());
     let facts_ok = store.facts.iter().all(|(key, value)| {
         store.readings.iter().filter(|reading| reading.source == "seeded" && reading.operation == "query" && reading.key == *key).all(|reading| lookup(&store.readings, &reading.sentence).and_then(|found| found.answer.as_deref()) == Some(value.as_str()))
     });
     let note = LoadNote { protocol_ok: store.note.contains("not an answer") && missed == 1 && facts_ok && answered == store.readings.iter().filter(|reading| reading.kept && reading.answer.is_some()).count(), forwards: 0, opened_safetensors: false, interprets_sentences: false, answered, missed };
-    std::fs::write(dir.join("maslow_v0949_load.json"), serde_json::to_string_pretty(&note)?)?;
+    std::fs::write(dir.join("maslow_v09410_load.json"), serde_json::to_string_pretty(&note)?)?;
     Ok(note)
 }
 
@@ -337,7 +337,7 @@ fn spawn_reload(dir: &Path) -> Result<LoadNote> {
         anyhow::bail!("request reload failed: {}", String::from_utf8_lossy(&output.stderr));
     }
     println!("{}", String::from_utf8_lossy(&output.stdout));
-    Ok(serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0949_load.json"))?)?)
+    Ok(serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v09410_load.json"))?)?)
 }
 
 fn print_report(report: &RequestReport) {
@@ -375,7 +375,7 @@ mod tests {
 
     #[test]
     fn a_stored_color_beats_the_answer_key_and_a_refusal_adds_nothing() {
-        let dir = std::env::temp_dir().join(format!("maslow_v0949_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("maslow_v09410_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("maslow_language.safetensors"), b"sky-checkpoint").unwrap();
@@ -414,7 +414,7 @@ mod tests {
 
     #[test]
     fn a_refusal_loads_the_local_reader_and_still_does_not_write_a_fact() {
-        let dir = std::env::temp_dir().join(format!("maslow_v0949_neural_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("maslow_v09410_neural_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("maslow_language.safetensors"), b"sky-checkpoint").unwrap();

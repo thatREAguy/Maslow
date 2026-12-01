@@ -28,6 +28,9 @@ pub use typed::run_request;
 pub use typed::run_request_load;
 pub use typed::compile_sentence;
 pub use typed::recall_sentence;
+pub use typed::run_verify;
+pub use typed::run_verify_load;
+pub use typed::invalidate_fact;
 
 #[path = "typed.rs"]
 mod typed;
