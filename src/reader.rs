@@ -1,6 +1,6 @@
-//! v0.9.9.2 stage-1 reader.
+//! v0.9.9.3 stage-1 reader.
+//! Each operation has an equal vote. A query does not carry a value.
 //! Validation holds one unseen form for each operation.
-//! The final split is scored after the validation checkpoint is restored.
 
 use super::super::super::SHUFFLE_SEED;
 use super::super::{label_ids, seed_roles, Ctx, Entity, Ir, Op, TypedTransformer, Value, BATCH, LEARNING_RATE, ROLE_PARAMS};
@@ -33,7 +33,7 @@ fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64]) -> Result<()> {
     for seed in seeds {
         reports.push(train_seed(dir, &corpus, *seed, step_cap)?);
     }
-    let chosen = reports.iter().min_by_key(|report| (std::cmp::Reverse(report.best_val), report.seed)).map(|report| report.seed).unwrap_or(0);
+    let chosen = reports.iter().min_by_key(|report| (std::cmp::Reverse(report.best_balance), report.seed)).map(|report| report.seed).unwrap_or(0);
     let val_score = score_file(dir, chosen, &corpus.val)?;
     let held = score_file(dir, chosen, &corpus.held)?;
     let protocol_ok = corpus.train.len() >= 1_000
@@ -46,9 +46,9 @@ fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64]) -> Result<()> {
         && before_acts == std::fs::read(&acts).ok()
         && reports.iter().all(|report| report.parameters == ROLE_PARAMS && report.steps > 0 && report.steps <= step_cap)
         && reports.iter().any(|report| report.seed == chosen)
-        && !dir.join("maslow_v0992_structures.json").exists();
+        && !dir.join("maslow_v0993_structures.json").exists();
     let report = Report { protocol_ok, parameters: ROLE_PARAMS, train: corpus.train.len(), val: corpus.val.len(), held: corpus.held.len(), chosen_seed: chosen, facts_stored: 0, seeds: reports, val_score, held_out: held };
-    std::fs::write(dir.join("maslow_v0992_experience.json"), serde_json::to_string_pretty(&report)?)?;
+    std::fs::write(dir.join("maslow_v0993_experience.json"), serde_json::to_string_pretty(&report)?)?;
     print_report(&report);
     if protocol_ok { Ok(()) } else { anyhow::bail!("reader protocol") }
 }
@@ -57,22 +57,29 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<S
     let mut model = TypedTransformer::with_local(&candle_core::Device::Cpu)?;
     seed_roles(&mut model, seed)?;
     let parameters = model.parameter_count();
-    let mut order: Vec<usize> = (0..corpus.train.len()).collect();
-    order.shuffle(&mut StdRng::seed_from_u64(SHUFFLE_SEED));
-    let mut cursor = 0usize;
+    let mut pools = [Vec::new(), Vec::new(), Vec::new()];
+    for (index, row) in corpus.train.iter().enumerate() {
+        pools[op_slot(row.target[0])].push(index);
+    }
+    let mut rng = StdRng::seed_from_u64(SHUFFLE_SEED);
+    for pool in &mut pools {
+        pool.shuffle(&mut rng);
+    }
+    let mut cursors = [0usize; 3];
+    let mut turn = 0usize;
     let mut opt = model.optimizer(LEARNING_RATE)?;
     let mut steps = 0u32;
-    let mut best_val = 0u32;
+    let mut best_balance = 0u32;
     let mut best_step = 0u32;
+    let mut best_counts = [0u32; 3];
     let mut stale = 0u32;
-    let path = dir.join(format!("maslow_v0992_{seed:08x}_val.safetensors"));
+    let path = dir.join(format!("maslow_v0993_{seed:08x}_val.safetensors"));
     while steps < step_cap {
         let mut sentences = Vec::with_capacity(BATCH);
         let mut targets = Vec::with_capacity(BATCH);
         let mut spans = Vec::with_capacity(BATCH);
-        for _ in 0..BATCH {
-            let row = &corpus.train[order[cursor % order.len()]];
-            cursor += 1;
+        for index in take_balanced(&pools, &mut cursors, &mut turn) {
+            let row = &corpus.train[index];
             sentences.push(row.sentence.as_str());
             targets.push(row.target);
             spans.push(row.spans);
@@ -80,10 +87,12 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<S
         let loss = model.loss_pointed(&sentences, &targets, &spans, POINTER)?;
         model.backward(&loss, &mut opt)?;
         steps += 1;
-        let val = complete(&model, &corpus.val)?;
-        if steps == 1 || val > best_val {
-            best_val = val;
+        let val = assess(&model, &corpus.val)?;
+        let balance = macro_balance(&val);
+        if steps == 1 || balance > best_balance {
+            best_balance = balance;
             best_step = steps;
+            best_counts = operation_counts(&val);
             stale = 0;
             model.save_weights(&path)?;
         } else {
@@ -93,66 +102,114 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<S
             }
         }
         if steps % 100 == 0 {
-            let train = complete(&model, &corpus.train)?;
-            println!("  seed {seed:08x} step {steps}: train {train}/{} val {val}/{} best {best_val}", corpus.train.len(), corpus.val.len());
+            let train = assess(&model, &corpus.train)?;
+            let query = operation(&train, "query");
+            let assert = operation(&val, "assert");
+            let negate = operation(&val, "negate");
+            let val_query = operation(&val, "query");
+            println!(
+                "  seed {seed:08x} step {steps}: train query {}/{} val assert {}/{} negate {}/{} query {}/{} best {best_balance}",
+                query.complete, query.total, assert.complete, assert.total, negate.complete, negate.total, val_query.complete, val_query.total
+            );
         }
     }
-    Ok(SeedReport { seed, parameters, steps, best_val, best_step })
+    Ok(SeedReport {
+        seed,
+        parameters,
+        steps,
+        best_balance,
+        best_step,
+        best_assert: best_counts[0],
+        best_query: best_counts[1],
+        best_negate: best_counts[2],
+    })
+}
+
+fn take_balanced(pools: &[Vec<usize>; 3], cursors: &mut [usize; 3], turn: &mut usize) -> Vec<usize> {
+    let mut picked = Vec::with_capacity(BATCH);
+    for _ in 0..BATCH {
+        let slot = *turn % 3;
+        *turn += 1;
+        let pool = &pools[slot];
+        picked.push(pool[cursors[slot] % pool.len()]);
+        cursors[slot] += 1;
+    }
+    picked
+}
+
+fn op_slot(op: u32) -> usize {
+    match op {
+        1 => 1,
+        2 => 2,
+        _ => 0,
+    }
+}
+
+fn macro_balance(score: &SplitScore) -> u32 {
+    let mut sum = 0u64;
+    let mut seen = 0u64;
+    for operation in &score.by_operation {
+        if operation.total > 0 {
+            sum += operation.complete as u64 * 1_000_000 / operation.total as u64;
+            seen += 1;
+        }
+    }
+    if seen == 0 { 0 } else { (sum / seen) as u32 }
+}
+
+fn operation<'a>(score: &'a SplitScore, name: &str) -> &'a OpScore {
+    score.by_operation.iter().find(|operation| operation.operation == name).expect("operation")
+}
+
+fn operation_counts(score: &SplitScore) -> [u32; 3] {
+    [operation(score, "assert").complete, operation(score, "query").complete, operation(score, "negate").complete]
 }
 
 fn score_file(dir: &Path, seed: u64, rows: &[Row]) -> Result<SplitScore> {
     let mut model = TypedTransformer::with_local(&candle_core::Device::Cpu)?;
-    model.load_weights(&dir.join(format!("maslow_v0992_{seed:08x}_val.safetensors")))?;
-    Ok(SplitScore { overall: score_rows(&model, rows)?, by_operation: by_operation(&model, rows)? })
+    model.load_weights(&dir.join(format!("maslow_v0993_{seed:08x}_val.safetensors")))?;
+    assess(&model, rows)
 }
 
-fn by_operation(model: &TypedTransformer, rows: &[Row]) -> Result<Vec<OpScore>> {
-    let mut scores = [
-        OpScore { operation: "assert".into(), complete: 0, value: 0, total: 0 },
-        OpScore { operation: "query".into(), complete: 0, value: 0, total: 0 },
-        OpScore { operation: "negate".into(), complete: 0, value: 0, total: 0 },
+fn assess(model: &TypedTransformer, rows: &[Row]) -> Result<SplitScore> {
+    let mut overall = Score { complete: 0, total: rows.len() as u32, op: 0, entity: 0, context: 0, value: 0 };
+    let mut by_operation = [
+        OpScore { operation: "assert".into(), complete: 0, op: 0, entity: 0, context: 0, value: 0, rejected: 0, total: 0 },
+        OpScore { operation: "query".into(), complete: 0, op: 0, entity: 0, context: 0, value: 0, rejected: 0, total: 0 },
+        OpScore { operation: "negate".into(), complete: 0, op: 0, entity: 0, context: 0, value: 0, rejected: 0, total: 0 },
     ];
     for chunk in rows.chunks(32) {
         let sentences: Vec<&str> = chunk.iter().map(|row| row.sentence.as_str()).collect();
         let preds = model.classify(&sentences)?;
         for (row, pred) in chunk.iter().zip(preds) {
-            let slot = match row.target[0] {
-                1 => 1,
-                2 => 2,
-                _ => 0,
-            };
-            scores[slot].total += 1;
-            if pred == row.target {
-                scores[slot].complete += 1;
+            let accepted = super::super::ids_to_ir(pred).is_some();
+            let operation = &mut by_operation[op_slot(row.target[0])];
+            operation.total += 1;
+            if pred[0] == row.target[0] {
+                overall.op += 1;
+                operation.op += 1;
+            }
+            if pred[1] == row.target[1] {
+                overall.entity += 1;
+                operation.entity += 1;
+            }
+            if pred[3] == row.target[3] {
+                overall.context += 1;
+                operation.context += 1;
             }
             if pred[4] == row.target[4] {
-                scores[slot].value += 1;
+                overall.value += 1;
+                operation.value += 1;
+            }
+            if !accepted {
+                operation.rejected += 1;
+            } else if pred == row.target {
+                overall.complete += 1;
+                operation.complete += 1;
             }
         }
     }
-    Ok(scores.into_iter().filter(|score| score.total > 0).collect())
-}
-
-fn complete(model: &TypedTransformer, rows: &[Row]) -> Result<u32> {
-    Ok(score_rows(model, rows)?.complete)
-}
-
-fn score_rows(model: &TypedTransformer, rows: &[Row]) -> Result<Score> {
-    let mut score = Score { complete: 0, total: rows.len() as u32, op: 0, entity: 0, context: 0, value: 0 };
-    for chunk in rows.chunks(32) {
-        let sentences: Vec<&str> = chunk.iter().map(|row| row.sentence.as_str()).collect();
-        let preds = model.classify(&sentences)?;
-        for (row, pred) in chunk.iter().zip(preds) {
-            if pred == row.target {
-                score.complete += 1;
-            }
-            if pred[0] == row.target[0] { score.op += 1; }
-            if pred[1] == row.target[1] { score.entity += 1; }
-            if pred[3] == row.target[3] { score.context += 1; }
-            if pred[4] == row.target[4] { score.value += 1; }
-        }
-    }
-    Ok(score)
+    Ok(SplitScore { overall, by_operation: by_operation.into_iter().filter(|score| score.total > 0).collect() })
 }
 
 struct Corpus {
@@ -300,8 +357,11 @@ struct SeedReport {
     seed: u64,
     parameters: usize,
     steps: u32,
-    best_val: u32,
+    best_balance: u32,
     best_step: u32,
+    best_assert: u32,
+    best_query: u32,
+    best_negate: u32,
 }
 
 #[derive(Clone, Serialize)]
@@ -324,19 +384,26 @@ struct SplitScore {
 struct OpScore {
     operation: String,
     complete: u32,
+    op: u32,
+    entity: u32,
+    context: u32,
     value: u32,
+    rejected: u32,
     total: u32,
 }
 
 fn print_report(report: &Report) {
-    println!("=== READER v0.9.9.2 ===");
+    println!("=== READER v0.9.9.3 ===");
     println!("Stage 1. The v0.9.4.7 block is unchanged. Parameters {}. Pointer weight 0.50.", report.parameters);
     println!("Train {}. Validation {}. Held-out wording {}. Facts stored {}.", report.train, report.val, report.held, report.facts_stored);
-    println!("Validation has its own assert, negate, and query wording. The final split is not used to choose the seed.");
+    println!("Each operation has an equal vote. The raw total does not choose the seed.");
     for seed in &report.seeds {
-        println!("  seed {:08x} steps {} best val {}/{} at step {}", seed.seed, seed.steps, seed.best_val, report.val, seed.best_step);
+        println!(
+            "  seed {:08x} steps {} best balance {} assert {} query {} negate {} at step {}",
+            seed.seed, seed.steps, seed.best_balance, seed.best_assert, seed.best_query, seed.best_negate, seed.best_step
+        );
     }
-    println!("Chosen seed {:08x} by validation only. The saved checkpoint is that step.", report.chosen_seed);
+    println!("Chosen seed {:08x} by balanced validation. The saved checkpoint is that step.", report.chosen_seed);
     print_split("Validation", &report.val_score);
     print_split("Held-out", &report.held_out);
     println!("The held-out score did not choose the seed. No fact was stored. The ledger was not read.");
@@ -354,7 +421,10 @@ fn print_split(label: &str, score: &SplitScore) {
         score.overall.complete, score.overall.total, score.overall.value, score.overall.total
     );
     for operation in &score.by_operation {
-        println!("  {} complete {}/{} value {}/{}.", operation.operation, operation.complete, operation.total, operation.value, operation.total);
+        println!(
+            "  {} complete {}/{} op {} entity {} context {} value {} rejected {}.",
+            operation.operation, operation.complete, operation.total, operation.op, operation.entity, operation.context, operation.value, operation.rejected
+        );
     }
 }
 
@@ -383,7 +453,20 @@ mod tests {
         assert!(built.train.iter().all(|row| !row.sentence.contains("during") && !row.sentence.contains("never") && !row.sentence.contains("shade") && !row.sentence.contains("seems") && !row.sentence.contains("refuses")));
         let sun = built.train.iter().find(|row| row.sentence.contains("sunset") && row.sentence.contains(" sun ") == false && row.target[1] != 4).unwrap();
         assert_ne!(super::super::word_span(&sun.sentence, "sun"), (sun.sentence.find("sun").unwrap(), sun.sentence.find("sun").unwrap() + 3));
-        let dir = std::env::temp_dir().join(format!("maslow_v0992_{}", std::process::id()));
+        let pools = [vec![10usize], vec![11], vec![12]];
+        let mut cursors = [0usize; 3];
+        let mut turn = 0usize;
+        let mut counts = [0u32; 3];
+        for _ in 0..3 {
+            for id in take_balanced(&pools, &mut cursors, &mut turn) {
+                counts[id - 10] += 1;
+            }
+        }
+        assert_eq!(counts, [8, 8, 8]);
+        assert!(super::super::super::ids_to_ir([1, 0, 0, 0, 0]).is_none());
+        assert!(super::super::super::ids_to_ir([0, 0, 0, 0, 8]).is_none());
+        assert!(super::super::super::ids_to_ir([1, 0, 0, 0, 8]).is_some());
+        let dir = std::env::temp_dir().join(format!("maslow_v0993_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("maslow_language.safetensors"), b"weights").unwrap();
@@ -391,9 +474,9 @@ mod tests {
         run_capped(&dir, 1, &[0x0091_0001]).unwrap();
         assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"weights");
         assert_eq!(std::fs::read(dir.join("maslow_v095_facts.json")).unwrap(), b"ledger");
-        assert!(!dir.join("maslow_v0992_structures.json").exists());
-        assert!(dir.join("maslow_v0992_00910001_val.safetensors").is_file());
-        let saved = std::fs::read_to_string(dir.join("maslow_v0992_experience.json")).unwrap();
+        assert!(!dir.join("maslow_v0993_structures.json").exists());
+        assert!(dir.join("maslow_v0993_00910001_val.safetensors").is_file());
+        let saved = std::fs::read_to_string(dir.join("maslow_v0993_experience.json")).unwrap();
         assert!(saved.contains("\"facts_stored\": 0"));
         assert!(!saved.contains("night snow is white"));
         let _ = std::fs::remove_dir_all(&dir);
