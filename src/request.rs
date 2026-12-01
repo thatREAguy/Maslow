@@ -73,11 +73,6 @@ pub struct LoadNote {
 }
 
 #[derive(Deserialize)]
-struct FactsFile {
-    facts: BTreeMap<String, String>,
-}
-
-#[derive(Deserialize)]
 struct Chosen {
     chosen_seed: u64,
 }
@@ -386,9 +381,9 @@ mod tests {
         assert_eq!(contradicts.evidence, "contradicts");
         assert!(!contradicts.kept);
         assert!(!valid_ir([0, 0, 1, 0, 0]));
-        let stored: FactsFile = serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0947_structures.json")).unwrap()).unwrap();
-        assert_eq!(stored.facts.get("sky|clear_day").map(String::as_str), Some("blue"));
-        assert_eq!(stored.facts.len(), 1);
+        let stored: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0947_structures.json")).unwrap()).unwrap();
+        assert_eq!(stored["facts"]["sky|clear_day"], "blue");
+        assert_eq!(stored["facts"].as_object().unwrap().len(), 1);
         assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
         assert!(!dir.join("maslow_v0948_experience.json").exists());
         let _ = std::fs::remove_dir_all(&dir);
@@ -415,8 +410,8 @@ mod tests {
         assert!(report.readings.iter().filter(|reading| reading.source == "neural").all(|reading| reading.answer.is_none() && !reading.kept && reading.evidence == "unverified"));
         assert_eq!(std::fs::metadata(dir.join("maslow_v0947_00000001_val.safetensors")).unwrap().len(), before);
         assert!(!dir.join("maslow_v095_facts.json").exists());
-        let stored: FactsFile = serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0947_structures.json")).unwrap()).unwrap();
-        assert_eq!(stored.facts.len(), 1);
+        let stored: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("maslow_v0947_structures.json")).unwrap()).unwrap();
+        assert_eq!(stored["facts"].as_object().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
