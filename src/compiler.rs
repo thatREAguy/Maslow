@@ -1051,62 +1051,7 @@ const fn labeled_const(sentence: &'static str, op: Op, entity: Entity, ctx: Ctx,
     Labeled { sentence, ir: Ir { op, entity, ctx, value } }
 }
 
-pub(crate) fn rss_bytes() -> u64 {
-    #[cfg(target_os = "linux")]
-    {
-        if let Ok(text) = std::fs::read_to_string("/proc/self/status") {
-            for line in text.lines() {
-                if let Some(rest) = line.strip_prefix("VmRSS:") {
-                    let kb: u64 = rest.split_whitespace().next().unwrap_or("0").parse().unwrap_or(0);
-                    return kb * 1024;
-                }
-            }
-        }
-        return 0;
-    }
-    #[cfg(target_os = "windows")]
-    {
-        return windows_rss();
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-    {
-        0
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn windows_rss() -> u64 {
-    #[repr(C)]
-    struct Counters {
-        cb: u32,
-        page_fault_count: u32,
-        peak_working_set_size: usize,
-        working_set_size: usize,
-        quota_peak_paged_pool_usage: usize,
-        quota_paged_pool_usage: usize,
-        quota_peak_non_paged_pool_usage: usize,
-        quota_non_paged_pool_usage: usize,
-        pagefile_usage: usize,
-        peak_pagefile_usage: usize,
-    }
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetCurrentProcess() -> *mut core::ffi::c_void;
-    }
-    #[link(name = "psapi")]
-    extern "system" {
-        fn GetProcessMemoryInfo(process: *mut core::ffi::c_void, counters: *mut Counters, cb: u32) -> i32;
-    }
-    unsafe {
-        let mut counters = std::mem::zeroed::<Counters>();
-        counters.cb = std::mem::size_of::<Counters>() as u32;
-        if GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) == 0 {
-            0
-        } else {
-            counters.working_set_size as u64
-        }
-    }
-}
+pub(crate) use crate::measure::rss_bytes;
 
 #[cfg(test)]
 mod tests {

@@ -1,7 +1,9 @@
 //! v0.9.9.9 stage-1 reader.
 //! The operator contract runs before classification. A known sentence does not load weights.
 
-use super::super::{label_ids, Ctx, Entity, Ir, Op, TypedTransformer, Value, BATCH, ROLE_PARAMS};
+use super::super::{label_ids, Ctx, Entity, Ir, Op, Value, ROLE_PARAMS};
+#[cfg(test)]
+use super::super::BATCH;
 use anyhow::Result;
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -56,6 +58,7 @@ fn run_capped(dir: &Path, _step_cap: u32, _seeds: &[u64]) -> Result<()> {
     if protocol_ok { Ok(()) } else { anyhow::bail!("reader protocol") }
 }
 
+#[cfg(test)]
 fn take_balanced(pools: &[Vec<usize>; 3], cursors: &mut [usize; 3], turn: &mut usize) -> Vec<usize> {
     let mut picked = Vec::with_capacity(BATCH);
     for _ in 0..BATCH {
@@ -286,7 +289,6 @@ impl Corpus {
 struct Row {
     sentence: String,
     target: [u32; 5],
-    spans: [(usize, usize); 3],
 }
 
 fn corpus() -> Corpus {
@@ -344,8 +346,7 @@ fn render(form: &Form, entity: Entity, ctx: Ctx, value: Option<Value>) -> Row {
         None => "",
     };
     let sentence = form.template.replace("{e}", entity_word).replace("{w}", when).replace("{v}", color).replace("{c}", form.cue);
-    let spans = [super::word_span(&sentence, entity_word), super::word_span(&sentence, when), super::word_span(&sentence, color)];
-    Row { sentence, target: label_ids(Ir { op: form.kind, entity, ctx, value }), spans }
+    Row { sentence, target: label_ids(Ir { op: form.kind, entity, ctx, value }) }
 }
 
 struct Form {
@@ -493,6 +494,7 @@ fn print_outcomes(name: &str, score: &SplitScore) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::super::TypedTransformer;
 
     #[test]
     fn stage_one_trains_wording_and_stores_no_fact() {

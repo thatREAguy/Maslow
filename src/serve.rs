@@ -69,7 +69,7 @@ pub fn run(dir: &Path) -> Result<()> {
         spoken.push(line);
     }
     let elapsed_ms = started.elapsed().as_millis();
-    let peak_rss_bytes = peak_rss_bytes();
+    let peak_rss_bytes = crate::measure::peak_rss_bytes();
     let after = std::fs::read(&ledger_path)?;
     let completed = spoken.iter().filter(|line| line.clause.is_some()).count();
     let refused = spoken.len() - completed;
@@ -276,69 +276,6 @@ fn checkpoint_file(path: &Path) -> bool {
     }
     let header = u64::from_le_bytes(bytes[0..8].try_into().unwrap_or([0; 8])) as usize;
     bytes.len() >= 8 + header && std::str::from_utf8(&bytes[8..8 + header.min(bytes.len() - 8)]).ok().is_some_and(|text| text.contains("tok_emb"))
-}
-
-fn peak_rss_bytes() -> Option<u64> {
-    #[cfg(target_os = "linux")]
-    {
-        let text = std::fs::read_to_string("/proc/self/status").ok()?;
-        for line in text.lines() {
-            let Some(rest) = line.strip_prefix("VmHWM:") else {
-                continue;
-            };
-            let kb = rest.split_whitespace().next()?.parse::<u64>().ok()?;
-            return Some(kb.saturating_mul(1024));
-        }
-        None
-    }
-    #[cfg(windows)]
-    {
-        windows_peak_rss()
-    }
-    #[cfg(not(any(target_os = "linux", windows)))]
-    {
-        None
-    }
-}
-
-#[cfg(windows)]
-fn windows_peak_rss() -> Option<u64> {
-    #[repr(C)]
-    struct Counters {
-        cb: u32,
-        page_fault_count: u32,
-        peak_working_set_size: usize,
-        working_set_size: usize,
-        quota_peak_paged_pool_usage: usize,
-        quota_paged_pool_usage: usize,
-        quota_peak_non_paged_pool_usage: usize,
-        quota_non_paged_pool_usage: usize,
-        pagefile_usage: usize,
-        peak_pagefile_usage: usize,
-    }
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetCurrentProcess() -> isize;
-        fn K32GetProcessMemoryInfo(process: isize, counters: *mut Counters, cb: u32) -> i32;
-    }
-    let mut counters = Counters {
-        cb: std::mem::size_of::<Counters>() as u32,
-        page_fault_count: 0,
-        peak_working_set_size: 0,
-        working_set_size: 0,
-        quota_peak_paged_pool_usage: 0,
-        quota_paged_pool_usage: 0,
-        quota_peak_non_paged_pool_usage: 0,
-        quota_non_paged_pool_usage: 0,
-        pagefile_usage: 0,
-        peak_pagefile_usage: 0,
-    };
-    let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
-    if ok == 0 {
-        None
-    } else {
-        Some(counters.peak_working_set_size as u64)
-    }
 }
 
 #[cfg(test)]

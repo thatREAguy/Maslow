@@ -9,5 +9,6 @@ pub mod brains;
 pub mod structure;
 pub mod compiler;
 pub mod acts;
+pub mod measure;
 
 pub use gate::MaslowGate;
