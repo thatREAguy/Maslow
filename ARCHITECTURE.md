@@ -1,4 +1,4 @@
-<!-- This document describes an earlier project phase. The locked research record is in the SCOPE_v*.md files. The current tip is v0.9.5.1. -->
+<!-- This document describes an earlier project phase. The locked research record is in the SCOPE_v*.md files. The current tip is v0.9.5.2. -->
 
 # Maslow Architecture
 
@@ -8,7 +8,7 @@
 - Extreme-outcome semantic memory only
 
 ## Specialists (Candle)
-Tiny quantized transformers loaded on demand.
+Tiny transformers loaded on demand. The implemented networks use FP32. Quantization is a possible future optimization, not a current property of the model.
 Initial focus: language/memory and planning.
 
 ## Interchangeable Brain Frameworks
