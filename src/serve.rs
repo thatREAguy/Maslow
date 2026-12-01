@@ -1,7 +1,7 @@
 //! v0.9.10.2 connected request.
 //! A familiar query is retrieved from the ledger and spoken with its provenance.
-//! An unresolved sentence restores a registered checkpoint, runs one forward, and unloads it.
-//! No checkpoint means no fresh model. Its output is not an answer.
+//! The probe command still measures a registered byte checkpoint.
+//! A user sentence does not. Unfamiliar language uses the committed role reader, or refuses.
 
 use super::reader::{bind, ordinary};
 use super::reconstruct::{admit_ids, provenance_kind, reply_built, Admission, Built};
@@ -151,16 +151,9 @@ pub fn sentence(dir: &Path, sentence: &str) -> Result<String> {
     }
     let ids = bind(sentence).ok().or_else(|| ordinary(sentence)).or_else(|| rust_parse(sentence));
     let Some(ids) = ids else {
-        let mut gate = MaslowGate::new(50_000);
-        let checkpoint = dir.join("maslow_language.safetensors");
-        if checkpoint_file(&checkpoint) {
-            gate.register_language_checkpoint(&checkpoint)?;
-        }
-        let mut forwards = 0u64;
-        let mut results = Vec::new();
-        consult(&mut gate, sentence, &mut forwards, &mut results);
-        println!("REFUSE unresolved");
-        return Ok("REFUSE unresolved".into());
+        let line = super::learn::serve_unfamiliar(dir, sentence)?;
+        println!("{line}");
+        return Ok(line);
     };
     let Some((subject, context, value)) = names_from_ids(ids) else {
         println!("REFUSE invalid");

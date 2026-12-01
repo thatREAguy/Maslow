@@ -674,6 +674,44 @@ impl MaslowGate {
         Ok(())
     }
 
+    /// One reader load plus one forward must fit before any checkpoint byte is read.
+    /// This does not allocate a model and does not open a file.
+    pub fn authorize_reader_budget(&self) -> Result<()> {
+        if self.language.is_some() || self.language_meta.phase != SpecialistPhase::Dormant {
+            anyhow::bail!("REFUSE: language specialist is not dormant");
+        }
+        let cost = CHECKPOINT_LOAD_COST + LOGIT_PROBE_COST;
+        let available = self.inference_budget.saturating_sub(self.core_reserve);
+        if available < cost {
+            anyhow::bail!(
+                "REFUSE: insufficient inference budget for reader (need {cost}, remaining {}, reserve {}).",
+                self.inference_budget,
+                self.core_reserve
+            );
+        }
+        Ok(())
+    }
+
+    /// The load was already authorized. This charges the forward, not a second identity check.
+    pub fn charge_reader_forward(&mut self) -> Result<()> {
+        if self.language_meta.phase != SpecialistPhase::Active {
+            anyhow::bail!("REFUSE: reader forward was not authorized");
+        }
+        self.charge(LOGIT_PROBE_COST, "reader forward")
+    }
+
+    /// Spend steps that `learning_decision` already allowed. A failed train does not call this.
+    pub fn spend_learning_steps(&mut self, used: u64) -> Result<()> {
+        if self.learning_steps_remaining < used {
+            anyhow::bail!(
+                "REFUSE: insufficient learning budget: need {used}, remaining {}.",
+                self.learning_steps_remaining
+            );
+        }
+        self.learning_steps_remaining -= used;
+        Ok(())
+    }
+
     pub fn record_experience_keeping_checkpoint(&mut self, experience: &Path) -> Result<()> {
         if let Some(last) = self.extreme_outcomes.iter_mut().rev().find(|outcome| {
             outcome.task_type == "language_training" && outcome.checkpoint_id.is_none()
