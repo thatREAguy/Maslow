@@ -85,6 +85,11 @@ pub struct ExtremeOutcome {
     pub checkpoint_id: Option<String>,
     #[serde(default)]
     pub note: Option<String>,
+    /// Training-set accuracy. Not used to authorize another attempt.
+    #[serde(default)]
+    pub train_accuracy_before: Option<f64>,
+    #[serde(default)]
+    pub train_accuracy_after: Option<f64>,
 }
 
 pub struct MaslowGate {
@@ -350,7 +355,7 @@ impl MaslowGate {
                 last.note
             );
         }
-        if !validation_moved(last) {
+        if validation_claimed(last) && !validation_moved(last) {
             anyhow::bail!(
                 "REFUSE: training loss improved but validation stagnated on corpus {corpus_id} strategy {}. accuracy_before={:?} accuracy_after={:?} validation_loss_before={:?} validation_loss_after={:?} improvement_per_step={:?}.",
                 last.strategy,
@@ -463,6 +468,8 @@ impl MaslowGate {
                     learning_steps_used: TRAINING_STEPS,
                     checkpoint_id: self.loaded_checkpoint_id.clone(),
                     note: Some(error.to_string()),
+                    train_accuracy_before: None,
+                    train_accuracy_after: None,
                 }
             }
             Ok((initial, final_loss, _)) => {
@@ -505,6 +512,8 @@ impl MaslowGate {
                     } else {
                         Some("validation did not improve; checkpoint preserved".to_string())
                     },
+                    train_accuracy_before: None,
+                    train_accuracy_after: None,
                 }
             }
         };
@@ -642,10 +651,13 @@ impl MaslowGate {
         Ok(())
     }
 
-    /// The experience record must name this file, and the training it records must have succeeded.
+    /// Inference uses the latest successful checkpoint for this task and corpus.
+    /// A later failed attempt does not hide that checkpoint. It only blocks another try.
     /// This reads the checkpoint bytes to identify them. Structural recall must not call it.
     pub fn matching_commitment(&self, path: &Path, task: &str, corpus: &str) -> Result<()> {
-        let Some(outcome) = self.extreme_outcomes.iter().rev().find(|outcome| outcome.task_type == task && outcome.corpus_id == corpus) else {
+        let Some(outcome) = self.extreme_outcomes.iter().rev().find(|outcome| {
+            outcome.task_type == task && outcome.corpus_id == corpus && outcome.success && outcome.checkpoint_id.is_some()
+        }) else {
             anyhow::bail!("REFUSE: training has no committed checkpoint");
         };
         if !outcome.success {
@@ -940,6 +952,11 @@ impl MaslowGate {
             self.inference_budget, activated
         ))
     }
+}
+
+fn validation_claimed(outcome: &ExtremeOutcome) -> bool {
+    (outcome.accuracy_before.is_some() && outcome.accuracy_after.is_some())
+        || (outcome.validation_loss_before.is_some() && outcome.validation_loss_after.is_some())
 }
 
 fn validation_moved(outcome: &ExtremeOutcome) -> bool {

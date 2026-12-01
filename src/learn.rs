@@ -336,10 +336,11 @@ fn prepare_reader(dir: &Path, gate: &mut MaslowGate, allow_train: bool) -> Resul
             return Err(error);
         }
     };
-    if !attempt.fit {
+    if attempt.fault.is_some() || !attempt.fit {
         let _ = std::fs::remove_file(&partial);
-        note_failure(gate, &experience, &attempt, "the reader did not fit its training family")?;
-        anyhow::bail!("the reader did not fit its training family after {} steps", attempt.steps);
+        let reason = attempt.fault.clone().unwrap_or_else(|| "the reader did not fit its training family".into());
+        note_failure(gate, &experience, &attempt, &reason)?;
+        anyhow::bail!("{reason} after {} steps", attempt.steps);
     }
     if let Err(error) = open_reader(&partial) {
         let _ = std::fs::remove_file(&partial);
@@ -451,6 +452,8 @@ struct Attempt {
     initial_loss: Option<f64>,
     final_loss: Option<f64>,
     fit: bool,
+    /// Set when a step was started and did not finish. The steps already run are still spent.
+    fault: Option<String>,
 }
 
 fn measured_outcome(attempt: &Attempt, success: bool, failure: Option<&str>) -> ExtremeOutcome {
@@ -466,12 +469,12 @@ fn measured_outcome(attempt: &Attempt, success: bool, failure: Option<&str>) -> 
         initial_loss: attempt.initial_loss,
         final_loss: attempt.final_loss,
         held_out_accuracy: None,
-        validation_loss_before: attempt.initial_loss,
-        validation_loss_after: attempt.final_loss,
-        accuracy_before: attempt.first_accuracy,
-        accuracy_after: attempt.best_accuracy,
+        validation_loss_before: None,
+        validation_loss_after: None,
+        accuracy_before: None,
+        accuracy_after: None,
         improvement_per_step: improvement,
-        validation_predictions: Some(attempt.total as u64),
+        validation_predictions: None,
         elapsed_ms: attempt.elapsed_ms,
         inference_credits_used: 0,
         learning_steps_used: attempt.steps as u64,
@@ -480,6 +483,8 @@ fn measured_outcome(attempt: &Attempt, success: bool, failure: Option<&str>) -> 
             Some(reason) => format!("{reason}; train {}/{}", attempt.complete, attempt.total),
             None => format!("train {}/{}", attempt.complete, attempt.total),
         }),
+        train_accuracy_before: attempt.first_accuracy,
+        train_accuracy_after: attempt.best_accuracy,
     }
 }
 
@@ -488,6 +493,10 @@ fn note_failure(gate: &mut MaslowGate, experience: &Path, attempt: &Attempt, rea
 }
 
 fn train(path: &Path, step_cap: u32) -> Result<Attempt> {
+    train_inner(path, step_cap, None)
+}
+
+fn train_inner(path: &Path, step_cap: u32, fail_after: Option<u32>) -> Result<Attempt> {
     let samples = family();
     let mut model = TypedTransformer::with_roles(&Device::Cpu)?;
     seed_roles(&mut model, SEED)?;
@@ -505,8 +514,13 @@ fn train(path: &Path, step_cap: u32) -> Result<Attempt> {
     let mut best_accuracy = None;
     let mut initial_loss = None;
     let mut final_loss = None;
+    let mut fault = None;
     let started = Instant::now();
     while steps < step_cap {
+        if fail_after == Some(steps) {
+            fault = Some("interrupted training".into());
+            break;
+        }
         let mut sentences = Vec::with_capacity(BATCH);
         let mut targets = Vec::with_capacity(BATCH);
         let mut spans = Vec::with_capacity(BATCH);
@@ -517,17 +531,41 @@ fn train(path: &Path, step_cap: u32) -> Result<Attempt> {
             targets.push(sample.target);
             spans.push(sample.spans);
         }
-        let loss = model.loss_pointed(&sentences, &targets, &spans, LAMBDA).map_err(|error| anyhow::anyhow!("{error}"))?;
-        let loss_value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))? as f64;
+        let loss = match model.loss_pointed(&sentences, &targets, &spans, LAMBDA) {
+            Ok(loss) => loss,
+            Err(error) => {
+                steps += 1;
+                fault = Some(error.to_string());
+                break;
+            }
+        };
+        let loss_value = match loss.to_scalar::<f32>() {
+            Ok(value) => value as f64,
+            Err(error) => {
+                steps += 1;
+                fault = Some(error.to_string());
+                break;
+            }
+        };
         if initial_loss.is_none() {
             initial_loss = Some(loss_value);
         }
-        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+        if let Err(error) = model.backward(&loss, &mut opt) {
+            steps += 1;
+            fault = Some(error.to_string());
+            break;
+        }
         steps += 1;
         if steps % 5 != 0 && steps != step_cap {
             continue;
         }
-        let preds = model.classify(&samples.iter().map(|sample| sample.sentence.as_str()).collect::<Vec<_>>()).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let preds = match model.classify(&samples.iter().map(|sample| sample.sentence.as_str()).collect::<Vec<_>>()) {
+            Ok(preds) => preds,
+            Err(error) => {
+                fault = Some(error.to_string());
+                break;
+            }
+        };
         let complete = samples.iter().zip(&preds).filter(|(sample, pred)| sample.target == **pred).count() as u32;
         let accuracy = complete as f64 / samples.len() as f64;
         if first_accuracy.is_none() {
@@ -537,7 +575,10 @@ fn train(path: &Path, step_cap: u32) -> Result<Attempt> {
             best = complete;
             best_accuracy = Some(accuracy);
             final_loss = Some(loss_value);
-            model.save_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+            if let Err(error) = model.save_weights(path) {
+                fault = Some(error.to_string());
+                break;
+            }
         }
         if steps % 10 == 0 || complete == samples.len() as u32 {
             println!("  step {steps}: train {complete}/{} best {best} elapsed {:.0}s", samples.len(), started.elapsed().as_secs_f64());
@@ -546,7 +587,7 @@ fn train(path: &Path, step_cap: u32) -> Result<Attempt> {
             break;
         }
     }
-    let fit = path.is_file() && best == samples.len() as u32;
+    let fit = fault.is_none() && path.is_file() && best == samples.len() as u32;
     if !fit {
         let _ = std::fs::remove_file(path);
     }
@@ -560,6 +601,7 @@ fn train(path: &Path, step_cap: u32) -> Result<Attempt> {
         initial_loss,
         final_loss,
         fit,
+        fault,
     })
 }
 
@@ -782,6 +824,8 @@ mod tests {
             learning_steps_used: 0,
             checkpoint_id: None,
             note: Some("train 20/20".into()),
+            train_accuracy_before: None,
+            train_accuracy_after: Some(1.0),
         };
         let path = dir.join(CHECKPOINT);
         gate.commit_acquired(&partial, &path, &dir.join(GATE_FILE), outcome).unwrap();
@@ -863,9 +907,11 @@ mod tests {
         let trained = gate_file.iter().rev().find(|row| row["task_type"] == "reader_training").unwrap();
         assert_eq!(trained["success"], true);
         assert!(trained["elapsed_ms"].as_u64().unwrap_or(0) > 0);
-        assert!(trained["accuracy_before"].as_f64().is_some());
+        assert!(trained["train_accuracy_before"].as_f64().is_some());
         assert!(trained["initial_loss"].as_f64().is_some());
-        assert_eq!(trained["accuracy_after"].as_f64().unwrap(), 1.0);
+        assert!(trained["accuracy_before"].is_null());
+        assert!(trained["validation_loss_before"].is_null());
+        assert_eq!(trained["train_accuracy_after"].as_f64().unwrap(), 1.0);
         assert!(trained["learning_steps_used"].as_u64().unwrap_or(0) > 0);
         let ledger = std::fs::read(dir.join("maslow_v095_facts.json")).unwrap();
         run_sentence(&dir, "coal appears not black by sunset").unwrap();
@@ -909,7 +955,88 @@ mod tests {
         assert_eq!(saved[0]["task_type"], "reader_training");
         assert_eq!(saved[0]["learning_steps_used"], 1);
         assert!(saved[0]["checkpoint_id"].is_null());
-        assert!(saved[0]["elapsed_ms"].as_u64().is_some());
+        assert!(saved[0]["train_accuracy_before"].as_f64().is_some() || saved[0]["initial_loss"].as_f64().is_some());
+        assert!(saved[0]["accuracy_before"].is_null());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_interrupted_attempt_spends_the_steps_it_ran() {
+        let dir = std::env::temp_dir().join(format!("maslow_v0912_interrupt_{}", std::process::id()));
+        empty_ledger(&dir);
+        let partial = dir.join("partial.safetensors");
+        let attempt = train_inner(&partial, 8, Some(1)).unwrap();
+        assert_eq!(attempt.steps, 1);
+        assert!(attempt.fault.as_deref() == Some("interrupted training"));
+        assert!(!attempt.fit);
+        assert!(!partial.is_file());
+        let mut gate = MaslowGate::with_learning_steps(50_000, 10);
+        note_failure(&mut gate, &dir.join(GATE_FILE), &attempt, attempt.fault.as_deref().unwrap()).unwrap();
+        assert_eq!(gate.remaining_learning_steps(), 9);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_later_failure_does_not_hide_an_earlier_checkpoint() {
+        let dir = std::env::temp_dir().join(format!("maslow_v0912_keep_{}", std::process::id()));
+        empty_ledger(&dir);
+        let partial = dir.join("reader.partial");
+        let mut model = TypedTransformer::with_roles(&Device::Cpu).unwrap();
+        seed_roles(&mut model, SEED).unwrap();
+        model.save_weights(&partial).unwrap();
+        let mut gate = MaslowGate::with_learning_steps(50_000, 4);
+        let outcome = ExtremeOutcome {
+            task_type: TASK.into(),
+            corpus_id: CORPUS.into(),
+            strategy: STRATEGY.into(),
+            success: true,
+            initial_loss: None,
+            final_loss: None,
+            held_out_accuracy: None,
+            validation_loss_before: None,
+            validation_loss_after: None,
+            accuracy_before: None,
+            accuracy_after: None,
+            improvement_per_step: None,
+            validation_predictions: None,
+            elapsed_ms: 1,
+            inference_credits_used: 0,
+            learning_steps_used: 1,
+            checkpoint_id: None,
+            note: Some("train 20/20".into()),
+            train_accuracy_before: Some(0.4),
+            train_accuracy_after: Some(1.0),
+        };
+        let path = dir.join(CHECKPOINT);
+        let experience = dir.join(GATE_FILE);
+        gate.commit_acquired(&partial, &path, &experience, outcome).unwrap();
+        let failed = ExtremeOutcome {
+            task_type: TASK.into(),
+            corpus_id: CORPUS.into(),
+            strategy: STRATEGY.into(),
+            success: false,
+            initial_loss: Some(1.0),
+            final_loss: None,
+            held_out_accuracy: None,
+            validation_loss_before: None,
+            validation_loss_after: None,
+            accuracy_before: None,
+            accuracy_after: None,
+            improvement_per_step: None,
+            validation_predictions: None,
+            elapsed_ms: 1,
+            inference_credits_used: 0,
+            learning_steps_used: 2,
+            checkpoint_id: None,
+            note: Some("interrupted training".into()),
+            train_accuracy_before: None,
+            train_accuracy_after: None,
+        };
+        gate.record_failed_reader(&experience, failed).unwrap();
+        assert_eq!(gate.remaining_learning_steps(), 2);
+        gate.matching_commitment(&path, TASK, CORPUS).unwrap();
+        let error = gate.learning_decision(1, STRATEGY, CORPUS).unwrap_err();
+        assert!(error.to_string().contains("previous training failed"), "{error}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -39,6 +39,8 @@ fn record(
         learning_steps_used: 960,
         checkpoint_id: None,
         note: None,
+        train_accuracy_before: None,
+        train_accuracy_after: None,
     }
 }
 
