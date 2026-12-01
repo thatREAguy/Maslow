@@ -19,6 +19,9 @@ mod request;
 #[path = "verify.rs"]
 mod verify;
 
+#[path = "reconstruct.rs"]
+mod reconstruct;
+
 pub use request::compile_sentence;
 pub use request::recall_sentence;
 pub use request::run as run_request;
@@ -26,6 +29,8 @@ pub use request::run_load as run_request_load;
 pub use verify::invalidate as invalidate_fact;
 pub use verify::run as run_verify;
 pub use verify::run_load as run_verify_load;
+pub use reconstruct::run as run_reconstruct;
+pub use reconstruct::reconstruct_sentence;
 
 const SEEDS: [u64; 4] = [0x0091_0001, 0x0091_0002, 0x0091_0003, 0x0091_0004];
 const STEP_CAP: u32 = 2_000;
@@ -1250,6 +1255,50 @@ fn cells() -> [Cell; 12] {
 }
 
 const COLORS: [Value; 8] = [Value::Blue, Value::Green, Value::White, Value::Black, Value::Yellow, Value::Gray, Value::Orange, Value::Dark];
+
+pub(super) fn reconstruct_clause(subject: &str, context: &str, value: &str) -> Option<String> {
+    let entity = entity_from(subject)?;
+    let ctx = match context {
+        "clear_day" => Ctx::ClearDay,
+        "night" => Ctx::Night,
+        "overcast" => Ctx::Overcast,
+        "sunset" => Ctx::Sunset,
+        _ => return None,
+    };
+    let color = value_from(value)?;
+    Some(fill(ASSERT_TRAIN[0], when_word(ctx), entity_word(entity), value_name(color), ""))
+}
+
+pub(super) fn names_from_ids(ids: [u32; 5]) -> Option<(&'static str, &'static str, Option<&'static str>)> {
+    let entity = match ids[1] {
+        0 => Entity::Sky,
+        1 => Entity::Grass,
+        2 => Entity::Snow,
+        3 => Entity::Coal,
+        4 => Entity::Sun,
+        _ => return None,
+    };
+    let ctx = match ids[3] {
+        0 => Ctx::ClearDay,
+        1 => Ctx::Night,
+        2 => Ctx::Overcast,
+        3 => Ctx::Sunset,
+        _ => return None,
+    };
+    let value = match ids[4] {
+        0 => Some(Value::Blue),
+        1 => Some(Value::Green),
+        2 => Some(Value::White),
+        3 => Some(Value::Black),
+        4 => Some(Value::Yellow),
+        5 => Some(Value::Gray),
+        6 => Some(Value::Orange),
+        7 => Some(Value::Dark),
+        8 if ids[0] == 1 => None,
+        _ => return None,
+    };
+    Some((entity_name(entity), context_name(ctx), value.map(value_name)))
+}
 
 fn key(cell: &Cell) -> String {
     format!("{}|{}", entity_name(cell.entity), context_name(cell.ctx))

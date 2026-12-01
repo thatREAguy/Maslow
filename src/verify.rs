@@ -99,6 +99,27 @@ pub fn run_load(dir: &Path) -> Result<()> {
     Ok(())
 }
 
+pub(super) struct Retained {
+    pub subject: String,
+    pub relation: String,
+    pub context: String,
+    pub value: String,
+    pub status: String,
+}
+
+pub(super) fn retained_fact(dir: &Path, key: &str) -> Result<Option<Retained>> {
+    let Some(ledger) = read_ledger(dir)? else {
+        return Ok(None);
+    };
+    Ok(ledger.facts.get(key).map(|fact| Retained {
+        subject: fact.subject.clone(),
+        relation: fact.relation.clone(),
+        context: fact.context.clone(),
+        value: fact.value.clone(),
+        status: fact.status.clone(),
+    }))
+}
+
 pub fn invalidate(dir: &Path, key: &str) -> Result<usize> {
     let mut ledger = read_ledger(dir)?.ok_or_else(|| anyhow::anyhow!("no ledger"))?;
     let fact = ledger.facts.get_mut(key).ok_or_else(|| anyhow::anyhow!("no retained fact {key}"))?;
