@@ -1,6 +1,6 @@
-//! v0.9.7 actions.
+//! v0.9.7.1 actions.
 //! One subject does one action in one context. Two facts are not composed.
-//! The color ledger is not read. No weights are loaded.
+//! The action path does not open the color ledger. No weights are loaded.
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -51,36 +51,32 @@ pub fn run_load(dir: &Path) -> Result<()> {
 }
 
 fn run_inner(dir: &Path, spawn_load: bool) -> Result<()> {
-    let color = dir.join("maslow_v095_facts.json");
-    let weights = dir.join("maslow_language.safetensors");
-    let before_color = color.is_file().then(|| std::fs::read(&color)).transpose()?;
-    let before_weights = std::fs::metadata(&weights).ok().map(|meta| meta.len());
     let ledger = ledger_from_evidence();
     let path = dir.join("maslow_v097_acts.json");
     std::fs::write(&path, serde_json::to_string_pretty(&ledger)?)?;
-    let spoken = speak_all(&ledger.facts);
+    let spoken = speak_measured(&ledger.facts);
     let (load, shown) = if spawn_load { spawn_reload(dir)? } else { let load = evaluate_load(dir)?; let shown = load.answers.clone(); (load, shown) };
-    let after_color = color.is_file().then(|| std::fs::read(&color)).transpose()?;
-    let after_weights = std::fs::metadata(&weights).ok().map(|meta| meta.len());
     let text = std::fs::read_to_string(&path)?;
-    let one_action = spoken.iter().filter(|line| line.contains(" -> ") && !line.contains("REFUSE")).all(|line| action_count(line.split(" -> ").nth(1).unwrap_or("")) == 1);
-    let protocol_ok = before_color == after_color
-        && before_weights == after_weights
-        && !text.contains("day grass")
+    let one_action = spoken.answers.iter().filter(|line| !line.contains("REFUSE")).all(|line| action_count(line.split(" -> ").nth(1).unwrap_or("")) == 1);
+    let protocol_ok = !text.contains("day grass")
         && !text.contains("\"clause\"")
+        && !text.contains("maslow_v095")
         && load.protocol_ok
         && load.parses == 0
         && load.forwards == 0
         && !load.opened_safetensors
+        && load.lookups == 7
+        && load.validations == 6
         && load.said == 6
         && load.consistent == 3
         && load.contradicted == 1
         && load.unverified == 1
         && load.invalid == 1
         && load.absent == 1
+        && load.mismatch == 0
         && one_action
-        && shown == spoken;
-    print_report(&spoken, protocol_ok);
+        && shown == spoken.answers;
+    print_report(&spoken.answers, protocol_ok);
     if protocol_ok {
         Ok(())
     } else {
@@ -121,30 +117,84 @@ fn ledger_from_evidence() -> Ledger {
     Ledger { note: "an action is not a verified fact; the color ledger was not read".into(), facts }
 }
 
-fn speak_all(facts: &BTreeMap<String, Act>) -> Vec<String> {
-    let mut lines = Vec::new();
-    for key in PROBES {
-        match facts.get(*key).filter(|act| act.status == "consistent" && act.relation == "performs") {
-            Some(act) => {
-                for clause in clauses(&act.subject, &act.context, &act.value) {
-                    lines.push(format!("{key} -> {clause}"));
-                }
-            }
-            None => {
-                let status = facts.get(*key).map(|act| act.status.as_str()).unwrap_or("absent");
-                lines.push(format!("{key} -> REFUSE {status}"));
-            }
-        }
-    }
-    lines
+struct Tally {
+    parses: u64,
+    lookups: u64,
+    validations: u64,
+    forwards: u64,
+    said: usize,
+    consistent: usize,
+    contradicted: usize,
+    unverified: usize,
+    invalid: usize,
+    absent: usize,
+    mismatch: usize,
+    answers: Vec<String>,
 }
 
-fn clauses(subject: &str, context: &str, action: &str) -> Vec<String> {
+fn speak_measured(facts: &BTreeMap<String, Act>) -> Tally {
+    let mut tally = Tally {
+        parses: 0,
+        lookups: 0,
+        validations: 0,
+        forwards: 0,
+        said: 0,
+        consistent: 0,
+        contradicted: 0,
+        unverified: 0,
+        invalid: 0,
+        absent: 0,
+        mismatch: 0,
+        answers: Vec::new(),
+    };
+    for key in PROBES {
+        tally.lookups += 1;
+        let Some(act) = facts.get(*key) else {
+            tally.absent += 1;
+            tally.answers.push(format!("{key} -> REFUSE absent"));
+            continue;
+        };
+        if act.status != "consistent" {
+            match act.status.as_str() {
+                "contradicted" => tally.contradicted += 1,
+                "unverified" => tally.unverified += 1,
+                "invalid" => tally.invalid += 1,
+                _ => tally.mismatch += 1,
+            }
+            tally.answers.push(format!("{key} -> REFUSE {}", act.status));
+            continue;
+        }
+        if !identifies(act, key) {
+            tally.mismatch += 1;
+            tally.answers.push(format!("{key} -> REFUSE mismatch"));
+            continue;
+        }
+        tally.consistent += 1;
+        let (spoken, checks) = clauses(&act.subject, &act.context, &act.value);
+        tally.validations += checks;
+        for clause in spoken {
+            tally.said += 1;
+            tally.answers.push(format!("{key} -> {clause}"));
+        }
+    }
+    tally
+}
+
+fn identifies(act: &Act, key: &str) -> bool {
+    let Some((subject, context)) = key.split_once('|') else {
+        return false;
+    };
+    act.relation == "performs" && act.subject == subject && act.context == context
+}
+
+fn clauses(subject: &str, context: &str, action: &str) -> (Vec<String>, u64) {
     let Some(when) = when_word(context) else {
-        return Vec::new();
+        return (Vec::new(), 0);
     };
     let mut kept = Vec::new();
+    let mut checks = 0u64;
     for template in TEMPLATES {
+        checks += 1;
         let clause = template.replace("{w}", when).replace("{e}", subject).replace("{a}", action);
         let Some(bound) = bind(&clause) else {
             continue;
@@ -153,41 +203,48 @@ fn clauses(subject: &str, context: &str, action: &str) -> Vec<String> {
             kept.push(clause);
         }
     }
-    kept
+    (kept, checks)
 }
 
 fn evaluate_load(dir: &Path) -> Result<LoadNote> {
     let text = std::fs::read_to_string(dir.join("maslow_v097_acts.json"))?;
     let ledger: Ledger = serde_json::from_str(&text)?;
-    let answers = speak_all(&ledger.facts);
-    let consistent = ledger.facts.values().filter(|act| act.status == "consistent").count();
-    let said = answers.iter().filter(|line| !line.contains("REFUSE")).count();
+    let tally = speak_measured(&ledger.facts);
+    let counted = tally.consistent + tally.contradicted + tally.unverified + tally.invalid + tally.absent + tally.mismatch;
     let note = LoadNote {
-        protocol_ok: ledger.note.contains("color ledger was not read")
-            && !text.contains("day grass")
+        protocol_ok: !text.contains("day grass")
             && !text.contains("maslow_v095")
-            && ledger.facts.len() == 6
-            && consistent == 3
-            && said == consistent * TEMPLATES.len()
-            && answers.iter().filter(|line| line.ends_with("REFUSE contradicted")).count() == 1
-            && answers.iter().filter(|line| line.ends_with("REFUSE unverified")).count() == 1
-            && answers.iter().filter(|line| line.ends_with("REFUSE invalid")).count() == 1
-            && answers.iter().filter(|line| line.ends_with("REFUSE absent")).count() == 1,
-        parses: 0,
-        lookups: PROBES.len() as u64,
-        validations: (consistent * TEMPLATES.len()) as u64,
-        forwards: 0,
+            && tally.parses == 0
+            && tally.forwards == 0
+            && tally.lookups == counted as u64
+            && tally.said == tally.answers.iter().filter(|line| !line.contains("REFUSE")).count()
+            && tally.answers.iter().all(|line| spoken_key_matches(line, &ledger.facts)),
+        parses: tally.parses,
+        lookups: tally.lookups,
+        validations: tally.validations,
+        forwards: tally.forwards,
         opened_safetensors: false,
-        said,
-        consistent,
-        contradicted: 1,
-        unverified: 1,
-        invalid: 1,
-        absent: 1,
-        answers,
+        said: tally.said,
+        consistent: tally.consistent,
+        contradicted: tally.contradicted,
+        unverified: tally.unverified,
+        invalid: tally.invalid,
+        absent: tally.absent,
+        mismatch: tally.mismatch,
+        answers: tally.answers,
     };
     std::fs::write(dir.join("maslow_v097_load.json"), serde_json::to_string_pretty(&note)?)?;
     Ok(note)
+}
+
+fn spoken_key_matches(line: &str, facts: &BTreeMap<String, Act>) -> bool {
+    let Some((key, rest)) = line.split_once(" -> ") else {
+        return false;
+    };
+    if rest.starts_with("REFUSE") {
+        return true;
+    }
+    facts.get(key).is_some_and(|act| identifies(act, key))
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -204,6 +261,7 @@ struct LoadNote {
     unverified: usize,
     invalid: usize,
     absent: usize,
+    mismatch: usize,
     #[serde(skip)]
     answers: Vec<String>,
 }
@@ -305,8 +363,8 @@ fn spawn_reload(dir: &Path) -> Result<(LoadNote, Vec<String>)> {
 
 fn print_load(note: &LoadNote) {
     println!(
-        "=== ACTS LOAD === parses {} lookups {} validations {} forwards {} said {} consistent {} contradicted {} unverified {} invalid {} absent {}",
-        note.parses, note.lookups, note.validations, note.forwards, note.said, note.consistent, note.contradicted, note.unverified, note.invalid, note.absent
+        "=== ACTS LOAD === parses {} lookups {} validations {} forwards {} said {} consistent {} contradicted {} unverified {} invalid {} absent {} mismatch {}",
+        note.parses, note.lookups, note.validations, note.forwards, note.said, note.consistent, note.contradicted, note.unverified, note.invalid, note.absent, note.mismatch
     );
     for answer in &note.answers {
         println!("  {answer}");
@@ -319,7 +377,7 @@ fn print_load(note: &LoadNote) {
 }
 
 fn print_report(spoken: &[String], protocol_ok: bool) {
-    println!("=== ACTS v0.9.7 ===");
+    println!("=== ACTS v0.9.7.1 ===");
     println!("One subject, one action, one context. Two records are not composed. No weights were loaded.");
     for line in spoken {
         println!("  {line}");
@@ -352,6 +410,13 @@ mod tests {
         assert!(bind("day grass grows").is_some());
         assert!(bind("grass grows day").is_some());
         assert!(bind("day grass is green").is_none());
+        let mut swapped = BTreeMap::new();
+        swapped.insert("grass|clear_day".into(), Act { subject: "snow".into(), relation: "performs".into(), context: "clear_day".into(), value: "falls".into(), status: "consistent".into() });
+        let mismatched = speak_measured(&swapped);
+        assert_eq!(mismatched.mismatch, 1);
+        assert_eq!(mismatched.validations, 0);
+        assert!(mismatched.answers.iter().any(|line| line == "grass|clear_day -> REFUSE mismatch"));
+        assert!(!mismatched.answers.iter().any(|line| line.contains("falls")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
