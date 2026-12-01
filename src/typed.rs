@@ -60,6 +60,7 @@ pub use fields::run_join;
 pub use fields::run_join_load;
 pub use fields::run_reader;
 pub use fields::run_serve;
+pub use fields::serve_sentence;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;

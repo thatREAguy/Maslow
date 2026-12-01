@@ -792,7 +792,15 @@ fn main() -> anyhow::Result<()> {
             }
         }
         Some("reader") => maslow::compiler::run_reader(std::path::Path::new(".")),
-        Some("serve") => maslow::compiler::run_serve(std::path::Path::new(".")),
+        Some("serve") => {
+            if let Some(sentence) = std::env::args().nth(2) {
+                let line = maslow::compiler::serve_sentence(std::path::Path::new("."), &sentence)?;
+                let _ = line;
+                Ok(())
+            } else {
+                maslow::compiler::run_serve(std::path::Path::new("."))
+            }
+        }
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -836,6 +844,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe join");
             println!("  maslow.exe reader");
             println!("  maslow.exe serve");
+            println!("  maslow.exe serve \"coal holds black night\"");
             println!("  maslow.exe verify");
             println!("  maslow.exe verify load");
             println!("  maslow.exe verify invalidate sun|clear_day");

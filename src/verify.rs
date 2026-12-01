@@ -130,6 +130,25 @@ fn retained_map(ledger: Ledger) -> BTreeMap<String, Retained> {
     })).collect()
 }
 
+pub(super) fn enter_color(dir: &Path, subject: &str, context: &str, value: &str, sentence: &str) -> Result<&'static str> {
+    let mut ledger = read_ledger(dir)?.ok_or_else(|| anyhow::anyhow!("no ledger"))?;
+    let key = format!("{subject}|{context}");
+    if let Some(fact) = ledger.facts.get(&key) {
+        return Ok(if fact.status == "consistent" && fact.value == value { "kept" } else { "refused" });
+    }
+    ledger.facts.insert(key, Fact {
+        subject: subject.into(),
+        relation: "typical_color".into(),
+        context: context.into(),
+        value: value.into(),
+        provenance: "entered".into(),
+        status: "consistent".into(),
+        evidence: vec![Evidence { sentence: sentence.into(), color: value.into(), agrees: true }],
+    });
+    write_ledger(dir, &ledger)?;
+    Ok("entered")
+}
+
 pub fn invalidate(dir: &Path, key: &str) -> Result<usize> {
     let mut ledger = read_ledger(dir)?.ok_or_else(|| anyhow::anyhow!("no ledger"))?;
     let fact = ledger.facts.get_mut(key).ok_or_else(|| anyhow::anyhow!("no retained fact {key}"))?;
