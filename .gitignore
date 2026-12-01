@@ -1,0 +1,31 @@
+# Build
+/target
+
+# Model weights and checkpoints. Trained locally from scratch; not committed.
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.npy
+*.npz
+
+# Runtime experience, structure, load, ledger, and reading files written
+# by maslow commands into the current working directory. Examples include
+# maslow_experience.json, maslow_structures.json, maslow_v091_*.json,
+# maslow_v092_*.json, maslow_v093_*.json, maslow_v094_*.json,
+# maslow_v0941_*.json through maslow_v09410_*.json, maslow_v095_*.json,
+# and maslow_compiler_*.json.
+/maslow_*.json
+/maslow_*.tmp
+
+# Environment and editor
+.env
+.env.*
+!.env.example
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store

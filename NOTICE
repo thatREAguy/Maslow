@@ -1,0 +1,10 @@
+Maslow
+Copyright 2026 Elijah Godsil
+
+This product is licensed under the Apache License, Version 2.0.
+See the LICENSE file in the project root.
+
+This product depends on third-party crates. Their licenses are recorded
+in Cargo.lock and are summarized in the pull request that added this
+file. The primary runtime dependencies (Candle, serde, anyhow, and rand)
+are licensed under MIT and/or Apache-2.0 terms.

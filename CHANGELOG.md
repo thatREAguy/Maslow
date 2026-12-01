@@ -1,0 +1,112 @@
+# Changelog
+
+Research locks are recorded in the `SCOPE_v*.md` files. Package version in `Cargo.toml` remains `0.1.0`. Dates below are the lock-commit dates in this repository.
+
+## Unreleased
+
+- Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
+- Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
+
+## v0.9.5.1 — 2026-12-01
+
+One ledger. `maslow_v095_facts.json` is the only authority for a stored answer. The v0.9.4.7 structures file is read once, when that ledger does not exist yet.
+
+## v0.9.5 — 2026-12-01
+
+Independent fact verification. A retained value is not treated as a verified fact. No training.
+
+## v0.9.4.10 — 2026-12-01
+
+A neural reading is a proposal. It does not answer and is not kept.
+
+## v0.9.4.9 — 2026-12-01
+
+Seeded grammar answers when it recognizes the sentence. Weights are used only after a grammar refusal, and only as a compiler read.
+
+## v0.9.4.8 — 2026-11-30
+
+Operation cue, fresh reserve, and word cache. Does not replace the v0.9.4.7 local reader.
+
+## v0.9.4.7 — 2026-11-30
+
+Leading reader. One-word local registers at pointer weight 0.50. Parameter count locked at 70,235.
+
+## v0.9.4.6 — 2026-11-30
+
+Entity word register: store only the entity word.
+
+## v0.9.4.5 — 2026-11-30
+
+Word registers.
+
+## v0.9.4.4 — 2026-11-30
+
+Pointer-weight sweep.
+
+## v0.9.4.3 — 2026-11-30
+
+Pointer loss, so role registers land on their words.
+
+## v0.9.4.2
+
+Role registers (70,235 parameters: 69,915 plus five 64-dimensional role vectors).
+
+## v0.9.4.1
+
+Field independence.
+
+## v0.9.4
+
+Compositional semantic learning on a closed color/sky corpus. Typed compiler stays at 69,915 parameters.
+
+## v0.9.3
+
+Semantic generalization: unseen wording and held-out cells.
+
+## v0.9.2
+
+Convergence diagnostic. Byte specialist 84,800 parameters; typed compiler 69,915.
+
+## v0.9.1
+
+Typed semantic compilation.
+
+## v0.9
+
+Semantic compiler.
+
+## v0.8.1 — 2026-11-30
+
+Measurement corrections for structural memory (lookup hits, evidence, executor cost).
+
+## v0.8 — 2026-11-30
+
+Structural memory. The `v0.8` branch records an earlier point in this work; the lock is this dated commit.
+
+## v0.7
+
+Specialist dormancy.
+
+## v0.6
+
+Persistent learning cycles.
+
+## v0.5.3 through v0.5 — 2026-11-29
+
+Language-learning experiments, methodology corrections, and the restored gate (`v0.5.2`, `v0.5.1`, `v0.5`). Tag `v0.5.5` exists on the history.
+
+## v0.4 — 2026-11-29
+
+Experimental validation.
+
+## v0.3 — 2026-11-29
+
+Native learning: TinyTransformer becomes trainable. Tag: `v0.3.0-native-learning`.
+
+## v0.2 — 2026-11-29
+
+True model, built in Candle rather than selected from a pretrained checkpoint. Tag: `v0.2.0-true-model`.
+
+## v0.1 — 2026-11-29
+
+Original scope lock: budget-aware gate, two specialists, and domain-brain stubs. Tag: `v0.1.0-scope-lock`.

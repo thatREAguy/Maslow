@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it using these metadata.
+type: software
+title: Maslow
+version: 0.9.5.1
+date-released: "2026-12-01"
+license: Apache-2.0
+repository-code: "https://github.com/thatREAguy/Maslow"
+authors:
+  - family-names: Godsil
+    given-names: Elijah
+abstract: >-
+  A research prototype of a budget-aware hierarchical gate
+  with on-demand Candle specialists, including a from-scratch
+  TinyTransformer trained on corpora written for Maslow.

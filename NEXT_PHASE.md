@@ -1,3 +1,5 @@
+<!-- This document describes an earlier project phase. The language specialist is now a custom Candle TinyTransformer. The locked research record is in the SCOPE_v*.md files. The current tip is v0.9.5.1. -->
+
 # Next Phase: True Model Implementation
 
 **Goal:** Build a genuine tiny transformer ourselves in pure Candle, rather than selecting or loading a pre-trained model.
