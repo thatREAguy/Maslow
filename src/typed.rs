@@ -403,11 +403,45 @@ impl TypedTransformer {
         total.ok_or_else(|| candle_core::Error::Msg("empty role loss".into()))
     }
 
+    fn class_loss_separated(&self, registers: &Tensor, targets: &[[u32; 5]]) -> candle_core::Result<Tensor> {
+        let device = registers.device().clone();
+        let mut total: Option<Tensor> = None;
+        for (field, logits) in self.heads_from_registers(registers)?.into_iter().enumerate() {
+            let (logits, target) = if field == 4 {
+                let keep: Vec<u32> = targets.iter().enumerate().filter(|(_, row)| row[0] != 1).map(|(index, _)| index as u32).collect();
+                if keep.is_empty() {
+                    continue;
+                }
+                let index = Tensor::from_vec(keep.clone(), (keep.len(),), &device)?;
+                let target: Vec<u32> = targets.iter().filter(|row| row[0] != 1).map(|row| row[4]).collect();
+                (logits.index_select(&index, 0)?, Tensor::new(&target[..], &device)?)
+            } else {
+                let target: Vec<u32> = targets.iter().map(|row| row[field]).collect();
+                (logits, Tensor::new(&target[..], &device)?)
+            };
+            let loss = candle_nn::loss::cross_entropy(&logits, &target)?;
+            total = Some(match total {
+                None => loss,
+                Some(previous) => (previous + loss)?,
+            });
+        }
+        total.ok_or_else(|| candle_core::Error::Msg("empty role loss".into()))
+    }
+
     fn loss_pointed(&self, sentences: &[&str], targets: &[[u32; 5]], spans: &[[(usize, usize); 3]], lambda: f64) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         let (registers, weights) = self.role_bundle(&ids, &hidden, &lengths)?;
         let class_loss = self.class_loss(&registers, targets)?;
+        let point_loss = pointer_nll(&weights, spans)?;
+        class_loss + (point_loss * lambda)?
+    }
+
+    fn loss_pointed_contract(&self, sentences: &[&str], targets: &[[u32; 5]], spans: &[[(usize, usize); 3]], lambda: f64) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let (registers, weights) = self.role_bundle(&ids, &hidden, &lengths)?;
+        let class_loss = self.class_loss_separated(&registers, targets)?;
         let point_loss = pointer_nll(&weights, spans)?;
         class_loss + (point_loss * lambda)?
     }
