@@ -1,5 +1,5 @@
-//! v0.9.9.6 stage-1 reader.
-//! A refusal uses the sentence and the prediction. The label is used only to score a kept record.
+//! v0.9.9.7 stage-1 reader.
+//! One frame per operation. The held-out split changes the cue word only.
 //! Validation holds one unseen form for each operation.
 
 use super::super::super::SHUFFLE_SEED;
@@ -47,9 +47,9 @@ fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64]) -> Result<()> {
         && before_acts == std::fs::read(&acts).ok()
         && reports.iter().all(|report| report.parameters == ROLE_PARAMS && report.steps > 0 && report.steps <= step_cap)
         && reports.iter().any(|report| report.seed == chosen)
-        && !dir.join("maslow_v0996_structures.json").exists();
+        && !dir.join("maslow_v0997_structures.json").exists();
     let report = Report { protocol_ok, parameters: ROLE_PARAMS, train: corpus.train.len(), val: corpus.val.len(), held: corpus.held.len(), chosen_seed: chosen, facts_stored: 0, seeds: reports, val_score, held_out: held };
-    std::fs::write(dir.join("maslow_v0996_experience.json"), serde_json::to_string_pretty(&report)?)?;
+    std::fs::write(dir.join("maslow_v0997_experience.json"), serde_json::to_string_pretty(&report)?)?;
     print_report(&report);
     if protocol_ok { Ok(()) } else { anyhow::bail!("reader protocol") }
 }
@@ -75,7 +75,7 @@ fn train_seed(dir: &Path, corpus: &Corpus, seed: u64, step_cap: u32) -> Result<S
     let mut best_counts = [0u32; 3];
     let mut stale = 0u32;
     let mut val_passes = 0u32;
-    let path = dir.join(format!("maslow_v0996_{seed:08x}_val.safetensors"));
+    let path = dir.join(format!("maslow_v0997_{seed:08x}_val.safetensors"));
     while steps < step_cap {
         let mut sentences = Vec::with_capacity(BATCH);
         let mut targets = Vec::with_capacity(BATCH);
@@ -205,7 +205,7 @@ fn contract(sentence: &str, pred: [u32; 5]) -> (Verdict, [u32; 5]) {
 
 fn score_file(dir: &Path, seed: u64, rows: &[Row]) -> Result<SplitScore> {
     let mut model = TypedTransformer::with_apart(&candle_core::Device::Cpu)?;
-    model.load_weights(&dir.join(format!("maslow_v0996_{seed:08x}_val.safetensors")))?;
+    model.load_weights(&dir.join(format!("maslow_v0997_{seed:08x}_val.safetensors")))?;
     assess(&model, rows)
 }
 
@@ -350,7 +350,7 @@ fn render(form: &Form, entity: Entity, ctx: Ctx, value: Option<Value>) -> Row {
         Some(Value::Dark) => "dark",
         None => "",
     };
-    let sentence = form.template.replace("{e}", entity_word).replace("{w}", when).replace("{v}", color);
+    let sentence = form.template.replace("{e}", entity_word).replace("{w}", when).replace("{v}", color).replace("{c}", form.cue);
     let spans = [super::word_span(&sentence, entity_word), super::word_span(&sentence, when), super::word_span(&sentence, color)];
     Row { sentence, target: label_ids(Ir { op: form.kind, entity, ctx, value }), spans }
 }
@@ -358,7 +358,23 @@ fn render(form: &Form, entity: Entity, ctx: Ctx, value: Option<Value>) -> Row {
 struct Form {
     kind: Op,
     template: &'static str,
+    cue: &'static str,
     place: Place,
+}
+
+const VALUE_FRAME: &str = "{e} {c} {v} {w}";
+const QUERY_FRAME: &str = "{c} {e} {w}";
+
+const fn form(kind: Op, cue: &'static str, place: Place) -> Form {
+    Form {
+        kind,
+        template: match kind {
+            Op::Query => QUERY_FRAME,
+            Op::Assert | Op::Negate => VALUE_FRAME,
+        },
+        cue,
+        place,
+    }
 }
 
 enum Place {
@@ -367,23 +383,28 @@ enum Place {
     Held,
 }
 
-const FORMS: [Form; 16] = [
-    Form { kind: Op::Assert, template: "{e} looks {v} by {w}", place: Place::Train },
-    Form { kind: Op::Assert, template: "see {v} {e} by {w}", place: Place::Train },
-    Form { kind: Op::Assert, template: "{w} has {v} {e}", place: Place::Train },
-    Form { kind: Op::Assert, template: "spot {v} {e} {w}", place: Place::Train },
-    Form { kind: Op::Assert, template: "{e} shows {v} at {w}", place: Place::Train },
-    Form { kind: Op::Assert, template: "{v} {e} during {w}", place: Place::Val },
-    Form { kind: Op::Negate, template: "{e} lacks {v} by {w}", place: Place::Train },
-    Form { kind: Op::Negate, template: "no {v} {e} by {w}", place: Place::Train },
-    Form { kind: Op::Negate, template: "{w} {e} misses {v}", place: Place::Train },
-    Form { kind: Op::Negate, template: "{e} never {v} by {w}", place: Place::Val },
-    Form { kind: Op::Query, template: "which {e} by {w}", place: Place::Train },
-    Form { kind: Op::Query, template: "ask {e} tone {w}", place: Place::Train },
-    Form { kind: Op::Query, template: "shade of {e} {w}", place: Place::Val },
-    Form { kind: Op::Assert, template: "{e} seems {v} {w}", place: Place::Held },
-    Form { kind: Op::Query, template: "name {e} at {w}", place: Place::Held },
-    Form { kind: Op::Negate, template: "{e} refuses {v} at {w}", place: Place::Held },
+const FORMS: [Form; 21] = [
+    form(Op::Assert, "looks", Place::Train),
+    form(Op::Assert, "shows", Place::Train),
+    form(Op::Assert, "sees", Place::Train),
+    form(Op::Assert, "spots", Place::Train),
+    form(Op::Assert, "holds", Place::Train),
+    form(Op::Assert, "marks", Place::Val),
+    form(Op::Assert, "seems", Place::Held),
+    form(Op::Negate, "skips", Place::Train),
+    form(Op::Negate, "shuns", Place::Train),
+    form(Op::Negate, "nixes", Place::Train),
+    form(Op::Negate, "voids", Place::Train),
+    form(Op::Negate, "halts", Place::Train),
+    form(Op::Negate, "never", Place::Val),
+    form(Op::Negate, "refuses", Place::Held),
+    form(Op::Query, "which", Place::Train),
+    form(Op::Query, "ask", Place::Train),
+    form(Op::Query, "what", Place::Train),
+    form(Op::Query, "find", Place::Train),
+    form(Op::Query, "tell", Place::Train),
+    form(Op::Query, "shade", Place::Val),
+    form(Op::Query, "name", Place::Held),
 ];
 
 #[derive(Serialize)]
@@ -447,10 +468,10 @@ struct OpScore {
 }
 
 fn print_report(report: &Report) {
-    println!("=== READER v0.9.9.6 ===");
+    println!("=== READER v0.9.9.7 ===");
     println!("Stage 1. The v0.9.4.7 block is unchanged. Parameters {}. Pointer weight 0.50.", report.parameters);
     println!("Train {}. Validation {}. Held-out wording {}. Facts stored {}.", report.train, report.val, report.held, report.facts_stored);
-    println!("A refusal uses the sentence and the prediction. The label scores a kept record and does not refuse one.");
+    println!("One frame per operation. The held-out split changes the cue word only.");
     for seed in &report.seeds {
         println!(
             "  seed {:08x} steps {} best balance {} assert {} query {} negate {} at step {} val_passes {}",
@@ -508,13 +529,24 @@ mod tests {
         assert!(built.train.iter().any(|row| row.target[0] == 2));
         assert!(built.labels_trained());
         assert!(built.train.iter().any(|row| row.sentence.contains("sunset")));
-        assert!(built.val.iter().any(|row| row.target[0] == 0 && row.sentence.contains("during")));
+        assert!(built.val.iter().any(|row| row.target[0] == 0 && row.sentence.contains("marks")));
         assert!(built.val.iter().any(|row| row.target[0] == 2 && row.sentence.contains("never")));
         assert!(built.val.iter().any(|row| row.target[0] == 1 && row.sentence.contains("shade")));
-        assert!(built.held.iter().any(|row| row.target[0] == 0));
-        assert!(built.held.iter().any(|row| row.target[0] == 1));
-        assert!(built.held.iter().any(|row| row.target[0] == 2 && row.sentence.contains("refuses")));
-        assert!(built.train.iter().all(|row| !row.sentence.contains("during") && !row.sentence.contains("never") && !row.sentence.contains("shade") && !row.sentence.contains("seems") && !row.sentence.contains("refuses")));
+        assert!(built.held.iter().any(|row| row.sentence == "sky seems blue day"));
+        assert!(built.held.iter().any(|row| row.sentence == "name sky day"));
+        assert!(built.held.iter().any(|row| row.sentence == "sky refuses blue day"));
+        assert!(built.train.iter().any(|row| row.sentence == "sky looks blue day"));
+        assert!(built.train.iter().any(|row| row.sentence == "which sky day"));
+        assert!(built.train.iter().any(|row| row.sentence == "sky skips blue day"));
+        assert!(built.train.iter().chain(&built.val).chain(&built.held).all(|row| {
+            let words: Vec<_> = row.sentence.split_whitespace().collect();
+            if row.target[0] == 1 {
+                words.len() == 3
+            } else {
+                words.len() == 4 && words[0] != words[2]
+            }
+        }));
+        assert!(built.train.iter().all(|row| !row.sentence.split_whitespace().any(|word| matches!(word, "marks" | "never" | "shade" | "seems" | "refuses" | "name"))));
         let sun = built.train.iter().find(|row| row.sentence.contains("sunset") && row.sentence.contains(" sun ") == false && row.target[1] != 4).unwrap();
         assert_ne!(super::super::word_span(&sun.sentence, "sun"), (sun.sentence.find("sun").unwrap(), sun.sentence.find("sun").unwrap() + 3));
         let pools = [vec![10usize], vec![11], vec![12]];
@@ -541,7 +573,7 @@ mod tests {
         assert!(matches!(contract("which sky by day", [0, 0, 0, 0, 0]).0, Verdict::Ambiguous));
         assert!(matches!(contract("blue sky during day", [0, 0, 0, 0, 1]).0, Verdict::Ungrounded));
         assert!(matches!(contract("blue sky during day", [1, 0, 0, 0, 8]).0, Verdict::Ambiguous));
-        let dir = std::env::temp_dir().join(format!("maslow_v0996_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("maslow_v0997_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("maslow_language.safetensors"), b"weights").unwrap();
@@ -549,9 +581,9 @@ mod tests {
         run_capped(&dir, 1, &[0x0091_0001]).unwrap();
         assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"weights");
         assert_eq!(std::fs::read(dir.join("maslow_v095_facts.json")).unwrap(), b"ledger");
-        assert!(!dir.join("maslow_v0996_structures.json").exists());
-        assert!(dir.join("maslow_v0996_00910001_val.safetensors").is_file());
-        let saved = std::fs::read_to_string(dir.join("maslow_v0996_experience.json")).unwrap();
+        assert!(!dir.join("maslow_v0997_structures.json").exists());
+        assert!(dir.join("maslow_v0997_00910001_val.safetensors").is_file());
+        let saved = std::fs::read_to_string(dir.join("maslow_v0997_experience.json")).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&saved).unwrap();
         for operation in parsed["held_out"]["by_operation"].as_array().unwrap() {
             let accounted = operation["complete"].as_u64().unwrap() + operation["rejected"].as_u64().unwrap() + operation["kept_wrong"].as_u64().unwrap();
