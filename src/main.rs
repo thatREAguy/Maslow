@@ -628,12 +628,8 @@ fn cmd_request() -> anyhow::Result<()> {
 }
 
 fn cmd_request_load() -> anyhow::Result<()> {
-    let report = maslow::compiler::run_request_load(Path::new("."))?;
-    if report.protocol_ok {
-        Ok(())
-    } else {
-        anyhow::bail!("FAIL: request reload")
-    }
+    maslow::compiler::run_request_load(Path::new("."))?;
+    Ok(())
 }
 
 fn cmd_compile() -> anyhow::Result<()> {

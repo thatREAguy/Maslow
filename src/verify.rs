@@ -129,13 +129,6 @@ pub fn invalidate(dir: &Path, key: &str) -> Result<usize> {
     Ok(answering)
 }
 
-pub(super) fn consistent_colors(dir: &Path) -> Result<BTreeMap<String, String>> {
-    let Some(ledger) = read_ledger(dir)? else {
-        return Ok(BTreeMap::new());
-    };
-    Ok(ledger.facts.iter().filter(|(_, fact)| fact.status == "consistent").map(|(key, fact)| (key.clone(), fact.value.clone())).collect())
-}
-
 fn run_inner(dir: &Path, spawn_load: bool) -> Result<VerifyReport> {
     let language = dir.join("maslow_language.safetensors");
     let before = std::fs::metadata(&language).ok().map(|meta| meta.len());
