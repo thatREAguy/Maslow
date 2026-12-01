@@ -58,6 +58,7 @@ pub use fields::run_reconstruct;
 pub use fields::run_surfaces;
 pub use fields::run_join;
 pub use fields::run_join_load;
+pub use fields::run_reader;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;

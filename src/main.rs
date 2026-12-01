@@ -791,6 +791,7 @@ fn main() -> anyhow::Result<()> {
                 maslow::compiler::run_join(std::path::Path::new("."))
             }
         }
+        Some("reader") => maslow::compiler::run_reader(std::path::Path::new(".")),
         _ => {
             println!("Usage:");
             println!("  maslow.exe save");
@@ -832,6 +833,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe surfaces");
             println!("  maslow.exe acts");
             println!("  maslow.exe join");
+            println!("  maslow.exe reader");
             println!("  maslow.exe verify");
             println!("  maslow.exe verify load");
             println!("  maslow.exe verify invalidate sun|clear_day");
