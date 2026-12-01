@@ -1,9 +1,10 @@
-//! v0.9.5.5 request path.
+//! v0.9.5.6 request path.
 //! A live request reads the current ledger once.
-//! A saved admission authorizes a later answer only while that key is still consistent.
-//! Reload does not parse the saved sentence.
+//! Reload authorizes a saved key only while that record is still consistent,
+//! then reconstructs a fresh answer through the clause contract.
+//! It does not parse the saved sentence.
 
-use super::reconstruct::{admit, admit_loaded, reply, Admission, PROBES};
+use super::reconstruct::{admit, admit_loaded, fresh_clause, reply, Admission, PROBES};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -32,7 +33,10 @@ struct LoadNote {
     opened_safetensors: bool,
     reparses: u64,
     authorized: usize,
+    reconstructed: usize,
     stale: usize,
+    #[serde(skip)]
+    answers: Vec<String>,
 }
 
 pub fn run(dir: &Path) -> Result<RequestReport> {
@@ -41,9 +45,12 @@ pub fn run(dir: &Path) -> Result<RequestReport> {
 
 pub fn run_load(dir: &Path) -> Result<()> {
     let note = evaluate_load(dir)?;
-    println!("=== REQUEST LOAD === forwards {} safetensors {} reparses {} authorized {} stale {}", note.forwards, note.opened_safetensors, note.reparses, note.authorized, note.stale);
+    println!("=== REQUEST LOAD === forwards {} safetensors {} reparses {} authorized {} reconstructed {} stale {}", note.forwards, note.opened_safetensors, note.reparses, note.authorized, note.reconstructed, note.stale);
+    for answer in &note.answers {
+        println!("  {answer}");
+    }
     if note.protocol_ok {
-        println!("PASS: a saved admission authorized an answer only while the ledger still agreed. The requests were not parsed again.");
+        println!("PASS: an authorized key was reconstructed from the current ledger. A failed contract was not an answer. The requests were not parsed again.");
         Ok(())
     } else {
         println!("FAIL: request reload");
@@ -108,7 +115,8 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<RequestReport> {
         && !load.opened_safetensors
         && load.reparses == 0
         && load.stale == 0
-        && load.authorized == eligible;
+        && load.authorized == eligible
+        && load.reconstructed == load.authorized;
     let report = RequestReport { protocol_ok, eligible, refused, forwards: 0, opened_safetensors: false, ledger_unchanged, admissions };
     print_report(&report, &spoken);
     Ok(report)
@@ -126,34 +134,40 @@ fn evaluate_load(dir: &Path) -> Result<LoadNote> {
     });
     let ledger = super::verify::open_ledger(dir)?;
     let mut authorized = 0;
+    let mut reconstructed = 0;
     let mut stale = 0;
+    let mut answers = Vec::new();
     for admission in saved.admissions.iter().filter(|admission| admission.eligible) {
-        if still_current(ledger.get(&admission.key), &admission.key) {
-            authorized += 1;
-        } else {
-            stale += 1;
+        match ledger.get(&admission.key).filter(|fact| authorizes(fact, &admission.key)) {
+            Some(fact) => {
+                authorized += 1;
+                if let Some(clause) = fresh_clause(fact) {
+                    reconstructed += 1;
+                    answers.push(format!("{} -> {clause}", admission.key));
+                }
+            }
+            None => stale += 1,
         }
     }
     let note = LoadNote {
-        protocol_ok: sound && saved.note.contains("not stored") && !text.contains("consistent seeded:") && !text.contains("\"value\"") && !text.contains("\"clause\"") && authorized + stale == saved.admissions.iter().filter(|admission| admission.eligible).count(),
+        protocol_ok: sound && saved.note.contains("not stored") && !text.contains("consistent seeded:") && !text.contains("\"value\"") && !text.contains("\"clause\"") && authorized + stale == saved.admissions.iter().filter(|admission| admission.eligible).count() && reconstructed <= authorized,
         forwards: 0,
         opened_safetensors: false,
         reparses: 0,
         authorized,
+        reconstructed,
         stale,
+        answers,
     };
     std::fs::write(dir.join("maslow_v0953_load.json"), serde_json::to_string_pretty(&note)?)?;
     Ok(note)
 }
 
-fn still_current(fact: Option<&super::verify::Retained>, key: &str) -> bool {
+fn authorizes(fact: &super::verify::Retained, key: &str) -> bool {
     let Some((subject, context)) = key.split_once('|') else {
         return false;
     };
-    let Some(fact) = fact else {
-        return false;
-    };
-    fact.status == "consistent" && fact.relation == "typical_color" && fact.subject == subject && fact.context == context && !fact.value.is_empty()
+    fact.status == "consistent" && fact.relation == "typical_color" && fact.subject == subject && fact.context == context
 }
 
 fn spawn_reload(dir: &Path) -> Result<LoadNote> {
@@ -166,7 +180,7 @@ fn spawn_reload(dir: &Path) -> Result<LoadNote> {
 }
 
 fn print_report(report: &RequestReport, spoken: &[super::reconstruct::Line]) {
-    println!("=== REQUEST v0.9.5.5 ===");
+    println!("=== REQUEST v0.9.5.6 ===");
     println!("Eligible: {}. Refused: {}. Forwards: {}. Safetensors: {}. Ledger unchanged: {}.", report.eligible, report.refused, report.forwards, report.opened_safetensors, report.ledger_unchanged);
     println!("A live request uses the current ledger. A saved admission answers later only while that key is still consistent.");
     for line in spoken {
@@ -236,11 +250,24 @@ mod tests {
         assert_eq!(stored["facts"]["sky|clear_day"], "blue");
         assert_eq!(std::fs::read(dir.join("maslow_language.safetensors")).unwrap(), b"sky-checkpoint");
         assert_eq!(std::fs::read(dir.join("maslow_v095_facts.json")).unwrap(), before);
+        let orange = std::fs::read_to_string(dir.join("maslow_v095_facts.json")).unwrap().replace("\"value\":\"orange\"", "\"value\":\"purple\"");
+        std::fs::write(dir.join("maslow_v095_facts.json"), orange).unwrap();
+        let unspoken = evaluate_load(&dir).unwrap();
+        assert!(unspoken.protocol_ok);
+        assert_eq!(unspoken.reparses, 0);
+        assert_eq!(unspoken.authorized, report.eligible);
+        assert_eq!(unspoken.reconstructed, 0);
+        assert!(unspoken.answers.is_empty());
+        assert_eq!(unspoken.stale, 0);
+        let load_text = std::fs::read_to_string(dir.join("maslow_v0953_load.json")).unwrap();
+        assert!(!load_text.contains("purple"));
+        assert!(!load_text.contains("day sky is"));
         super::super::verify::invalidate(&dir, "sky|clear_day").unwrap();
         let note = evaluate_load(&dir).unwrap();
         assert!(note.protocol_ok);
         assert_eq!(note.reparses, 0);
         assert_eq!(note.authorized, 0);
+        assert_eq!(note.reconstructed, 0);
         assert_eq!(note.stale, report.eligible);
         let kept = std::fs::read_to_string(dir.join("maslow_v0953_request.json")).unwrap();
         assert!(kept.contains("\"eligible\": true"));
@@ -248,6 +275,7 @@ mod tests {
         std::fs::remove_file(dir.join("maslow_v095_facts.json")).unwrap();
         let missing = evaluate_load(&dir).unwrap();
         assert_eq!(missing.authorized, 0);
+        assert_eq!(missing.reconstructed, 0);
         assert_eq!(missing.stale, report.eligible);
         assert_eq!(missing.reparses, 0);
         let _ = std::fs::remove_dir_all(&dir);

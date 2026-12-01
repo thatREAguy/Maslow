@@ -117,17 +117,23 @@ pub(super) fn admit_loaded(ledger: &BTreeMap<String, Retained>, sentence: &str) 
     if fact.relation != "typical_color" || fact.subject != subject || fact.context != context {
         return record(sentence, operation, &key, "mismatch", false, None);
     }
-    let Some(clause) = reconstruct_clause(&fact.subject, &fact.context, &fact.value) else {
-        return record(sentence, operation, &key, "unspoken", false, None);
-    };
-    let Some(back) = rust_parse(&clause) else {
-        return record(sentence, operation, &key, "unspoken", false, None);
-    };
-    let Some((back_subject, back_context, Some(written))) = names_from_ids(back) else {
-        return record(sentence, operation, &key, "unspoken", false, None);
-    };
-    let eligible = back[0] == 0 && back_subject == subject && back_context == context && written == fact.value;
+    let eligible = fresh_clause(fact).is_some();
     record(sentence, operation, &key, if eligible { "consistent" } else { "unspoken" }, eligible, eligible.then(|| fact.value.clone()))
+}
+
+pub(super) fn fresh_clause(fact: &Retained) -> Option<String> {
+    if fact.status != "consistent" || fact.relation != "typical_color" {
+        return None;
+    }
+    let clause = reconstruct_clause(&fact.subject, &fact.context, &fact.value)?;
+    let back = rust_parse(&clause)?;
+    let (back_subject, back_context, written) = names_from_ids(back)?;
+    let written = written?;
+    if back[0] == 0 && back_subject == fact.subject && back_context == fact.context && written == fact.value {
+        Some(clause)
+    } else {
+        None
+    }
 }
 
 pub fn reply(admission: &Admission) -> Line {
