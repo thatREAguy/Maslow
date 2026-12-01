@@ -53,7 +53,7 @@ fn run_inner(dir: &Path, spawn_load: bool) -> Result<()> {
         && !saved.contains(';')
         && !dir.join("maslow_v0953_sentences.json").exists()
         && shown == spoken.answers;
-    print_report(&spoken.answers, protocol_ok);
+    print_report(&spoken.answers, protocol_ok, spoken.joined);
     if protocol_ok {
         Ok(())
     } else {
@@ -84,15 +84,17 @@ fn evaluate(dir: &Path) -> Result<Note> {
         answers: Vec::new(),
     };
     for key in &keys {
+        let color_fact = colors.get(key);
+        let action_fact = actions.get(key);
         note.lookups += 2;
-        let color = match colors.get(key) {
+        let color = match color_fact {
             None => Part::Missing,
             Some(fact) => match color_refusal(fact, key) {
                 Some(status) => Part::Refused(status),
                 None => Part::Ready,
             },
         };
-        let action = match actions.get(key) {
+        let action = match action_fact {
             None => Part::Missing,
             Some(act) => match action_refusal(act, key) {
                 Some(status) => Part::Refused(status),
@@ -100,8 +102,8 @@ fn evaluate(dir: &Path) -> Result<Note> {
             },
         };
         if matches!(color, Part::Ready) && matches!(action, Part::Ready) {
-            let fact = colors.get(key).unwrap();
-            let act = actions.get(key).unwrap();
+            let fact = color_fact.unwrap();
+            let act = action_fact.unwrap();
             note.validations += 1;
             let attribute = reconstruct_clause(&fact.subject, &fact.context, &fact.value);
             let (verb, checks) = speak_action(&act.subject, &act.context, &act.value);
@@ -204,23 +206,39 @@ fn print_load(note: &Note) {
         println!("  {answer}");
     }
     if note.protocol_ok {
-        println!("PASS: a joined sentence was rebuilt from the two ledgers. It was not stored.");
+        println!("{}", load_line(note.joined));
     } else {
         println!("FAIL: the join reload did not hold.");
     }
 }
 
-fn print_report(answers: &[String], protocol_ok: bool) {
-    println!("=== JOIN v0.9.8 ===");
+fn print_report(answers: &[String], protocol_ok: bool, joined: usize) {
+    println!("=== JOIN v0.9.8.1 ===");
     println!("Both records must already be authorized for the same key. The sentence is not stored. No weights were loaded.");
     for line in answers {
         println!("  {line}");
     }
     if protocol_ok {
-        println!("PASS: one authorized color and one authorized action were joined. A disagreement was not joined.");
+        println!("{}", report_line(joined));
         println!("This is not a claim that the retained records are true. This is not a 99.4% result.");
     } else {
         println!("FAIL: the join protocol did not hold.");
+    }
+}
+
+fn report_line(joined: usize) -> &'static str {
+    if joined == 0 {
+        "PASS: the walk held. No pair was authorized, so nothing was joined."
+    } else {
+        "PASS: one authorized color and one authorized action were joined. A disagreement was not joined."
+    }
+}
+
+fn load_line(joined: usize) -> &'static str {
+    if joined == 0 {
+        "PASS: the walk held. No pair was authorized, so nothing was joined."
+    } else {
+        "PASS: a joined sentence was rebuilt from the two ledgers. It was not stored."
     }
 }
 
@@ -253,7 +271,28 @@ mod tests {
         assert!(note.answers.iter().any(|line| line == "sun|overcast -> REFUSE absent"));
         assert!(note.answers.iter().any(|line| line == "sky|clear_day -> REFUSE contradicted"));
         assert_eq!(note.joined, 1);
+        assert_eq!(note.lookups, 12);
         assert_eq!(note.forwards, 0);
+        assert_eq!(report_line(note.joined), "PASS: one authorized color and one authorized action were joined. A disagreement was not joined.");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_all_refusal_walk_holds_without_claiming_a_join() {
+        let dir = std::env::temp_dir().join(format!("maslow_v098_none_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let color = r#"{"note":"test","facts":{"grass|clear_day":{"subject":"grass","relation":"typical_color","context":"clear_day","value":"green","provenance":"test","status":"contradicted","evidence":[]}},"ignored_evidence":[]}"#;
+        let acts = r#"{"note":"test","facts":{"grass|clear_day":{"subject":"grass","relation":"performs","context":"clear_day","value":"grows","status":"contradicted"}}}"#;
+        std::fs::write(dir.join("maslow_v095_facts.json"), color).unwrap();
+        std::fs::write(dir.join("maslow_v097_acts.json"), acts).unwrap();
+        let note = evaluate(&dir).unwrap();
+        assert!(note.protocol_ok);
+        assert_eq!(note.joined, 0);
+        assert_eq!(note.lookups, 2);
+        assert_eq!(note.answers, vec!["grass|clear_day -> REFUSE contradicted".to_string()]);
+        assert_eq!(report_line(0), "PASS: the walk held. No pair was authorized, so nothing was joined.");
+        assert_ne!(report_line(0), report_line(1));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
