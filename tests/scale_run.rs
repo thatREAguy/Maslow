@@ -11,8 +11,9 @@ fn ten_facts_keep_neural_and_structural_apart() {
     let child = Command::new(bin).arg("scale").current_dir(&dir).output().unwrap();
     let text = format!("{}{}", String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));
     assert!(child.status.success(), "{text}");
-    assert!(text.contains("2 structural ledger: stored 1000 of 1000 neural forwards 0"), "{text}");
-    assert!(text.contains("structural checked"), "{text}");
+    assert!(text.contains("2 structural ledger: stored 10000 of 10000 neural forwards 0"), "{text}");
+    assert!(text.contains("structural checked 10000 of 10000"), "{text}");
+    assert!(text.contains("individual us"), "{text}");
     assert!(text.contains("median us"), "{text}");
     assert!(text.contains("p95 us"), "{text}");
     assert!(text.contains("acquire us"), "{text}");

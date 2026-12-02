@@ -1,6 +1,6 @@
-//! v0.10.24 knowledge scale.
-//! The same one thousand facts as v0.10.23.
-//! Ledger admission reevaluates only the slots the new evidence touches, and the batch is adjudicated once.
+//! v0.10.25 knowledge scale.
+//! Ten thousand structural facts. The expected answer is written down before the parser sees the sentence.
+//! One-at-a-time admission and batch admission are timed apart. The reader stays at 70,235 parameters.
 
 use crate::acquire::find_checkpoint;
 use crate::compiler::LocalModel;
@@ -10,7 +10,7 @@ use anyhow::Result;
 use std::path::Path;
 use std::time::Instant;
 
-const LEDGER: &str = "maslow_v0124_ledger.json";
+const LEDGER: &str = "maslow_v0125_ledger.json";
 const NEURAL: [(&str, &str, &str, &str, &str); 5] = [
     ("day sky is blue", "sky", "day", "is", "blue"),
     ("night sky is dark", "sky", "night", "is", "dark"),
@@ -23,14 +23,14 @@ pub fn run(dir: &Path) -> Result<()> {
     let Some(checkpoint) = find_checkpoint(dir) else {
         anyhow::bail!("no local checkpoint");
     };
-    let root = dir.join("maslow_v0124_scale");
+    let root = dir.join("maslow_v0125_scale");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root)?;
     let stored = root.join(checkpoint.file_name().unwrap());
     std::fs::copy(&checkpoint, &stored)?;
     let exe = std::env::current_exe()?;
-    println!("=== SCALE v0.10.24 ===");
-    println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. One thousand facts. The same ledger, adjudicated once per slot.");
+    println!("=== SCALE v0.10.25 ===");
+    println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. Ten thousand structural facts. Expected answers are independent of the parser.");
     let read = spawn(&exe, &root, "scale-read")?;
     println!("{read}");
     if !read.contains("PASS: the scale read held.") {
@@ -97,16 +97,14 @@ pub fn read(dir: &Path) -> Result<()> {
     if gate.active_language_parameters() != 0 || std::fs::read(&path)? != original {
         anyhow::bail!("the reader was not released, or the checkpoint changed");
     }
-    let started = Instant::now();
-    let structural = supply_structural(&mut session)?;
-    let acquire_us = started.elapsed().as_micros();
+    let (structural, individual_us, acquire_us) = admit_structural(&mut session)?;
     let stored = session.neural_facts().len();
     if stored > mapped {
         anyhow::bail!("neural stored {stored} exceeded mapped {mapped}");
     }
     let expected_said = settle_neural(&mut session, &saw)?;
     let (unverified_asserted, contradicted_asserted, neural_said) = query_neural(&mut session)?;
-    let (checked, median_us, p95_us) = validate_inventory(&mut session)?;
+    let (checked, median_us, p95_us) = validate_expected(&mut session)?;
     session.save(&dir.join(LEDGER))?;
     let started = Instant::now();
     let reloaded = Session::load(&dir.join(LEDGER))?;
@@ -121,14 +119,14 @@ pub fn read(dir: &Path) -> Result<()> {
     let (consistent, contradicted, unverified, retracted) = session.standing_counts();
     let inventory = format!("{} {}", session.record_count(), session.inventory());
     println!("1 selective neural: stored {stored} mapped {mapped} matched {matched} of 5 forwards {forwards} parameters {LEADING_PARAMETERS} labeled sentences, not unseen wording");
-    println!("2 structural ledger: stored {structural} of 1000 neural forwards 0");
+    println!("2 structural ledger: stored {structural} of 10000 neural forwards 0");
     println!("3 uncertainty: unverified asserted {unverified_asserted}");
     println!("4 contradiction: contradicted asserted {contradicted_asserted}");
     println!("5 withdrawal: copy withdrawn {copy_withdrawn} capability withdrawn {capability_withdrawn} author proven false");
-    println!("6 query: neural said {neural_said} expected {expected_said} structural checked {checked}");
+    println!("6 query: neural said {neural_said} expected {expected_said} structural checked {checked} of 10000");
     println!("7 persistence: inventory {inventory}");
     println!("standings consistent {consistent} contradicted {contradicted} unverified {unverified} retracted {retracted}");
-    println!("ledger bytes {bytes} peak rss {peak} acquire us {acquire_us} load us {load_us} query n {checked} median us {median_us} p95 us {p95_us}");
+    println!("ledger bytes {bytes} peak rss {peak} individual us {individual_us} acquire us {acquire_us} load us {load_us} query n {checked} median us {median_us} p95 us {p95_us}");
     println!("monitored restore revived contradicted: {revived}");
     println!("monitored author proven: false");
     if unverified_asserted != 0 || contradicted_asserted != 0 || checked < structural || neural_said != expected_said || copy_withdrawn || !capability_withdrawn || revived {
@@ -146,36 +144,120 @@ pub fn reload(dir: &Path) -> Result<()> {
     let mut session = Session::load(&dir.join(LEDGER))?;
     let load_us = started.elapsed().as_micros();
     let (unverified_asserted, contradicted_asserted, neural_said) = query_neural(&mut session)?;
-    let (checked, median_us, p95_us) = validate_inventory(&mut session)?;
+    let (checked, median_us, p95_us) = validate_expected(&mut session)?;
     let (consistent, contradicted, unverified, retracted) = session.standing_counts();
     let inventory = format!("{} {}", session.record_count(), session.inventory());
-    println!("=== SCALE RELOAD v0.10.24 ===");
+    println!("=== SCALE RELOAD v0.10.25 ===");
     println!("Checkpoint loaded: false. Forwards 0.");
     println!("3 uncertainty: unverified asserted {unverified_asserted}");
     println!("4 contradiction: contradicted asserted {contradicted_asserted}");
-    println!("6 query: neural said {neural_said} structural checked {checked}");
+    println!("6 query: neural said {neural_said} structural checked {checked} of 10000");
     println!("7 persistence: inventory {inventory}");
     println!("standings consistent {consistent} contradicted {contradicted} unverified {unverified} retracted {retracted}");
     println!("load us {load_us} query n {checked} median us {median_us} p95 us {p95_us}");
-    if unverified_asserted != 0 || contradicted_asserted != 0 || checked < 1000 {
+    if unverified_asserted != 0 || contradicted_asserted != 0 || checked < 10000 {
         anyhow::bail!("reloaded queries did not hold");
     }
     println!("PASS: the scale reload held.");
     Ok(())
 }
 
-fn supply_structural(session: &mut Session) -> Result<usize> {
-    let sentences = structural_sentences();
-    if sentences.len() != 1000 {
-        anyhow::bail!("structural facts prepared {}", sentences.len());
+fn admit_structural(session: &mut Session) -> Result<(usize, u128, u128)> {
+    let expected = structural_expectations();
+    if expected.len() != 10_000 {
+        anyhow::bail!("structural facts prepared {}", expected.len());
     }
+    let sentences: Vec<String> = expected.iter().map(|item| item.sentence.clone()).collect();
+    let mut one = Session::blank();
+    let started = Instant::now();
+    for sentence in &sentences {
+        if !one.supply_structural(sentence) {
+            anyhow::bail!("one fact was not stored: {sentence}");
+        }
+    }
+    let individual_us = started.elapsed().as_micros();
+    let started = Instant::now();
     let count = session.supply_many(&sentences);
-    if count != 1000 {
+    let acquire_us = started.elapsed().as_micros();
+    if count != 10_000 {
         anyhow::bail!("structural facts stored {count}");
     }
-    Ok(count)
+    for item in &expected {
+        let alone = one.standing(&item.entity, &item.context, &item.relation, &item.outcome);
+        let batched = session.standing(&item.entity, &item.context, &item.relation, &item.outcome);
+        if alone != Some(item.standing) || batched != Some(item.standing) {
+            anyhow::bail!("admission disagreed with the expected answer {}", item.sentence);
+        }
+    }
+    Ok((count, individual_us, acquire_us))
 }
 
+struct Expect {
+    sentence: String,
+    query: String,
+    said: String,
+    entity: String,
+    context: String,
+    relation: String,
+    outcome: String,
+    standing: &'static str,
+}
+
+fn structural_expectations() -> Vec<Expect> {
+    let mut expected = Vec::with_capacity(10_000);
+    for number in 0..2500 {
+        let entity = format!("n{number:04}");
+        if number == 0 {
+            expected.push(expect(&entity, "dawn", "hot", "contradicted"));
+            expected.push(expect(&entity, "dawn", "cold", "contradicted"));
+            expected.push(expect(&entity, "dawn", "open", "consistent"));
+            expected.push(expect(&entity, "frost", "open", "consistent"));
+        } else {
+            expected.push(expect(&entity, "dawn", "hot", "consistent"));
+            expected.push(expect(&entity, "dawn", "open", "consistent"));
+            expected.push(expect(&entity, "frost", "hot", "consistent"));
+            expected.push(expect(&entity, "frost", "open", "consistent"));
+        }
+    }
+    expected
+}
+
+fn expect(entity: &str, context: &str, outcome: &str, standing: &'static str) -> Expect {
+    Expect {
+        sentence: format!("{entity} is {outcome} at {context}"),
+        query: format!("what is {entity} at {context}"),
+        said: format!("{entity} is {outcome} at {context}"),
+        entity: entity.into(),
+        context: context.into(),
+        relation: "is".into(),
+        outcome: outcome.into(),
+        standing,
+    }
+}
+
+fn validate_expected(session: &mut Session) -> Result<(usize, u128, u128)> {
+    let expected = structural_expectations();
+    let mut samples = Vec::with_capacity(expected.len());
+    for item in &expected {
+        let started = Instant::now();
+        let surface = session.ask(&item.query).map(|step| step.surface).unwrap_or_default();
+        samples.push(started.elapsed().as_micros());
+        let contains = surface.split(';').any(|part| part.trim() == item.said);
+        if item.standing == "consistent" && !contains {
+            anyhow::bail!("query missed the expected answer {}", item.said);
+        }
+        if item.standing != "consistent" && contains {
+            anyhow::bail!("query said {} while the expected standing was {}", item.said, item.standing);
+        }
+        if session.standing(&item.entity, &item.context, &item.relation, &item.outcome) != Some(item.standing) {
+            anyhow::bail!("ledger disagreed with the expected answer {}", item.said);
+        }
+    }
+    let (median, p95) = percentiles(&mut samples);
+    Ok((samples.len(), median, p95))
+}
+
+#[cfg(test)]
 fn structural_sentences() -> Vec<String> {
     let entities = ["oak", "kettle", "river", "bell", "lamp"];
     let contexts = ["dawn", "frost", "storm", "market"];
@@ -283,37 +365,6 @@ fn query_neural(session: &mut Session) -> Result<(usize, usize, usize)> {
     Ok((unverified_asserted, contradicted_asserted, said))
 }
 
-fn validate_inventory(session: &mut Session) -> Result<(usize, u128, u128)> {
-    let facts = session.facts();
-    let mut samples = Vec::with_capacity(facts.len());
-    for (entity, context, relation, outcome, standing) in facts {
-        let sentence = query_for(&entity, &context, &relation);
-        let started = Instant::now();
-        let surface = session.ask(&sentence).map(|step| step.surface).unwrap_or_default();
-        samples.push(started.elapsed().as_micros());
-        let rendered = render_fact(&entity, &relation, &outcome, &context);
-        let contains = surface.split(';').any(|part| part.trim() == rendered);
-        if standing == "consistent" && !contains {
-            anyhow::bail!("query missed {rendered}");
-        }
-        if standing != "consistent" && contains {
-            anyhow::bail!("query said {rendered} while it was {standing}");
-        }
-    }
-    let (median, p95) = percentiles(&mut samples);
-    Ok((samples.len(), median, p95))
-}
-
-fn query_for(entity: &str, context: &str, relation: &str) -> String {
-    if relation == "is" || relation == "is not" {
-        if context.is_empty() { format!("what is {entity}") } else { format!("what is {entity} at {context}") }
-    } else if context.is_empty() {
-        format!("what does {entity} {relation}")
-    } else {
-        format!("what does {entity} {relation} at {context}")
-    }
-}
-
 fn percentiles(samples: &mut [u128]) -> (u128, u128) {
     if samples.is_empty() {
         return (0, 0);
@@ -381,7 +432,7 @@ fn spawn(exe: &Path, root: &Path, command: &str) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::structural_sentences;
+    use super::{structural_expectations, structural_sentences};
     use crate::foundation::Session;
 
     #[test]
@@ -400,5 +451,16 @@ mod tests {
         assert_eq!(batch.standing("oak", "dawn", "is", "cold"), Some("contradicted"));
         assert_eq!(batch.standing("oak", "dawn", "is", "open"), Some("consistent"));
         assert_eq!(one.standing_counts(), (998, 2, 0, 0));
+    }
+
+    #[test]
+    fn ten_thousand_answers_are_written_before_the_parser_runs() {
+        let expected = structural_expectations();
+        assert_eq!(expected.len(), 10_000);
+        assert_eq!(expected[0].sentence, "n0000 is hot at dawn");
+        assert_eq!(expected[0].said, "n0000 is hot at dawn");
+        assert_eq!(expected[0].standing, "contradicted");
+        assert_eq!(expected.iter().filter(|item| item.standing == "contradicted").count(), 2);
+        assert_eq!(expected.iter().filter(|item| item.standing == "consistent").count(), 9_998);
     }
 }

@@ -56,6 +56,49 @@ struct Step {
 
 struct Ledger {
     records: Vec<Record>,
+    by_identity: BTreeMap<String, usize>,
+    by_entity: BTreeMap<String, Vec<usize>>,
+    by_place: BTreeMap<String, Vec<usize>>,
+    by_slot: BTreeMap<String, Vec<usize>>,
+}
+
+impl Ledger {
+    fn from_records(records: Vec<Record>) -> Self {
+        let mut ledger = Self { records, by_identity: BTreeMap::new(), by_entity: BTreeMap::new(), by_place: BTreeMap::new(), by_slot: BTreeMap::new() };
+        ledger.reindex();
+        ledger
+    }
+
+    fn reindex(&mut self) {
+        self.by_identity.clear();
+        self.by_entity.clear();
+        self.by_place.clear();
+        self.by_slot.clear();
+        for index in 0..self.records.len() {
+            self.index_at(index);
+        }
+    }
+
+    fn index_at(&mut self, index: usize) {
+        let record = &self.records[index];
+        let identity = identity_record(record);
+        let entity = record.entity.clone();
+        let place = format!("{}|{}", record.entity, record.context);
+        let slot = record_slot(record);
+        self.by_identity.insert(identity, index);
+        self.by_entity.entry(entity).or_default().push(index);
+        self.by_place.entry(place).or_default().push(index);
+        self.by_slot.entry(slot).or_default().push(index);
+    }
+
+    fn push(&mut self, record: Record) {
+        self.records.push(record);
+        self.index_at(self.records.len() - 1);
+    }
+
+    fn has(&self, entity: &str, context: &str, relation: &str, outcome: &str) -> bool {
+        self.by_identity.contains_key(&format!("{entity}|{context}|{relation}|{outcome}"))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,7 +178,7 @@ impl Session {
     }
 
     pub fn blank() -> Self {
-        Self { ledger: Ledger { records: Vec::new() }, asks: 0 }
+        Self { ledger: Ledger::from_records(Vec::new()), asks: 0 }
     }
 
     pub fn asks(&self) -> u64 {
@@ -186,7 +229,7 @@ impl Session {
                 existing.sources.push(source.to_string());
             }
         } else {
-            self.ledger.records.push(Record {
+            self.ledger.push(Record {
                 entity: fact.entity,
                 context: fact.context,
                 relation: fact.relation,
@@ -198,14 +241,14 @@ impl Session {
                 seals: Vec::new(),
             });
         }
-        adjudicate_keys(&mut self.ledger.records, &BTreeSet::from([key]));
+        adjudicate_keys(&mut self.ledger, &BTreeSet::from([key]));
         true
     }
 
     /// A fact written straight into the ledger. The reader is not asked.
     pub fn supply_structural(&mut self, sentence: &str) -> bool {
         let Some(key) = self.push_structural(sentence) else { return false };
-        adjudicate_keys(&mut self.ledger.records, &BTreeSet::from([key]));
+        adjudicate_keys(&mut self.ledger, &BTreeSet::from([key]));
         true
     }
 
@@ -220,7 +263,7 @@ impl Session {
                 stored += 1;
             }
         }
-        adjudicate_keys(&mut self.ledger.records, &keys);
+        adjudicate_keys(&mut self.ledger, &keys);
         stored
     }
 
@@ -229,15 +272,12 @@ impl Session {
         if fact.relation == "query" {
             return None;
         }
-        let present = self.ledger.records.iter().any(|record| {
-            record.entity == fact.entity && record.context == fact.context && record.relation == fact.relation && record.outcome == fact.outcome
-        });
-        if present {
+        if self.ledger.has(&fact.entity, &fact.context, &fact.relation, &fact.outcome) {
             return None;
         }
         let key = slot(&fact);
         let claim = render(&fact);
-        self.ledger.records.push(Record {
+        self.ledger.push(Record {
             entity: fact.entity,
             context: fact.context,
             relation: fact.relation,
@@ -255,14 +295,11 @@ impl Session {
         if !valid_field(entity) || !valid_field(context) || !valid_field(outcome) || (relation != "is" && relation != "is not") {
             return false;
         }
-        let present = self.ledger.records.iter().any(|record| {
-            record.entity == entity && record.context == context && record.relation == relation && record.outcome == outcome
-        });
-        if present {
+        if self.ledger.has(entity, context, relation, outcome) {
             return false;
         }
         let claim = render(&Skeleton { entity: entity.into(), context: context.into(), relation: relation.into(), outcome: outcome.into() });
-        self.ledger.records.push(Record {
+        self.ledger.push(Record {
             entity: entity.into(),
             context: context.into(),
             relation: relation.into(),
@@ -274,7 +311,7 @@ impl Session {
             seals: Vec::new(),
         });
         let key = slot(&Skeleton { entity: entity.into(), context: context.into(), relation: relation.into(), outcome: outcome.into() });
-        adjudicate_keys(&mut self.ledger.records, &BTreeSet::from([key]));
+        adjudicate_keys(&mut self.ledger, &BTreeSet::from([key]));
         true
     }
 
@@ -304,7 +341,7 @@ impl Session {
                     changed = true;
                 }
             } else {
-                self.ledger.records.push(Record {
+                self.ledger.push(Record {
                     entity: fact.entity,
                     context: fact.context,
                     relation: fact.relation,
@@ -327,7 +364,7 @@ impl Session {
                 keys.insert(slot(&fact));
             }
         }
-        adjudicate_keys(&mut self.ledger.records, &keys);
+        adjudicate_keys(&mut self.ledger, &keys);
         Some(capability)
     }
 
@@ -356,7 +393,7 @@ impl Session {
                 keys.insert(record_slot(record));
             }
         }
-        adjudicate_keys(&mut self.ledger.records, &keys);
+        adjudicate_keys(&mut self.ledger, &keys);
         true
     }
 
@@ -364,13 +401,10 @@ impl Session {
         if origin.is_empty() {
             return false;
         }
-        let present = self.ledger.records.iter().any(|record| {
-            record.entity == entity && record.context == context && record.relation == relation && record.outcome == outcome
-        });
-        if present {
+        if self.ledger.has(entity, context, relation, outcome) {
             return false;
         }
-        self.ledger.records.push(Record {
+        self.ledger.push(Record {
             entity: entity.into(),
             context: context.into(),
             relation: relation.into(),
@@ -393,11 +427,7 @@ impl Session {
     }
 
     pub fn standing(&self, entity: &str, context: &str, relation: &str, outcome: &str) -> Option<&str> {
-        self.ledger
-            .records
-            .iter()
-            .find(|record| record.entity == entity && record.context == context && record.relation == relation && record.outcome == outcome)
-            .map(|record| record.standing.as_str())
+        self.ledger.by_identity.get(&format!("{entity}|{context}|{relation}|{outcome}")).map(|index| self.ledger.records[*index].standing.as_str())
     }
 
     pub fn kept_evidence(&self, entity: &str, context: &str, relation: &str, outcome: &str) -> Vec<String> {
@@ -479,29 +509,40 @@ impl Session {
 }
 
 fn adjudicate(records: &mut [Record]) {
-    let keys: BTreeSet<String> = records.iter().map(record_slot).collect();
-    adjudicate_keys(records, &keys);
-}
-
-fn adjudicate_keys(records: &mut [Record], keys: &BTreeSet<String>) {
-    for key in keys {
-        restamp_slot(records, key);
-    }
-    judge_claims(records, keys);
-}
-
-fn judge_claims(records: &mut [Record], keys: &BTreeSet<String>) {
-    let mut groups: BTreeMap<(String, String, String), Vec<usize>> = BTreeMap::new();
+    let mut by_slot: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (index, record) in records.iter().enumerate() {
+        by_slot.entry(record_slot(record)).or_default().push(index);
+    }
+    let keys: BTreeSet<String> = by_slot.keys().cloned().collect();
+    let members: Vec<usize> = (0..records.len()).collect();
+    for key in &keys {
+        let slot_members = by_slot.get(key).cloned().unwrap_or_default();
+        restamp_members(records, key, &slot_members);
+    }
+    judge_claims(records, &members);
+}
+
+fn adjudicate_keys(ledger: &mut Ledger, keys: &BTreeSet<String>) {
+    let planned: Vec<(String, Vec<usize>)> = keys.iter().filter_map(|key| ledger.by_slot.get(key).map(|members| (key.clone(), members.clone()))).collect();
+    let mut members = Vec::new();
+    for (_, slot_members) in &planned {
+        members.extend(slot_members.iter().copied());
+    }
+    for (key, slot_members) in &planned {
+        restamp_members(&mut ledger.records, key, slot_members);
+    }
+    judge_claims(&mut ledger.records, &members);
+}
+
+fn judge_claims(records: &mut [Record], members: &[usize]) {
+    let mut groups: BTreeMap<(String, String, String), Vec<usize>> = BTreeMap::new();
+    for index in members {
+        let record = &records[*index];
         if record.relation != "is" && record.relation != "is not" {
             continue;
         }
         let Some(family) = attribute_family(&record.outcome) else { continue };
-        let key = format!("{}|{}|is", record.entity, record.context);
-        if !keys.contains(&key) {
-            continue;
-        }
-        groups.entry((record.entity.clone(), record.context.clone(), family.to_string())).or_default().push(index);
+        groups.entry((record.entity.clone(), record.context.clone(), family.to_string())).or_default().push(*index);
     }
     for indices in groups.values() {
         let active: Vec<usize> = indices.iter().copied().filter(|index| !retracted(&records[*index])).collect();
@@ -559,11 +600,10 @@ fn record_slot(record: &Record) -> String {
     slot(&Skeleton { entity: record.entity.clone(), context: record.context.clone(), relation: record.relation.clone(), outcome: record.outcome.clone() })
 }
 
-fn restamp_slot(records: &mut [Record], key: &str) {
-    let members: Vec<usize> = records.iter().enumerate().filter(|(_, record)| record_slot(record) == key).map(|(index, _)| index).collect();
+fn restamp_members(records: &mut [Record], key: &str, members: &[usize]) {
     let mut group = Vec::new();
     let mut evidence: Vec<(String, Skeleton)> = Vec::new();
-    for index in &members {
+    for index in members {
         for sentence in &records[*index].evidence {
             let Some(fact) = parse(sentence) else { continue };
             if fact.relation != "query" && slot(&fact) == key {
@@ -573,8 +613,8 @@ fn restamp_slot(records: &mut [Record], key: &str) {
         }
     }
     for index in members {
-        let supports = support_from(&evidence, &records[index]);
-        let record = &mut records[index];
+        let supports = support_from(&evidence, &records[*index]);
+        let record = &mut records[*index];
         if supports == 0 {
             if record.standing != "contradicted" {
                 record.standing = if source_count(record) >= 2 { "consistent".into() } else { "unverified".into() };
@@ -694,18 +734,28 @@ pub(crate) fn sha256_hex(data: &[u8]) -> String {
 fn relation_query(ledger: &Ledger, sentence: &str) -> Option<Structural> {
     let words: Vec<&str> = sentence.split_whitespace().collect();
     let (entity, relation, context) = match words.as_slice() {
-        ["what", "does", entity, relation, "at", context] if ENTITIES.contains(entity) && known_relation(relation) && CONTEXTS.contains(context) => (*entity, *relation, *context),
-        ["what", "does", entity, relation] if ENTITIES.contains(entity) && known_relation(relation) => (*entity, *relation, ""),
+        ["what", "does", entity, relation, "at", context] if named_entity(entity) && known_relation(relation) && CONTEXTS.contains(context) => (*entity, *relation, *context),
+        ["what", "does", entity, relation] if named_entity(entity) && known_relation(relation) => (*entity, *relation, ""),
         _ => return None,
     };
-    let said: Vec<String> = ledger
-        .records
+    let indexes = if context.is_empty() {
+        ledger.by_entity.get(entity).cloned().unwrap_or_default()
+    } else {
+        ledger.by_place.get(&format!("{entity}|{context}")).cloned().unwrap_or_default()
+    };
+    let said: Vec<String> = indexes
         .iter()
-        .filter(|record| record.entity == entity && record.relation == relation && record.context == context && record.standing == "consistent")
-        .map(render_record)
+        .filter(|index| {
+            let record = &ledger.records[**index];
+            record.relation == relation && record.context == context && record.standing == "consistent"
+        })
+        .map(|index| render_record(&ledger.records[*index]))
         .collect();
     if said.is_empty() {
-        let blocked = ledger.records.iter().any(|record| record.entity == entity && record.relation == relation && record.context == context && record.standing != "consistent");
+        let blocked = indexes.iter().any(|index| {
+            let record = &ledger.records[*index];
+            record.relation == relation && record.context == context && record.standing != "consistent"
+        });
         let decision = if blocked { "refused" } else { "missing" };
         return Some(Structural { decision, surface: String::new(), conflict: String::new(), weights_loaded: false });
     }
@@ -724,7 +774,11 @@ fn loose_query(ledger: &Ledger, sentence: &str) -> Option<Structural> {
         ["what", "is", entity] => (*entity, ""),
         _ => return None,
     };
-    let matched: Vec<&Record> = ledger.records.iter().filter(|record| record.entity == entity && (context.is_empty() || record.context == context)).collect();
+    let matched: Vec<&Record> = if context.is_empty() {
+        ledger.by_entity.get(entity).map(|indexes| indexes.iter().map(|index| &ledger.records[*index]).collect()).unwrap_or_default()
+    } else {
+        ledger.by_place.get(&format!("{entity}|{context}")).map(|indexes| indexes.iter().map(|index| &ledger.records[*index]).collect()).unwrap_or_default()
+    };
     if matched.is_empty() {
         return Some(Structural { decision: "missing", surface: String::new(), conflict: String::new(), weights_loaded: false });
     }
@@ -1099,7 +1153,7 @@ fn seed_ledger() -> Ledger {
         "river is hot at storm",
         "river is cold at storm",
     ]);
-    ledger.records.push(Record {
+    ledger.push(Record {
         entity: "bell".into(),
         context: "dawn".into(),
         relation: "is".into(),
@@ -1148,7 +1202,7 @@ fn ledger_from(sentences: &[&str]) -> Ledger {
             });
         }
     }
-    Ledger { records: recover_parts(records) }
+    Ledger::from_records(recover_parts(records))
 }
 
 fn slot(fact: &Skeleton) -> String {
@@ -1254,7 +1308,7 @@ fn load_ledger(path: &Path) -> Result<Ledger> {
     let Some((_, records)) = best else {
         anyhow::bail!("ledger unreadable and no complete copy");
     };
-    Ok(Ledger { records: recompute(records) })
+    Ok(Ledger::from_records(recompute(records)))
 }
 
 fn recompute(mut records: Vec<Record>) -> Vec<Record> {
@@ -1476,16 +1530,12 @@ fn context_label(context: &str) -> String {
 }
 
 fn lookup<'a>(ledger: &'a Ledger, entity: &str, context: &str) -> Vec<&'a Record> {
-    let mut found: Vec<&Record> = ledger
-        .records
-        .iter()
-        .filter(|fact| {
-            fact.entity == entity
-                && fact.standing == "consistent"
-                && (fact.relation == "is" || fact.relation == "is not")
-                && (context.is_empty() || fact.context == context)
-        })
-        .collect();
+    let mut found: Vec<&Record> = if context.is_empty() {
+        ledger.by_entity.get(entity).map(|indexes| indexes.iter().map(|index| &ledger.records[*index]).collect()).unwrap_or_default()
+    } else {
+        ledger.by_place.get(&format!("{entity}|{context}")).map(|indexes| indexes.iter().map(|index| &ledger.records[*index]).collect()).unwrap_or_default()
+    };
+    found.retain(|fact| fact.standing == "consistent" && (fact.relation == "is" || fact.relation == "is not"));
     found.sort_by(|left, right| (&left.context, &left.relation, &left.outcome).cmp(&(&right.context, &right.relation, &right.outcome)));
     found
 }
@@ -1528,7 +1578,7 @@ fn render(skeleton: &Skeleton) -> String {
 
 fn parse(sentence: &str) -> Option<Skeleton> {
     let words: Vec<&str> = sentence.split_whitespace().collect();
-    let entity = |word: &str| ENTITIES.contains(&word);
+    let entity = |word: &str| named_entity(word);
     let attr = |word: &str| ATTRS.contains(&word);
     let rel = |word: &str| RELS.contains(&word);
     let ctx = |word: &str| CONTEXTS.contains(&word);
@@ -1548,6 +1598,15 @@ fn parse(sentence: &str) -> Option<Skeleton> {
         [e, r, other] if entity(e) && rel(r) && entity(other) && e != other => Some(skeleton(e, "", r, other)),
         _ => None,
     }
+}
+
+fn named_entity(word: &str) -> bool {
+    ENTITIES.contains(&word) || structural_id(word)
+}
+
+fn structural_id(word: &str) -> bool {
+    let Some(rest) = word.strip_prefix('n') else { return false };
+    rest.len() == 4 && rest.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 fn skeleton(entity: &str, context: &str, relation: &str, outcome: &str) -> Skeleton {
