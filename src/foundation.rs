@@ -137,33 +137,43 @@ impl Session {
 
     pub fn ask(&mut self, sentence: &str) -> Option<Structural> {
         self.asks += 1;
-        recall(&self.ledger, sentence)
+        if let Some(found) = recall(&self.ledger, sentence) {
+            return Some(found);
+        }
+        loose_query(&self.ledger, sentence)
     }
 
     pub fn admit_evidence(&mut self, sentence: &str) -> bool {
-        if parse(sentence).is_none() {
+        let Some(fact) = parse(sentence) else { return false };
+        if fact.relation == "query" {
             return false;
         }
-        let mut sentences: Vec<String> = self.ledger.records.iter().flat_map(|record| record.evidence.clone()).collect();
-        if !sentences.iter().any(|found| found == sentence) {
-            sentences.push(sentence.to_string());
+        let key = slot(&fact);
+        if self.ledger.records.iter().any(|record| record_slot(record) == key && record.evidence.iter().any(|found| found == sentence)) {
+            return false;
         }
-        let held: Vec<Record> = self.ledger.records.iter().filter(|record| record.evidence.is_empty()).cloned().collect();
-        let refs: Vec<&str> = sentences.iter().map(String::as_str).collect();
-        let mut rebuilt = ledger_from(&refs);
-        for record in held {
-            let present = rebuilt.records.iter().any(|found| {
-                found.entity == record.entity && found.context == record.context && found.relation == record.relation && found.outcome == record.outcome
+        if let Some(existing) = self.ledger.records.iter_mut().find(|record| {
+            record.entity == fact.entity && record.context == fact.context && record.relation == fact.relation && record.outcome == fact.outcome
+        }) {
+            existing.evidence.push(sentence.to_string());
+        } else {
+            self.ledger.records.push(Record {
+                entity: fact.entity,
+                context: fact.context,
+                relation: fact.relation,
+                outcome: fact.outcome,
+                standing: "unverified".into(),
+                evidence: vec![sentence.to_string()],
             });
-            if !present {
-                rebuilt.records.push(record);
-            }
         }
-        self.ledger = rebuilt;
+        restamp_slot(&mut self.ledger.records, &key);
         true
     }
 
-    pub fn admit_unverified(&mut self, entity: &str, context: &str, relation: &str, outcome: &str) -> bool {
+    pub fn admit_proposal(&mut self, entity: &str, context: &str, relation: &str, outcome: &str, origin: &str) -> bool {
+        if origin.is_empty() {
+            return false;
+        }
         let present = self.ledger.records.iter().any(|record| {
             record.entity == entity && record.context == context && record.relation == relation && record.outcome == outcome
         });
@@ -176,18 +186,88 @@ impl Session {
             relation: relation.into(),
             outcome: outcome.into(),
             standing: "unverified".into(),
-            evidence: Vec::new(),
+            evidence: vec![origin.to_string()],
         });
         true
     }
 
-    pub fn standing(&self, entity: &str, context: &str, outcome: &str) -> Option<&str> {
+    pub fn save(&self, path: &Path) -> Result<()> {
+        save_ledger(&self.ledger, path)
+    }
+
+    pub fn load(path: &Path) -> Result<Self> {
+        Ok(Self { ledger: load_ledger(path)?, asks: 0 })
+    }
+
+    pub fn standing(&self, entity: &str, context: &str, relation: &str, outcome: &str) -> Option<&str> {
         self.ledger
             .records
             .iter()
-            .find(|record| record.entity == entity && record.context == context && record.outcome == outcome)
+            .find(|record| record.entity == entity && record.context == context && record.relation == relation && record.outcome == outcome)
             .map(|record| record.standing.as_str())
     }
+}
+
+fn record_slot(record: &Record) -> String {
+    slot(&Skeleton { entity: record.entity.clone(), context: record.context.clone(), relation: record.relation.clone(), outcome: record.outcome.clone() })
+}
+
+fn restamp_slot(records: &mut [Record], key: &str) {
+    let mut group = Vec::new();
+    for record in records.iter() {
+        if record_slot(record) != key {
+            continue;
+        }
+        for sentence in &record.evidence {
+            if let Some(fact) = parse(sentence) {
+                if fact.relation != "query" && slot(&fact) == key {
+                    group.push(fact);
+                }
+            }
+        }
+    }
+    for record in records.iter_mut() {
+        if record_slot(record) != key {
+            continue;
+        }
+        let supports = record.evidence.iter().filter_map(|sentence| parse(sentence)).any(|fact| evidence_supports(&fact, record));
+        if !supports {
+            record.standing = "unverified".into();
+            continue;
+        }
+        let kept_unverified = record.standing == "unverified";
+        let computed = record_standing(
+            &Skeleton { entity: record.entity.clone(), context: record.context.clone(), relation: record.relation.clone(), outcome: record.outcome.clone() },
+            &group,
+        );
+        record.standing = if computed == "contradicted" {
+            "contradicted".to_string()
+        } else if kept_unverified {
+            "unverified".to_string()
+        } else {
+            computed
+        };
+    }
+}
+
+fn loose_query(ledger: &Ledger, sentence: &str) -> Option<Structural> {
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    let (entity, context) = match words.as_slice() {
+        ["what", "is", entity, "at", context] => (*entity, *context),
+        ["what", "is", entity] => (*entity, ""),
+        _ => return None,
+    };
+    let matched: Vec<&Record> = ledger.records.iter().filter(|record| record.entity == entity && (context.is_empty() || record.context == context)).collect();
+    if matched.is_empty() {
+        return Some(Structural { decision: "missing", surface: String::new(), conflict: String::new(), weights_loaded: false });
+    }
+    let said: Vec<String> = matched.iter().filter(|record| record.standing == "consistent" && (record.relation == "is" || record.relation == "is not")).map(|record| render_record(record)).collect();
+    if said.is_empty() {
+        return Some(Structural { decision: "refused", surface: String::new(), conflict: String::new(), weights_loaded: false });
+    }
+    let conflict = conflict_note(ledger, entity, context);
+    let decision = if said.len() == 1 { "reconstructed" } else { "qualified" };
+    Some(Structural { decision, surface: said.join("; "), conflict, weights_loaded: false })
 }
 
 /// A sentence the grammar can read against the seeded ledger. `None` means no weights were touched.
@@ -675,6 +755,7 @@ fn recompute(mut records: Vec<Record>) -> Vec<Record> {
             record.standing = "unverified".into();
             continue;
         }
+        let kept_unverified = record.standing == "unverified";
         let key = slot(&Skeleton {
             entity: record.entity.clone(),
             context: record.context.clone(),
@@ -682,10 +763,17 @@ fn recompute(mut records: Vec<Record>) -> Vec<Record> {
             outcome: record.outcome.clone(),
         });
         let group = claims_by_slot.get(&key).cloned().unwrap_or_default();
-        record.standing = record_standing(
+        let computed = record_standing(
             &Skeleton { entity: record.entity.clone(), context: record.context.clone(), relation: record.relation.clone(), outcome: record.outcome.clone() },
             &group,
         );
+        record.standing = if computed == "contradicted" {
+            "contradicted".to_string()
+        } else if kept_unverified {
+            "unverified".to_string()
+        } else {
+            computed
+        };
     }
     recover_parts(records)
 }
@@ -716,11 +804,24 @@ fn recover_parts(records: Vec<Record>) -> Vec<Record> {
         let uniform = standings.iter().all(|standing| standing == "consistent") || standings.iter().all(|standing| standing == "contradicted");
         if uniform {
             let mut kept = record.clone();
-            kept.standing = standings[0].clone();
+            if standings[0] == "contradicted" {
+                kept.standing = "contradicted".to_string();
+            } else if record.standing == "unverified" {
+                kept.standing = "unverified".to_string();
+            } else {
+                kept.standing = standings[0].clone();
+            }
             merge_record(&mut produced, kept);
             continue;
         }
         for (part, standing) in parts.into_iter().zip(standings) {
+            let standing = if standing == "contradicted" {
+                "contradicted".to_string()
+            } else if record.standing == "unverified" {
+                "unverified".to_string()
+            } else {
+                standing
+            };
             merge_record(&mut produced, Record {
                 entity: record.entity.clone(),
                 context: record.context.clone(),
