@@ -46,6 +46,7 @@ pub use typed::run_breadth;
 pub use typed::run_localcue;
 pub use typed::run_contrast;
 pub use typed::run_questions;
+pub use typed::run_shift;
 
 #[path = "typed.rs"]
 mod typed;

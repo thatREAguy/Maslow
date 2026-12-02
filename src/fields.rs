@@ -46,6 +46,9 @@ mod contrast;
 #[path = "questions.rs"]
 mod questions;
 
+#[path = "shift.rs"]
+mod shift;
+
 pub use request::compile_sentence;
 pub use request::recall_sentence;
 pub use request::run as run_request;
@@ -68,6 +71,7 @@ pub use breadth::run as run_breadth;
 pub use localcue::run as run_localcue;
 pub use contrast::run as run_contrast;
 pub use questions::run as run_questions;
+pub use shift::run as run_shift;
 
 const SEEDS: [u64; 4] = [0x0091_0001, 0x0091_0002, 0x0091_0003, 0x0091_0004];
 const STEP_CAP: u32 = 2_000;
