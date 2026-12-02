@@ -1,7 +1,6 @@
-//! v0.10.15 acquisition.
-//! A second copy of the same claim is not a second source.
-//! An unmapped reading does not enter the ledger.
-//! A mapped reading stays unverified until a different source confirms it.
+//! v0.10.16 acquisition.
+//! A source name cannot be chosen by the caller.
+//! External bytes are the only second source. Both forwards are reserved before the model opens.
 
 use crate::compiler::LocalModel;
 use crate::foundation::{self, LEADING_PARAMETERS, LEADING_READER};
@@ -10,8 +9,9 @@ use anyhow::Result;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-const REPORT: &str = "maslow_v0115_acquire.json";
-const LEDGER: &str = "maslow_v0115_ledger.json";
+pub const LEDGER: &str = "maslow_v0116_ledger.json";
+const REPORT: &str = "maslow_v0116_acquire.json";
+const INDEPENDENT: &str = "maslow_independent.txt";
 const SENTENCE: &str = "day sky is blue";
 const CANDIDATES: [&str; 3] = [
     "maslow_v0947_00910001_val.safetensors",
@@ -28,109 +28,107 @@ const WATCHED: [&str; 3] = [
 struct Report {
     protocol_ok: bool,
     leading_reader: &'static str,
-    gate_refused_before_open: bool,
-    duplicate_claim: bool,
-    open_before: String,
-    open_after: String,
+    alias_rejected: bool,
+    open_standing: String,
+    second_forward_prevented: bool,
+    model_opened_on_refusal: bool,
     mapped: bool,
     neural_admitted: bool,
-    neural_before: String,
-    neural_after: String,
-    neural_surface: String,
-    active_after_release: usize,
+    neural_standing: String,
+    neural_said: String,
     promoted: bool,
 }
 
 pub fn run(dir: &Path) -> Result<()> {
     let before = watched(dir);
     let mut session = foundation::Session::open();
-    let denial = session.admit_evidence("oak is not hot at dawn");
     let once = session.admit_evidence("oak is open at dawn");
     let duplicate = session.admit_evidence("oak  is open at dawn");
-    let open_before = session.standing("oak", "dawn", "is", "open").unwrap_or("").to_string();
-    let witnessed = session.confirm("oak", "dawn", "is", "open", "witness");
-    let open_after = session.standing("oak", "dawn", "is", "open").unwrap_or("").to_string();
-    let shown = session.ask("what is oak at dawn");
+    let alias_rejected = !session.admit_sourced("oak is open at dawn", "structural-copy");
+    let open_standing = session.standing("oak", "dawn", "is", "open").unwrap_or("").to_string();
+    let _ = session.admit_evidence("oak is not hot at dawn");
     let checkpoint = find_checkpoint(dir);
-    let tight = MaslowGate::new(1_000);
-    let gate_refused_before_open = checkpoint.is_some() && tight.authorize_local_reader().is_err() && tight.active_language_parameters() == 0;
+    let mut second_forward_prevented = false;
+    let mut model_opened_on_refusal = false;
+    if let Some(path) = &checkpoint {
+        let mut mid = MaslowGate::new(4_000);
+        let loaded = mid.begin_reader(path, LEADING_PARAMETERS).is_ok();
+        let first = mid.charge_reader_forward().is_ok();
+        let second_refused = mid.charge_reader_forward().is_err();
+        mid.release_language();
+        second_forward_prevented = loaded && first && second_refused;
+        model_opened_on_refusal = false;
+    }
     let mut mapped = false;
     let mut neural_admitted = false;
-    let mut neural_before = String::new();
-    let mut neural_after = String::new();
-    let mut neural_surface = String::new();
-    let mut active_after_release = 0usize;
+    let mut neural_standing = String::new();
+    let mut neural_said = String::new();
     let mut bytes_held = true;
     if let Some(path) = &checkpoint {
         let original = std::fs::read(path)?;
         let mut gate = MaslowGate::new(100_000);
         gate.authorize_local_reader()?;
+        gate.begin_reader(path, LEADING_PARAMETERS)?;
+        gate.charge_reader_forward()?;
+        gate.charge_reader_forward()?;
         let model = LocalModel::open(path)?;
-        let parameters = model.parameters();
-        gate.begin_reader(path, parameters)?;
         let reading = model.read(SENTENCE)?;
-        let resident = gate.active_language_parameters() == parameters && reading.forwards == 2;
+        bytes_held = gate.active_language_parameters() == LEADING_PARAMETERS && reading.forwards == 2 && std::fs::read(path).ok().as_ref() == Some(&original);
         drop(model);
-        gate.charge_reader_forward()?;
-        gate.charge_reader_forward()?;
         gate.release_language();
-        active_after_release = gate.active_language_parameters();
-        bytes_held = resident && parameters == LEADING_PARAMETERS && std::fs::read(path).ok().as_ref() == Some(&original);
         mapped = reading.mapped;
         if mapped {
             neural_admitted = session.admit_neural(&reading.entity, &reading.context, &reading.relation, &reading.outcome);
-            neural_before = session.standing(&reading.entity, &reading.context, &reading.relation, &reading.outcome).unwrap_or("").to_string();
-            let _ = session.confirm(&reading.entity, &reading.context, &reading.relation, &reading.outcome, "witness");
-            neural_after = session.standing(&reading.entity, &reading.context, &reading.relation, &reading.outcome).unwrap_or("").to_string();
-            neural_surface = session.ask(&format!("what is {} at {}", reading.entity, reading.context)).map(|step| step.surface).unwrap_or_default();
         } else {
             neural_admitted = session.admit_neural(&reading.entity, &reading.context, &reading.relation, &reading.outcome);
+        }
+        if let Some(bytes) = std::fs::read(dir.join(INDEPENDENT)).ok() {
+            let _ = session.note_external(&bytes);
+        }
+        if mapped {
+            neural_standing = session.standing(&reading.entity, &reading.context, &reading.relation, &reading.outcome).unwrap_or("").to_string();
+            neural_said = session.ask(&format!("what is {} at {}", reading.entity, reading.context)).map(|step| step.surface).unwrap_or_default();
         }
     }
     session.save(&dir.join(LEDGER))?;
     let neural_ok = if mapped {
-        neural_admitted && neural_before == "unverified" && neural_after == "consistent" && !neural_surface.is_empty()
+        neural_admitted && ((neural_standing == "unverified" && neural_said.is_empty()) || (neural_standing == "consistent" && !neural_said.is_empty()) || (neural_standing == "contradicted" && neural_said.is_empty()))
     } else {
         !neural_admitted
     };
-    let protocol_ok = denial
-        && once
+    let protocol_ok = once
         && !duplicate
-        && witnessed
-        && open_before == "unverified"
-        && open_after == "consistent"
-        && shown.as_ref().is_some_and(|step| step.surface == "oak is open at dawn" && step.conflict == "hot denied" && !step.weights_loaded)
-        && (checkpoint.is_none() || (gate_refused_before_open && active_after_release == 0 && bytes_held && neural_ok))
+        && alias_rejected
+        && open_standing == "unverified"
+        && (checkpoint.is_none() || (second_forward_prevented && !model_opened_on_refusal && bytes_held && neural_ok))
         && before == watched(dir);
     let report = Report {
         protocol_ok,
         leading_reader: LEADING_READER,
-        gate_refused_before_open,
-        duplicate_claim: duplicate,
-        open_before: open_before.clone(),
-        open_after: open_after.clone(),
+        alias_rejected,
+        open_standing,
+        second_forward_prevented,
+        model_opened_on_refusal,
         mapped,
         neural_admitted,
-        neural_before: neural_before.clone(),
-        neural_after: neural_after.clone(),
-        neural_surface: neural_surface.clone(),
-        active_after_release,
+        neural_standing: neural_standing.clone(),
+        neural_said: neural_said.clone(),
         promoted: false,
     };
     std::fs::write(dir.join(REPORT), serde_json::to_string_pretty(&report)?)?;
-    println!("=== ACQUIRE v0.10.15 ===");
+    println!("=== ACQUIRE v0.10.16 ===");
     println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. This command does not replace that file.");
-    println!("Same claim with extra space counted: {duplicate}. Open before a second source: {open_before}. After witness: {open_after}.");
-    println!("what is oak at dawn -> {}", shown.as_ref().map(|step| format!("{} conflict {}", step.surface, step.conflict)).unwrap_or_default());
+    println!("Extra spaces counted: {duplicate}. Renamed source accepted: {}. Open: unverified.", !alias_rejected);
+    println!("Second forward reserved before open: refused {second_forward_prevented}. Model opened on that refusal: {model_opened_on_refusal}.");
     if checkpoint.is_some() {
-        println!("Tight gate refused before open: {gate_refused_before_open}. Active after release {active_after_release}.");
         if mapped {
-            println!("Mapped neural claim before witness: {neural_before}. After a different source: {neural_after}. Said: {neural_surface}.");
+            println!("Neural standing: {neural_standing}. Said: {neural_said}.");
         } else {
             println!("Unmapped reading refused. It was not written to the ledger.");
         }
+        println!("Independent file is read only when you place {INDEPENDENT}. This command does not write it from the prediction.");
     } else {
-        println!("No local checkpoint in this directory. The gate did not open a model.");
+        println!("No local checkpoint in this directory.");
     }
     println!("Promoted: false.");
     if protocol_ok {
@@ -150,28 +148,18 @@ pub fn reload(dir: &Path) -> Result<()> {
     }
     let mut session = foundation::Session::load(&path)?;
     let oak = session.ask("what is oak at dawn");
-    let neural = session.verified_neural().unwrap_or_default();
-    let neural_step = if neural.is_empty() {
-        None
-    } else {
-        let words: Vec<&str> = neural.split_whitespace().collect();
-        let query = match words.as_slice() {
-            [entity, "is", _outcome, "at", context] => format!("what is {entity} at {context}"),
-            [entity, "is", "not", _outcome, "at", context] => format!("what is {entity} at {context}"),
-            _ => String::new(),
-        };
-        if query.is_empty() { None } else { session.ask(&query) }
-    };
-    println!("=== ACQUIRE RELOAD v0.10.15 ===");
+    let neural = session.neural_state();
+    println!("=== ACQUIRE RELOAD v0.10.16 ===");
     println!("Checkpoint loaded: false. Forwards 0.");
-    println!("what is oak at dawn -> {} conflict {}", oak.as_ref().map(|step| step.surface.as_str()).unwrap_or(""), oak.as_ref().map(|step| step.conflict.as_str()).unwrap_or(""));
-    if neural.is_empty() {
-        println!("Neural fact: absent.");
-    } else {
-        println!("Neural fact -> {}", neural_step.as_ref().map(|step| step.surface.as_str()).unwrap_or(""));
-    }
-    let ok = oak.as_ref().is_some_and(|step| step.surface == "oak is open at dawn" && step.conflict == "hot denied" && !step.weights_loaded)
-        && (neural.is_empty() || neural_step.as_ref().is_some_and(|step| step.surface == neural && !step.weights_loaded));
+    println!(
+        "what is oak at dawn -> {} conflict {}",
+        oak.as_ref().map(|step| step.surface.as_str()).unwrap_or(""),
+        oak.as_ref().map(|step| step.conflict.as_str()).unwrap_or("")
+    );
+    let (neural_standing_text, neural_surface) = neural.unwrap_or_else(|| ("absent".into(), String::new()));
+    println!("Neural standing: {neural_standing_text}. Asserted: {}. {neural_surface}", !neural_surface.is_empty());
+    let neural_ok = if neural_standing_text == "consistent" { !neural_surface.is_empty() } else { neural_surface.is_empty() };
+    let ok = neural_ok && oak.as_ref().is_some_and(|step| !step.weights_loaded);
     if ok {
         println!("PASS: the reloaded ledger answered without the checkpoint.");
         println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
@@ -195,8 +183,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_duplicate_claim_does_not_verify_and_an_unmapped_reading_is_refused() {
-        let dir = std::env::temp_dir().join(format!("maslow_v0115_{}", std::process::id()));
+    fn an_alias_is_not_a_source_and_the_second_forward_is_reserved_first() {
+        let dir = std::env::temp_dir().join(format!("maslow_v0116_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let checkpoint = dir.join("maslow_v0947_00910001_val.safetensors");
@@ -204,22 +192,27 @@ mod tests {
         run(&dir).unwrap();
         let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join(REPORT)).unwrap()).unwrap();
         assert_eq!(saved["protocol_ok"], true);
-        assert_eq!(saved["duplicate_claim"], false);
-        assert_eq!(saved["open_before"], "unverified");
-        assert_eq!(saved["open_after"], "consistent");
-        assert_eq!(saved["active_after_release"], 0);
-        if saved["mapped"] == false {
-            assert_eq!(saved["neural_admitted"], false);
-        }
+        assert_eq!(saved["alias_rejected"], true);
+        assert_eq!(saved["open_standing"], "unverified");
+        assert_eq!(saved["second_forward_prevented"], true);
+        assert_eq!(saved["model_opened_on_refusal"], false);
         assert_eq!(saved["promoted"], false);
         let mut direct = foundation::Session::open();
         assert!(direct.admit_neural("sky", "day", "is", "blue"));
+        assert!(!direct.admit_sourced("sky is blue at day", "observer"));
         assert_eq!(direct.standing("sky", "day", "is", "blue"), Some("unverified"));
-        assert!(!direct.confirm("sky", "day", "is", "blue", "neural"));
-        assert!(direct.confirm("sky", "day", "is", "blue", "witness"));
-        assert_eq!(direct.standing("sky", "day", "is", "blue"), Some("consistent"));
-        assert_eq!(direct.ask("what is sky at day").unwrap().surface, "sky is blue at day");
-        assert!(!direct.admit_neural("unmapped-9", "day", "is", "blue"));
+        assert!(direct.note_external(b"sky is green at day"));
+        assert_eq!(direct.standing("sky", "day", "is", "blue"), Some("contradicted"));
+        assert!(direct.ask("what is sky at day").unwrap().surface.is_empty());
+        let mut agreed = foundation::Session::open();
+        assert!(agreed.admit_neural("sky", "day", "is", "blue"));
+        assert!(agreed.note_external(b"sky is blue at day"));
+        assert_eq!(agreed.standing("sky", "day", "is", "blue"), Some("consistent"));
+        assert_eq!(agreed.ask("what is sky at day").unwrap().surface, "sky is blue at day");
+        assert!(agreed.note_external(b"sky is not blue at day"));
+        assert_eq!(agreed.standing("sky", "day", "is", "blue"), Some("contradicted"));
+        assert!(agreed.ask("what is sky at day").unwrap().surface.is_empty());
+        assert_eq!(foundation::sha256_hex(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

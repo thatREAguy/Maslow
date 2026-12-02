@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.15 acquisition harness. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.16 acquisition harness. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** v0.9.4.7 (`maslow local`), pointer weight 0.50. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
@@ -38,14 +38,14 @@ Research use only: study of a budget-aware gate, on-demand specialists, seeded g
 - It does not answer open-domain questions.
 - A retained color is not treated as a verified fact. Mixed evidence can mark a record `contradicted`; a query then misses rather than answering.
 - 99.4% was recorded in the scope files as a research target, not as a measured result. Do not treat any score in those files as a product claim.
-- The planning specialist and the Lawyer brain are stubs. v0.10.15 counts distinct sources, not extra spaces. An unmapped neural reading is refused. A mapped reading stays unverified until a different source confirms the same skeleton. A second process can say that fact without opening the checkpoint. The trained v0.9.4.7 file is not replaced.
+- The planning specialist and the Lawyer brain are stubs. v0.10.16 does not accept a caller-chosen source name. A mapped reading stays unverified unless an external file, identified by the hash of its bytes, agrees. A conflicting file contradicts it. Both reader forwards are reserved before the checkpoint opens. Reload does not assert an unverified fact. The trained v0.9.4.7 file is not replaced.
 - Weights are not published yet.
 - The foundation command's peak of 70,235 parameters is a budget reservation, not a loaded model.
-- v0.10.15 can recall one confirmed skeleton. It does not establish that the loaded checkpoint is a better reader than v0.9.4.7. That comparison has not been measured, so no candidate is promoted.
+- v0.10.16 can recall one fact that an external file confirmed. It does not establish that the loaded checkpoint is a better reader than v0.9.4.7. That comparison has not been measured, so no candidate is promoted.
 
 ## Evaluation
 
-Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.15 passes when extra spaces do not verify a claim, an unmapped reading is refused, a mapped reading is said only after a different source confirms it, and a second process answers without the checkpoint. This card does not invent accuracy metrics.
+Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.16 passes when a renamed source is rejected, the second forward is refused before the model opens, an unmapped reading is not stored, and reload asserts only a fact an external file confirmed. This card does not invent accuracy metrics.
 
 ## License
 
