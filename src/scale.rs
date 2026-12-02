@@ -1,6 +1,6 @@
-//! v0.10.23 knowledge scale.
-//! One thousand structural facts, plus five labeled sentences for the locked reader.
-//! Every stored fact is checked through a query. Recovery keeps the latest contradiction.
+//! v0.10.24 knowledge scale.
+//! The same one thousand facts as v0.10.23.
+//! Ledger admission reevaluates only the slots the new evidence touches, and the batch is adjudicated once.
 
 use crate::acquire::find_checkpoint;
 use crate::compiler::LocalModel;
@@ -10,7 +10,7 @@ use anyhow::Result;
 use std::path::Path;
 use std::time::Instant;
 
-const LEDGER: &str = "maslow_v0123_ledger.json";
+const LEDGER: &str = "maslow_v0124_ledger.json";
 const NEURAL: [(&str, &str, &str, &str, &str); 5] = [
     ("day sky is blue", "sky", "day", "is", "blue"),
     ("night sky is dark", "sky", "night", "is", "dark"),
@@ -23,14 +23,14 @@ pub fn run(dir: &Path) -> Result<()> {
     let Some(checkpoint) = find_checkpoint(dir) else {
         anyhow::bail!("no local checkpoint");
     };
-    let root = dir.join("maslow_v0123_scale");
+    let root = dir.join("maslow_v0124_scale");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root)?;
     let stored = root.join(checkpoint.file_name().unwrap());
     std::fs::copy(&checkpoint, &stored)?;
     let exe = std::env::current_exe()?;
-    println!("=== SCALE v0.10.23 ===");
-    println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. One thousand facts. Neural and structural are counted apart.");
+    println!("=== SCALE v0.10.24 ===");
+    println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. One thousand facts. The same ledger, adjudicated once per slot.");
     let read = spawn(&exe, &root, "scale-read")?;
     println!("{read}");
     if !read.contains("PASS: the scale read held.") {
@@ -149,7 +149,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     let (checked, median_us, p95_us) = validate_inventory(&mut session)?;
     let (consistent, contradicted, unverified, retracted) = session.standing_counts();
     let inventory = format!("{} {}", session.record_count(), session.inventory());
-    println!("=== SCALE RELOAD v0.10.23 ===");
+    println!("=== SCALE RELOAD v0.10.24 ===");
     println!("Checkpoint loaded: false. Forwards 0.");
     println!("3 uncertainty: unverified asserted {unverified_asserted}");
     println!("4 contradiction: contradicted asserted {contradicted_asserted}");
@@ -165,13 +165,11 @@ pub fn reload(dir: &Path) -> Result<()> {
 }
 
 fn supply_structural(session: &mut Session) -> Result<usize> {
-    let mut count = 0usize;
-    for sentence in structural_sentences() {
-        if !session.supply_structural(&sentence) {
-            anyhow::bail!("structural sentence was not stored: {sentence}");
-        }
-        count += 1;
+    let sentences = structural_sentences();
+    if sentences.len() != 1000 {
+        anyhow::bail!("structural facts prepared {}", sentences.len());
     }
+    let count = session.supply_many(&sentences);
     if count != 1000 {
         anyhow::bail!("structural facts stored {count}");
     }
@@ -379,4 +377,28 @@ fn spawn(exe: &Path, root: &Path, command: &str) -> Result<String> {
         anyhow::bail!("{command} failed: {text}");
     }
     Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::structural_sentences;
+    use crate::foundation::Session;
+
+    #[test]
+    fn a_deferred_batch_matches_one_fact_at_a_time() {
+        let sentences = structural_sentences();
+        assert_eq!(sentences.len(), 1000);
+        let mut one = Session::blank();
+        for sentence in &sentences {
+            assert!(one.supply_structural(sentence), "{sentence}");
+        }
+        let mut batch = Session::blank();
+        assert_eq!(batch.supply_many(&sentences), 1000);
+        assert_eq!(batch.inventory(), one.inventory());
+        assert_eq!(batch.standing_counts(), one.standing_counts());
+        assert_eq!(batch.standing("oak", "dawn", "is", "hot"), Some("contradicted"));
+        assert_eq!(batch.standing("oak", "dawn", "is", "cold"), Some("contradicted"));
+        assert_eq!(batch.standing("oak", "dawn", "is", "open"), Some("consistent"));
+        assert_eq!(one.standing_counts(), (998, 2, 0, 0));
+    }
 }

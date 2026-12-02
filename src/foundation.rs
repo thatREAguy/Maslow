@@ -198,23 +198,44 @@ impl Session {
                 seals: Vec::new(),
             });
         }
-        restamp_slot(&mut self.ledger.records, &key);
-        adjudicate(&mut self.ledger.records);
+        adjudicate_keys(&mut self.ledger.records, &BTreeSet::from([key]));
         true
     }
 
     /// A fact written straight into the ledger. The reader is not asked.
     pub fn supply_structural(&mut self, sentence: &str) -> bool {
-        let Some(fact) = parse(sentence) else { return false };
+        let Some(key) = self.push_structural(sentence) else { return false };
+        adjudicate_keys(&mut self.ledger.records, &BTreeSet::from([key]));
+        true
+    }
+
+    /// Write many ledger facts, then adjudicate each touched slot once.
+    /// The final standing matches one-at-a-time admission. The reader is not asked.
+    pub fn supply_many(&mut self, sentences: &[String]) -> usize {
+        let mut keys = BTreeSet::new();
+        let mut stored = 0usize;
+        for sentence in sentences {
+            if let Some(key) = self.push_structural(sentence) {
+                keys.insert(key);
+                stored += 1;
+            }
+        }
+        adjudicate_keys(&mut self.ledger.records, &keys);
+        stored
+    }
+
+    fn push_structural(&mut self, sentence: &str) -> Option<String> {
+        let fact = parse(sentence)?;
         if fact.relation == "query" {
-            return false;
+            return None;
         }
         let present = self.ledger.records.iter().any(|record| {
             record.entity == fact.entity && record.context == fact.context && record.relation == fact.relation && record.outcome == fact.outcome
         });
         if present {
-            return false;
+            return None;
         }
+        let key = slot(&fact);
         let claim = render(&fact);
         self.ledger.records.push(Record {
             entity: fact.entity,
@@ -227,8 +248,7 @@ impl Session {
             retractions: Vec::new(),
             seals: Vec::new(),
         });
-        adjudicate(&mut self.ledger.records);
-        true
+        Some(key)
     }
 
     pub fn admit_neural(&mut self, entity: &str, context: &str, relation: &str, outcome: &str) -> bool {
@@ -253,7 +273,8 @@ impl Session {
             retractions: Vec::new(),
             seals: Vec::new(),
         });
-        adjudicate(&mut self.ledger.records);
+        let key = slot(&Skeleton { entity: entity.into(), context: context.into(), relation: relation.into(), outcome: outcome.into() });
+        adjudicate_keys(&mut self.ledger.records, &BTreeSet::from([key]));
         true
     }
 
@@ -300,7 +321,13 @@ impl Session {
         if !changed {
             return None;
         }
-        adjudicate(&mut self.ledger.records);
+        let mut keys = BTreeSet::new();
+        for line in canonical.lines() {
+            if let Some(fact) = claim_of(line) {
+                keys.insert(slot(&fact));
+            }
+        }
+        adjudicate_keys(&mut self.ledger.records, &keys);
         Some(capability)
     }
 
@@ -323,7 +350,13 @@ impl Session {
         if !changed {
             return false;
         }
-        adjudicate(&mut self.ledger.records);
+        let mut keys = BTreeSet::new();
+        for record in &self.ledger.records {
+            if record.retractions.iter().any(|found| found == &source) {
+                keys.insert(record_slot(record));
+            }
+        }
+        adjudicate_keys(&mut self.ledger.records, &keys);
         true
     }
 
@@ -447,19 +480,27 @@ impl Session {
 
 fn adjudicate(records: &mut [Record]) {
     let keys: BTreeSet<String> = records.iter().map(record_slot).collect();
-    for key in keys {
-        restamp_slot(records, &key);
-    }
-    judge_claims(records);
+    adjudicate_keys(records, &keys);
 }
 
-fn judge_claims(records: &mut [Record]) {
+fn adjudicate_keys(records: &mut [Record], keys: &BTreeSet<String>) {
+    for key in keys {
+        restamp_slot(records, key);
+    }
+    judge_claims(records, keys);
+}
+
+fn judge_claims(records: &mut [Record], keys: &BTreeSet<String>) {
     let mut groups: BTreeMap<(String, String, String), Vec<usize>> = BTreeMap::new();
     for (index, record) in records.iter().enumerate() {
         if record.relation != "is" && record.relation != "is not" {
             continue;
         }
         let Some(family) = attribute_family(&record.outcome) else { continue };
+        let key = format!("{}|{}|is", record.entity, record.context);
+        if !keys.contains(&key) {
+            continue;
+        }
         groups.entry((record.entity.clone(), record.context.clone(), family.to_string())).or_default().push(index);
     }
     for indices in groups.values() {
@@ -519,24 +560,21 @@ fn record_slot(record: &Record) -> String {
 }
 
 fn restamp_slot(records: &mut [Record], key: &str) {
+    let members: Vec<usize> = records.iter().enumerate().filter(|(_, record)| record_slot(record) == key).map(|(index, _)| index).collect();
     let mut group = Vec::new();
-    for record in records.iter() {
-        if record_slot(record) != key {
-            continue;
-        }
-        for sentence in &record.evidence {
-            if let Some(fact) = parse(sentence) {
-                if fact.relation != "query" && slot(&fact) == key {
-                    group.push(fact);
-                }
+    let mut evidence: Vec<(String, Skeleton)> = Vec::new();
+    for index in &members {
+        for sentence in &records[*index].evidence {
+            let Some(fact) = parse(sentence) else { continue };
+            if fact.relation != "query" && slot(&fact) == key {
+                group.push(fact.clone());
             }
+            evidence.push((sentence.clone(), fact));
         }
     }
-    let supports: Vec<usize> = records.iter().map(|record| if record_slot(record) == key { support_count(records, record) } else { 0 }).collect();
-    for (record, supports) in records.iter_mut().zip(supports) {
-        if record_slot(record) != key {
-            continue;
-        }
+    for index in members {
+        let supports = support_from(&evidence, &records[index]);
+        let record = &mut records[index];
         if supports == 0 {
             if record.standing != "contradicted" {
                 record.standing = if source_count(record) >= 2 { "consistent".into() } else { "unverified".into() };
@@ -551,6 +589,16 @@ fn restamp_slot(records: &mut [Record], key: &str) {
         );
         record.standing = standing_after(kept_unverified, sources, &computed);
     }
+}
+
+fn support_from(evidence: &[(String, Skeleton)], record: &Record) -> usize {
+    let mut seen = BTreeSet::new();
+    for (sentence, fact) in evidence {
+        if evidence_supports(fact, record) {
+            seen.insert(sentence.clone());
+        }
+    }
+    seen.len()
 }
 
 fn standing_after(kept_unverified: bool, sources: usize, computed: &str) -> String {
@@ -641,24 +689,6 @@ pub(crate) fn sha256_hex(data: &[u8]) -> String {
         }
     }
     state.iter().map(|word| format!("{word:08x}")).collect()
-}
-
-fn support_count(records: &[Record], record: &Record) -> usize {
-    let key = record_slot(record);
-    let mut seen = BTreeSet::new();
-    for other in records {
-        if record_slot(other) != key {
-            continue;
-        }
-        for sentence in &other.evidence {
-            if let Some(fact) = parse(sentence) {
-                if evidence_supports(&fact, record) {
-                    seen.insert(sentence.clone());
-                }
-            }
-        }
-    }
-    seen.len()
 }
 
 fn relation_query(ledger: &Ledger, sentence: &str) -> Option<Structural> {
@@ -1233,16 +1263,22 @@ fn recompute(mut records: Vec<Record>) -> Vec<Record> {
         record.evidence.retain(|sentence| seen.insert(sentence.clone()));
     }
     let mut claims_by_slot: BTreeMap<String, Vec<Skeleton>> = BTreeMap::new();
+    let mut evidence_by_slot: BTreeMap<String, Vec<(String, Skeleton)>> = BTreeMap::new();
     for record in &records {
+        let owner = record_slot(record);
         for sentence in &record.evidence {
             if let Some(fact) = parse(sentence) {
+                evidence_by_slot.entry(owner.clone()).or_default().push((sentence.clone(), fact.clone()));
                 if fact.relation != "query" {
                     claims_by_slot.entry(slot(&fact)).or_default().push(fact);
                 }
             }
         }
     }
-    let supports_by_record: Vec<usize> = records.iter().map(|record| support_count(&records, record)).collect();
+    let supports_by_record: Vec<usize> = records
+        .iter()
+        .map(|record| evidence_by_slot.get(&record_slot(record)).map(|evidence| support_from(evidence, record)).unwrap_or(0))
+        .collect();
     for (record, supports) in records.iter_mut().zip(supports_by_record) {
         if supports == 0 {
             if record.standing != "contradicted" {
