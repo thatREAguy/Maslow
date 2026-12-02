@@ -16,18 +16,29 @@ cargo test --release -- --test-threads=1
 
 `--test-threads=1` is recommended because several tests write per-process files and spawn the same binary as a child.
 
-To try verification without retraining, copy the example retained-fact table (this is not a weight file) and run the binary:
+To try verification and the current request path without retraining, copy the example retained-fact table (this is not a weight file) and run the binary:
 
 ```
 cp examples/maslow_v0947_structures.json .
 cargo run --release -- verify
 cargo run --release -- recall "day grass color?"
 cargo run --release -- recall "day sky color?"
+cargo run --release -- serve "what color is the grass during the day"
+cargo run --release -- serve "coal holds black night"
+cargo run --release -- serve "tell coal night"
 ```
 
-`verify` reads `maslow_v0947_structures.json` once, when `maslow_v095_facts.json` does not already exist, and writes a ledger in the current directory. It does not load weights. `recall` answers a recognized query from the grammar and from consistent ledger values, without loading weights. Unrecognized wording can activate the neural reader if a v0.9.4.7 checkpoint is present; that reading is an unverified proposal, and it cannot answer or be stored. The example queries below are recognized by the grammar, so no weights are loaded. On that example table, a real run of the release binary produced:
+`verify` reads `maslow_v0947_structures.json` once, when `maslow_v095_facts.json` does not already exist, and writes a ledger in the current directory. It does not load weights. `recall` answers a recognized query from the grammar and from consistent ledger values, without loading weights, and prints only the value or `MISS`. `serve` is the current request path (from v0.9.10). It needs that ledger; it does not create one. A query that binds is retrieved and spoken with its provenance. An assertion of a new color is written to the same ledger with provenance `entered`, and a later request can retrieve it in other supported wording. An existing contradicted key is not overwritten. `maslow reconstruct` was removed in v0.9.6.1. The example queries below use the grammar and the ledger, so no weights are loaded. On that example table, a real run of the release binary produced:
 
 ```
+=== VERIFY LOAD === forwards 0 safetensors false interprets_sentences false keys 5
+  grass|clear_day [consistent] -> green
+  sky|clear_day [contradicted] -> REFUSE
+  snow|overcast [unverified] -> REFUSE
+  sun|clear_day [consistent] -> yellow
+  coal|clear_day [absent] -> REFUSE
+PASS: retrieval used the ledger only.
+
 === VERIFY v0.9.5.1 ===
 Retained: 4. Consistent: 2. Contradicted: 1. Unverified: 1. Invalid: 0. Created: 0. Forwards: 0.
 The ledger is the only stored answer. A refused key is not a count. The answer key was not read. No weights were loaded.
@@ -46,23 +57,34 @@ green
 
 $ maslow recall "day sky color?"
 MISS
+
+$ maslow serve "what color is the grass during the day"
+consistent seeded: day grass is green
+
+$ maslow serve "coal holds black night"
+entered coal|night black
+
+$ maslow serve "tell coal night"
+consistent entered: night coal is black
 ```
 
-Day sky is a miss because the ledger marks `sky|clear_day` as contradicted: the retained value is blue, and the evidence set also includes "day sky is green". A retained color is not treated as a verified fact.
+Day sky is a miss because the ledger marks `sky|clear_day` as contradicted: the retained value is blue, and the evidence set also includes "day sky is green". A retained color is not treated as a verified fact. Night coal answers after the enter step because that record is consistent and its provenance is `entered`.
 
-A full `maslow local` run trains the leading reader and writes its own structures and checkpoint files. Those artifacts, and other `maslow_*` outputs from commands run in the repository root, are gitignored. Run the binary with no arguments to list commands.
+A full `maslow local` run trains the in-service reader and writes its own structures and checkpoint files. Later commands such as `breadth`, `localcue`, `contrast`, `questions`, and `shift` train candidates or lessons beside that reader; those files are not a promotion. Those artifacts, and other `maslow_*` outputs from commands run in the repository root, are gitignored. Run the binary with no arguments to list commands.
 
 ## Architecture
 
-The gate decides whether a specialist may run, and unloads it when it should be dormant. The language specialist is a from-scratch Candle `TinyTransformer` (width 64, byte vocabulary 256, maximum sequence length 32, 4 heads, 84,800 parameters, locked in tests). The typed compiler used by later experiments has 69,915 parameters, or 70,235 with role vectors; v0.9.4.7 (`maslow local`) is the leading reader.
+The gate decides whether a specialist may run, and unloads it when it should be dormant. The language specialist is a from-scratch Candle `TinyTransformer` (width 64, byte vocabulary 256, maximum sequence length 32, 4 heads, 84,800 parameters, locked in tests). The typed compiler used by later experiments has 69,915 parameters, or 70,235 with role vectors. The in-service reader is that 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. A score is not a promotion.
 
-From v0.9.4.9, a seeded grammar answers a sentence it recognizes. Unrecognized wording can activate the neural reader; that reading is only an unverified proposal and cannot answer or be stored (v0.9.4.10). v0.9.5.1 stores answers in a ledger (`maslow_v095_facts.json`) rather than in the old fact table. v0.9.5.2 reconstructs a consistent query into the grammar slot `{w} {e} is {v}` and refuses every other request without loading weights (`maslow reconstruct`). The planning specialist and the Doctor, Lawyer, and Librarian domain brains are still stubs. The implemented networks use FP32; quantization is a possible future optimization.
+From v0.9.4.9, a seeded grammar answers a sentence it recognizes. v0.9.5.1 stores answers in a ledger (`maslow_v095_facts.json`). A consistent query is spoken through the existing grammar slot `{w} {e} is {v}`; that sentence is computed for the reply and is not written into the ledger. `maslow reconstruct` and `reply` were removed in v0.9.6.1. The current request path is `maslow serve` (v0.9.10): a sentence is read by the structural binder, then the grammar; a query that binds is retrieved from the ledger and spoken with its provenance; a new authorized color can be entered and later retrieved in other wording. An unresolved sentence does not invent an answer.
+
+v0.10.0 opened a language-expansion foundation. `maslow foundation` (v0.10.2) runs a closed synthetic set past color and sky, tracks an active-parameter residual, and routes Librarian and Doctor through one ledger. `maslow scale` (v0.10.21 through v0.10.25) times admission of structural facts, including ten thousand facts whose expected answers are written before parsing. Structural entities may be `n` plus four digits. `maslow diverse` (v0.10.26) checks diverse structural knowledge without opening the reader. `maslow hops` (v0.10.27) walks separately stored links for two, three, and four steps and refuses a broken link instead of skipping it; the reader opens only after the grammar fails, and an unseen mapping is not admitted. That walk does not establish general paraphrase or an arbitrary number of hops. v0.10.28 locks the next test — one interface over 100 mixed inputs — and is not implemented. The five named entities and the locked reader are unchanged. The planning specialist and the Lawyer brain are still stubs. The implemented networks use FP32; quantization is a possible future optimization. The v0.10.1 deployment targets — a laptop plus about 1.5 TB of INT4 storage, and a phone plus 8 GB USB stretch target — are a reference, not an achieved result.
 
 Details are in [MODEL_CARD.md](MODEL_CARD.md). `ARCHITECTURE.md` and `NEXT_PHASE.md` describe earlier phases.
 
 ## Project status
 
-The locked research tip is **v0.9.5.2**: structural reconstruction. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.9.5.2.md`.
+The measured tip is **v0.10.27**: compositional hops (`maslow hops`). See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.27.md`. The latest lock, **v0.10.28**, records the next test — one interface over 100 mixed inputs — and is not implemented (`SCOPE_v0.10.28.md`). The v0.9.4.7 reader stays in service. No candidate has been promoted. The v0.10.1 deployment targets are not achieved.
 
 Language training is in progress. Model weights, checkpoints, and runtime experience or structure files are not committed.
 
@@ -70,7 +92,7 @@ Language training is in progress. Model weights, checkpoints, and runtime experi
 
 - Not a product and not a hosted API.
 - Not an open-domain language model.
-- Not a 99.4% claim. That figure appears in the scope files as a research target, not as a measured result.
+- Not a 99.4% claim. That figure appears in the scope files as a research target for size reduction (about 167×), not as a measured result.
 
 ## Open weights
 
@@ -83,7 +105,7 @@ Current work is language training toward a public weight release under Apache-2.
 
 ## Versioning
 
-The Cargo package version is `0.1.0` (`Cargo.toml`). Research milestone versions, such as v0.9.5.2, are recorded in the `SCOPE_v*.md` files and in [CHANGELOG.md](CHANGELOG.md). Those two series are independent; a research lock does not bump the crate version.
+The Cargo package version is `0.1.0` (`Cargo.toml`). Research milestone versions, such as v0.10.27, are recorded in the `SCOPE_v*.md` files and in [CHANGELOG.md](CHANGELOG.md). Those two series are independent; a research lock does not bump the crate version.
 
 ## Citation
 
@@ -96,7 +118,7 @@ Please cite this repository if you use it. Metadata is in [CITATION.cff](CITATIO
   year   = {2026},
   url    = {https://github.com/thatREAguy/Maslow},
   license = {Apache-2.0},
-  version = {0.9.5.2}
+  version = {0.10.27}
 }
 ```
 

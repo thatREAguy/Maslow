@@ -10,8 +10,8 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.27 hop harness, measured. v0.10.28 is locked and not implemented: one interface, 100 mixed inputs, reader unchanged. The v0.10.1 deployment targets are not achieved.
-- **Leading reader:** v0.9.4.7 (`maslow local`), pointer weight 0.50. No later candidate has been promoted.
+- **Current research tip:** v0.10.27 hop harness, measured. v0.10.28 is locked and not implemented: one interface over 100 mixed inputs, reader unchanged. The v0.10.1 deployment targets are not achieved.
+- **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
 
@@ -26,26 +26,27 @@ The implemented networks use FP32. Quantization is a possible future optimizatio
 
 ## Training data
 
-The training and evaluation corpora are written for Maslow. The reader corpus is a small, closed set of color and sky sentences. v0.10.8 checks a second closed set of 3,705 canonical sentences. A fact is an entity, a context, a relation, and an outcome. A conflict is reported inside its own context. An eligible attribute is not discarded with a contradicted compound. Neither set is scraped web text.
+The training and evaluation corpora are written for Maslow. The reader corpus is a small, closed set of color and sky sentences. From v0.10.4 the foundation grammar also checks a second closed set of 3,705 canonical sentences. A fact is an entity, a context, a relation, and an outcome. A conflict is reported inside its own context. An eligible attribute is not discarded with a contradicted compound. v0.10.25 also admits structural entities of the form `n` plus four digits, from `n0000` to `n9999`. Those ids are not given to the neural reader. Neither set is scraped web text.
 
 ## Intended use
 
-Research use only: study of a budget-aware gate, on-demand specialists, seeded grammar versus neural proposals, and fact verification on this closed corpus. `maslow verify` reads a retained-fact ledger and does not load weights. `maslow recall` answers a recognized query from the grammar and the ledger without loading weights. Unrecognized wording can activate the neural reader (the v0.9.4.7 local checkpoint, when present). That reading is an unverified proposal: it cannot answer and it is not stored. `maslow reconstruct` fills a consistent ledger record back into the grammar slot and does not load weights.
+Research use only: study of a budget-aware gate, on-demand specialists, seeded grammar versus neural proposals, and fact verification on this closed corpus. `maslow verify` reads a retained-fact ledger and does not load weights. `maslow recall` answers a recognized query from the grammar and the ledger without loading weights. `maslow serve` is the current request path: a query that binds is retrieved from the ledger and spoken with its provenance; a new authorized color can be entered and later retrieved in other wording. `maslow foundation` and `maslow scale` run the earlier v0.10 harnesses. `maslow diverse` and `maslow hops` run the v0.10.26 and v0.10.27 checks. `maslow reconstruct` was removed in v0.9.6.1.
 
 ## Limitations
 
 - This is not a product and not a general language model.
 - It does not answer open-domain questions.
 - A retained color is not treated as a verified fact. Mixed evidence can mark a record `contradicted`; a query then misses rather than answering.
-- 99.4% was recorded in the scope files as a research target, not as a measured result. Do not treat any score in those files as a product claim.
-- The planning specialist and the Lawyer brain are stubs. v0.10.27 walks separate stored links for two, three, and four steps and refuses a broken link instead of skipping it. An unseen sentence is not admitted. The locked reader opens only when the grammar does not apply. The trained v0.9.4.7 file is not replaced.
+- 99.4% was recorded in the scope files as a research target for size reduction (about 167×), not as a measured result. Do not treat any score in those files as a product claim.
+- The planning specialist and the Lawyer brain are stubs. Librarian and Doctor declare required specialists and share one ledger in the foundation harness.
 - Weights are not published yet.
 - The foundation command's peak of 70,235 parameters is a budget reservation, not a loaded model.
-- v0.10.27 walks stored links and recalls one labeled reading after the checkpoint is removed. It does not establish that the loaded checkpoint is a better reader than v0.9.4.7. That comparison has not been measured, so no candidate is promoted.
+- v0.10.26 checks diverse structural knowledge without opening the reader. v0.10.27 walks separately stored links for two, three, and four steps, refuses a broken link instead of skipping it, and recalls one labeled reading after the checkpoint is removed. The walk does not establish general paraphrase or an arbitrary number of hops; it stops at six and only `holds`, `blocks`, and `follows` are links. An unseen sentence may be mapped by the reader, but that mapping is not admitted and is not scored as understanding. The locked reader opens only when the grammar does not apply. The trained v0.9.4.7 file is not replaced. That comparison has not been measured, so no candidate is promoted.
+- v0.10.28 is a direction lock and is not implemented.
 
 ## Evaluation
 
-Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.27 passes when the written hop answers match, a broken link is not skipped, an unseen sentence is not admitted, and reload says the labeled fact without the checkpoint. This card does not invent accuracy metrics.
+Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.27 passes when the written hop answers match, a broken link is not skipped, an unseen sentence is not admitted, and reload says the labeled fact without the checkpoint. A mapping alone is not counted as understanding. This card does not invent accuracy metrics.
 
 ## License
 
