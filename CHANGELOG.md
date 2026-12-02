@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.26 — 2026-12-02
+
+Diversity without a new reader. A recognized paraphrase is one fact, an unrecognized sentence is not stored, four contradictions stand together, and a composed answer uses two stored facts without writing a third. This is not a 99.4% result.
+
 ## v0.10.25 — 2026-12-02
 
 Ten thousand structural facts. The expected answer is written before the parser runs. One-at-a-time admission and batch admission are both timed. Structural ids are `n` plus four digits. The named grammar and the 70,235-parameter reader are unchanged. This is not a 99.4% result.

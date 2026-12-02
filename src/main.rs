@@ -807,6 +807,9 @@ fn main() -> anyhow::Result<()> {
         Some("scale") => maslow::scale::run(std::path::Path::new(".")),
         Some("scale-read") => maslow::scale::read(std::path::Path::new(".")),
         Some("scale-reload") => maslow::scale::reload(std::path::Path::new(".")),
+        Some("diverse") => maslow::diverse::run(std::path::Path::new(".")),
+        Some("diverse-read") => maslow::diverse::read(std::path::Path::new(".")),
+        Some("diverse-reload") => maslow::diverse::reload(std::path::Path::new(".")),
         Some("acquire-life-step") => {
             let step = std::env::args().nth(2).unwrap_or_default().parse::<u8>().unwrap_or(0);
             maslow::acquire::life_step(std::path::Path::new("."), step)

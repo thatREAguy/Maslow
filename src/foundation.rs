@@ -191,6 +191,9 @@ impl Session {
 
     pub fn ask(&mut self, sentence: &str) -> Option<Structural> {
         self.asks += 1;
+        if let Some(found) = compose_query(&self.ledger, sentence) {
+            return Some(found);
+        }
         if let Some(found) = recall(&self.ledger, sentence) {
             return Some(found);
         }
@@ -1095,11 +1098,8 @@ fn serve(brain: &impl BrainFramework, sentence: &str, ledger: &Ledger, residual:
                     Step { decision: Decision::Qualified, weights_loaded: false, stored: false, surface: surfaces.join("; "), conflict }
                 };
             }
-            let blocked = ledger.records.iter().any(|fact| {
-                fact.entity == skeleton.entity
-                    && (skeleton.context.is_empty() || fact.context == skeleton.context)
-                    && (fact.relation == "is" || fact.relation == "is not")
-                    && fact.standing != "consistent"
+            let blocked = placed(ledger, &skeleton.entity, &skeleton.context).iter().any(|fact| {
+                (fact.relation == "is" || fact.relation == "is not") && fact.standing != "consistent"
             });
             return if blocked {
                 Step { decision: Decision::Refused, weights_loaded: false, stored: false, surface: String::new(), conflict }
@@ -1478,12 +1478,8 @@ fn merge_record(records: &mut Vec<Record>, record: Record) {
 
 fn conflict_note(ledger: &Ledger, entity: &str, context: &str) -> String {
     let mut by_context: BTreeMap<String, Vec<Skeleton>> = BTreeMap::new();
-    for fact in &ledger.records {
-        if fact.standing == "contradicted"
-            && fact.entity == entity
-            && (context.is_empty() || fact.context == context)
-            && (fact.relation == "is" || fact.relation == "is not")
-        {
+    for fact in placed(ledger, entity, context) {
+        if fact.standing == "contradicted" && (fact.relation == "is" || fact.relation == "is not") {
             by_context.entry(fact.context.clone()).or_default().push(Skeleton {
                 entity: fact.entity.clone(),
                 context: fact.context.clone(),
@@ -1540,8 +1536,62 @@ fn lookup<'a>(ledger: &'a Ledger, entity: &str, context: &str) -> Vec<&'a Record
     found
 }
 
+fn placed<'a>(ledger: &'a Ledger, entity: &str, context: &str) -> Vec<&'a Record> {
+    if context.is_empty() {
+        ledger.by_entity.get(entity).map(|indexes| indexes.iter().map(|index| &ledger.records[*index]).collect()).unwrap_or_default()
+    } else {
+        ledger.by_place.get(&format!("{entity}|{context}")).map(|indexes| indexes.iter().map(|index| &ledger.records[*index]).collect()).unwrap_or_default()
+    }
+}
+
 fn retained(ledger: &Ledger, entity: &str, context: &str, standing: &str) -> usize {
-    ledger.records.iter().filter(|fact| fact.entity == entity && fact.context == context && fact.standing == standing).count()
+    placed(ledger, entity, context).iter().filter(|fact| fact.standing == standing).count()
+}
+
+fn compose_query(ledger: &Ledger, sentence: &str) -> Option<Structural> {
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    let (attribute, entity, relation, context) = match words.as_slice() {
+        ["what", attribute, "does", entity, relation, "at", context]
+            if ATTRS.contains(attribute) && named_entity(entity) && known_relation(relation) && CONTEXTS.contains(context) =>
+        {
+            (*attribute, *entity, *relation, *context)
+        }
+        _ => return None,
+    };
+    let Some(indexes) = ledger.by_place.get(&format!("{entity}|{context}")) else {
+        return Some(missing());
+    };
+    let mut said = Vec::new();
+    let mut contradicted = false;
+    for index in indexes {
+        let record = &ledger.records[*index];
+        if record.relation != relation || record.standing != "consistent" || !named_entity(&record.outcome) {
+            continue;
+        }
+        let key = format!("{}|{context}|is|{attribute}", record.outcome);
+        if let Some(found) = ledger.by_identity.get(&key) {
+            if ledger.records[*found].standing == "consistent" {
+                said.push(record.outcome.clone());
+            } else {
+                contradicted = true;
+            }
+        }
+    }
+    said.sort();
+    said.dedup();
+    if said.is_empty() {
+        return Some(if contradicted { refused() } else { missing() });
+    }
+    let decision = if said.len() == 1 { "reconstructed" } else { "qualified" };
+    Some(Structural { decision, surface: said.join("; "), conflict: String::new(), weights_loaded: false })
+}
+
+fn missing() -> Structural {
+    Structural { decision: "missing", surface: String::new(), conflict: String::new(), weights_loaded: false }
+}
+
+fn refused() -> Structural {
+    Structural { decision: "refused", surface: String::new(), conflict: String::new(), weights_loaded: false }
 }
 
 fn distinct_oak_facts(ledger: &Ledger) -> bool {
@@ -1585,6 +1635,7 @@ fn parse(sentence: &str) -> Option<Skeleton> {
     match words.as_slice() {
         ["what", "is", e, "at", c] if entity(e) && ctx(c) => Some(skeleton(e, c, "query", "")),
         ["what", "is", e] if entity(e) => Some(skeleton(e, "", "query", "")),
+        ["at", c, e, "is", a] if ctx(c) && entity(e) && attr(a) => Some(skeleton(e, c, "is", a)),
         [e, "is", "not", a, "at", c] if entity(e) && attr(a) && ctx(c) => Some(skeleton(e, c, "is not", a)),
         [e, "is", "not", a] if entity(e) && attr(a) => Some(skeleton(e, "", "is not", a)),
         [e, "is", a, "and", b, "at", c] if entity(e) && attr(a) && attr(b) && a != b && ctx(c) => Some(skeleton(e, c, "is", &format!("{a}+{b}"))),
