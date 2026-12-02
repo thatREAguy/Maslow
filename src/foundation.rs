@@ -627,6 +627,12 @@ fn recover_parts(records: Vec<Record>) -> Vec<Record> {
             merge_record(&mut produced, record.clone());
             continue;
         }
+        if !evidence_supports_record(record) {
+            let mut kept = record.clone();
+            kept.standing = "unverified".to_string();
+            merge_record(&mut produced, kept);
+            continue;
+        }
         let group = slot_skeletons(&records, record);
         let parts: Vec<&str> = record.outcome.split('+').collect();
         let standings: Vec<String> = parts.iter().map(|part| part_standing(part, record, &group)).collect();
@@ -658,12 +664,17 @@ fn part_standing(part: &str, record: &Record, group: &[Skeleton]) -> String {
     )
 }
 
+fn evidence_supports_record(record: &Record) -> bool {
+    record.evidence.iter().any(|sentence| parse(sentence).is_some_and(|fact| evidence_supports(&fact, record)))
+}
+
 fn slot_skeletons(records: &[Record], record: &Record) -> Vec<Skeleton> {
     let key = slot(&Skeleton { entity: record.entity.clone(), context: record.context.clone(), relation: record.relation.clone(), outcome: record.outcome.clone() });
     records
         .iter()
         .filter(|other| {
-            slot(&Skeleton { entity: other.entity.clone(), context: other.context.clone(), relation: other.relation.clone(), outcome: other.outcome.clone() }) == key
+            evidence_supports_record(other)
+                && slot(&Skeleton { entity: other.entity.clone(), context: other.context.clone(), relation: other.relation.clone(), outcome: other.outcome.clone() }) == key
         })
         .map(|other| Skeleton { entity: other.entity.clone(), context: other.context.clone(), relation: other.relation.clone(), outcome: other.outcome.clone() })
         .collect()
@@ -1044,6 +1055,28 @@ mod tests {
         assert_eq!(loaded.records, ledger.records);
         let again = serve(&LibrarianBrain, "what is river at storm", &loaded, &mut residual);
         assert_eq!(again.decision, Decision::Refused);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn an_unverified_compound_is_not_promoted_on_reload() {
+        let path = std::env::temp_dir().join(format!("maslow_v0110_unverified_{}.json", std::process::id()));
+        std::fs::write(
+            &path,
+            r#"[{"entity":"oak","context":"dawn","relation":"is","outcome":"hot+open","standing":"unverified","evidence":[]}]"#,
+        )
+        .unwrap();
+        let loaded = load_ledger(&path).unwrap();
+        assert_eq!(loaded.records.len(), 1);
+        assert_eq!(loaded.records[0].outcome, "hot+open");
+        assert_eq!(loaded.records[0].standing, "unverified");
+        assert!(loaded.records[0].evidence.is_empty());
+        let mut residual = ActiveResidual::new(200_000);
+        let step = serve(&LibrarianBrain, "what is oak at dawn", &loaded, &mut residual);
+        assert_eq!(step.decision, Decision::Refused);
+        assert!(step.surface.is_empty());
+        assert!(!step.weights_loaded);
+        assert_eq!(residual.peak(), 0);
         let _ = std::fs::remove_file(&path);
     }
 

@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.10 — 2026-12-02
+
+An unverified compound with no evidence stays unverified after reload and is refused. Structure is tried before the specialist. Parameter bytes and process peak RSS are reported separately, with the load latency. v0.9.4.7 is not loaded and not replaced. This is not a measured reader result and not a 99.4% result.
+
 ## v0.10.9 — 2026-12-02
 
 A familiar sentence does not load a specialist. An unfamiliar sentence loads the live gate specialist, measures its parameters and weight bytes, and unloads it. A budget miss refuses before construction. A failed forward still releases the weights. A proposal is not stored. v0.9.4.7 is not loaded and not replaced. This is not a measured reader result and not a 99.4% result.
