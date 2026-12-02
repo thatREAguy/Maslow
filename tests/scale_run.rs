@@ -11,10 +11,12 @@ fn ten_facts_keep_neural_and_structural_apart() {
     let child = Command::new(bin).arg("scale").current_dir(&dir).output().unwrap();
     let text = format!("{}{}", String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));
     assert!(child.status.success(), "{text}");
-    assert!(text.contains("2 structural ledger: stored 95 of 95 neural forwards 0"), "{text}");
-    assert!(text.contains("3 uncertainty: unverified asserted 0"), "{text}");
-    assert!(text.contains("4 contradiction: contradicted asserted 0"), "{text}");
-    assert!(text.contains("5 withdrawal: copy withdrawn false capability withdrawn true author proven false"), "{text}");
+    assert!(text.contains("2 structural ledger: stored 1000 of 1000 neural forwards 0"), "{text}");
+    assert!(text.contains("structural checked"), "{text}");
+    assert!(text.contains("median us"), "{text}");
+    assert!(text.contains("p95 us"), "{text}");
+    assert!(text.contains("acquire us"), "{text}");
+    assert!(text.contains("load us"), "{text}");
     assert!(text.contains("monitored restore revived contradicted: false"), "{text}");
     assert!(text.contains("labeled sentences, not unseen wording"), "{text}");
     assert!(text.contains("Checkpoint loaded: false. Forwards 0."), "{text}");

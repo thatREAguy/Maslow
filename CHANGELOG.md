@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.23 — 2026-12-02
+
+One thousand ledger facts. Every stored fact is checked through a query. The inventory hash includes evidence and withdrawal seals. Acquisition time, load time, and the median and 95th percentile of the queries are printed. A torn file keeps the later contradiction. v0.9.4.7 is not replaced. This is not a 99.4% result.
+
 ## v0.10.22 — 2026-12-02
 
 One hundred facts. Five labeled sentences go to the locked reader and ninety-five go to the ledger. A verified neural fact is said. A contradicted one is not. Recovery keeps the latest generation, so a torn file does not restore a rejected claim. v0.9.4.7 is not replaced. This is not a 99.4% result.

@@ -151,6 +151,9 @@ impl Session {
         if let Some(found) = recall(&self.ledger, sentence) {
             return Some(found);
         }
+        if let Some(found) = relation_query(&self.ledger, sentence) {
+            return Some(found);
+        }
         loose_query(&self.ledger, sentence)
     }
 
@@ -386,12 +389,50 @@ impl Session {
         self.ledger.records.len()
     }
 
+    pub fn facts(&self) -> Vec<(String, String, String, String, String)> {
+        self.ledger
+            .records
+            .iter()
+            .map(|record| (record.entity.clone(), record.context.clone(), record.relation.clone(), record.outcome.clone(), record.standing.clone()))
+            .collect()
+    }
+
+    pub fn standing_counts(&self) -> (usize, usize, usize, usize) {
+        let mut consistent = 0usize;
+        let mut contradicted = 0usize;
+        let mut unverified = 0usize;
+        let mut retracted = 0usize;
+        for record in &self.ledger.records {
+            match record.standing.as_str() {
+                "consistent" => consistent += 1,
+                "contradicted" => contradicted += 1,
+                "unverified" => unverified += 1,
+                "retracted" => retracted += 1,
+                _ => {}
+            }
+        }
+        (consistent, contradicted, unverified, retracted)
+    }
+
     pub fn inventory(&self) -> String {
         let mut lines: Vec<String> = self
             .ledger
             .records
             .iter()
-            .map(|record| format!("{}|{}|{}|{}|{}", record.entity, record.context, record.relation, record.outcome, record.standing))
+            .map(|record| {
+                format!(
+                    "{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                    record.entity,
+                    record.context,
+                    record.relation,
+                    record.outcome,
+                    record.standing,
+                    record.evidence.join(","),
+                    record.sources.join(","),
+                    record.retractions.join(","),
+                    record.seals.join(",")
+                )
+            })
             .collect();
         lines.sort();
         sha256_hex(lines.join("\n").as_bytes())
@@ -618,6 +659,32 @@ fn support_count(records: &[Record], record: &Record) -> usize {
         }
     }
     seen.len()
+}
+
+fn relation_query(ledger: &Ledger, sentence: &str) -> Option<Structural> {
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    let (entity, relation, context) = match words.as_slice() {
+        ["what", "does", entity, relation, "at", context] if ENTITIES.contains(entity) && known_relation(relation) && CONTEXTS.contains(context) => (*entity, *relation, *context),
+        ["what", "does", entity, relation] if ENTITIES.contains(entity) && known_relation(relation) => (*entity, *relation, ""),
+        _ => return None,
+    };
+    let said: Vec<String> = ledger
+        .records
+        .iter()
+        .filter(|record| record.entity == entity && record.relation == relation && record.context == context && record.standing == "consistent")
+        .map(render_record)
+        .collect();
+    if said.is_empty() {
+        let blocked = ledger.records.iter().any(|record| record.entity == entity && record.relation == relation && record.context == context && record.standing != "consistent");
+        let decision = if blocked { "refused" } else { "missing" };
+        return Some(Structural { decision, surface: String::new(), conflict: String::new(), weights_loaded: false });
+    }
+    let decision = if said.len() == 1 { "reconstructed" } else { "qualified" };
+    Some(Structural { decision, surface: said.join("; "), conflict: String::new(), weights_loaded: false })
+}
+
+fn known_relation(relation: &str) -> bool {
+    !relation.is_empty() && relation.split('+').all(|part| RELS.contains(&part))
 }
 
 fn loose_query(ledger: &Ledger, sentence: &str) -> Option<Structural> {
