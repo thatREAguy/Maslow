@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.0 — 2026-12-01
+
+Language Expansion Foundation. Synthetic compositional data, reconstructive skeletons, active-parameter tracking under the gate, BrainFramework routing, parallel candidate training, and an expanded evaluation protocol. v0.9.4.7 remains the sole leading neural reader. No candidate is promoted in this lock. This is not a frontier claim.
+
 ## v0.9.5.2 — 2026-12-01
 
 Structural reconstruction. A recognized query whose ledger status is `consistent` is filled back into the grammar slot `{w} {e} is {v}`. The sentence is computed on the request and is not written into the ledger. Asserts, negations, unrecognized wording, and any record that is not consistent are refused, and no weights are loaded. Command: `maslow reconstruct`. No training; v0.9.4.7 remains the leading reader.
