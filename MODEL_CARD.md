@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.2 foundation harness. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.3 foundation harness. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** v0.9.4.7 (`maslow local`), pointer weight 0.50. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
@@ -26,7 +26,7 @@ The implemented networks use FP32. Quantization is a possible future optimizatio
 
 ## Training data
 
-The training and evaluation corpora are written for Maslow. The reader corpus is a small, closed set of color and sky sentences. v0.10.2 adds a second closed set: objects, attributes, relations, and two-hop sentences, stored as skeletons rather than surface text. Neither set is scraped web text.
+The training and evaluation corpora are written for Maslow. The reader corpus is a small, closed set of color and sky sentences. v0.10.3 checks a second closed set of 3,685 canonical sentences: objects, attributes, relations, contexts, and two-hop sentences, stored as skeletons rather than surface text. Neither set is scraped web text.
 
 ## Intended use
 
@@ -38,13 +38,14 @@ Research use only: study of a budget-aware gate, on-demand specialists, seeded g
 - It does not answer open-domain questions.
 - A retained color is not treated as a verified fact. Mixed evidence can mark a record `contradicted`; a query then misses rather than answering.
 - 99.4% was recorded in the scope files as a research target, not as a measured result. Do not treat any score in those files as a product claim.
-- The planning specialist and the Lawyer brain are stubs. Librarian and Doctor share the v0.10.2 skeleton ledger and do not load the leading reader for a recognized sentence.
+- The planning specialist and the Lawyer brain are stubs. Librarian and Doctor share the v0.10.3 skeleton ledger and do not load the leading reader for a recognized sentence. A context on a stored fact is part of the rebuilt sentence.
 - Weights are not published yet.
-- v0.10.2 does not establish that the grammar's coverage is a better compositional score than v0.9.4.7. That comparison has not been measured, so no candidate is promoted.
+- The foundation command's peak of 70,235 parameters is a budget reservation, not a loaded model.
+- v0.10.3 checks the closed grammar. It does not establish that this coverage is a better compositional score than v0.9.4.7. That comparison has not been measured, so no candidate is promoted.
 
 ## Evaluation
 
-Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.2 passes when recognized sentences load no weights, sentences longer than 32 bytes still parse, Librarian and Doctor reconstruct the same skeleton, an undersized residual refuses instead of going negative, and the locked reader file is unchanged. This card does not invent accuracy metrics.
+Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.3 passes when all 3,685 canonical sentences match an independently written skeleton, a stored context is still in the sentence, an undersized residual refuses instead of going negative, and the locked reader file is unchanged. This card does not invent accuracy metrics.
 
 ## License
 

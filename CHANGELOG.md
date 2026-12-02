@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.3 — 2026-12-02
+
+Context stays on the rebuilt sentence, and the foundation command checks all 3,685 canonical sentences against skeletons the parser did not build. The 70,235 peak is labeled a reservation. v0.9.4.7 is not loaded and not replaced. This is not a measured result and not a 99.4% result.
+
 ## v0.10.2 — 2026-12-02
 
 Foundation harness. Closed synthetic skeletons past the color set, an active-parameter residual, Librarian and Doctor on one ledger, and a candidate that cannot promote unless all five v0.10 criteria hold. Command: `maslow foundation`. The v0.9.4.7 reader is not loaded and not replaced. This is not a measured result and not a 99.4% result.

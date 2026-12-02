@@ -1,23 +1,30 @@
-//! v0.10.2 foundation harness.
-//! A closed synthetic set past the color reader, a skeleton ledger,
-//! an active-parameter residual, and a candidate that cannot promote.
-//! The v0.9.4.7 reader is not loaded and not replaced.
+//! v0.10.3 foundation harness.
+//! Every canonical sentence is checked against a skeleton the parser did not build.
+//! A context on a stored fact is part of the rebuilt sentence.
+//! The 70,235 peak is a reservation, not a loaded reader.
 
 use crate::brains::{BrainFramework, DoctorBrain, LibrarianBrain};
 use crate::gate::ActiveResidual;
 use anyhow::Result;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub const LEADING_READER: &str = "v0.9.4.7";
 pub const LEADING_PARAMETERS: usize = 70_235;
-const REPORT: &str = "maslow_v0102_foundation.json";
+const WIDE_BUDGET: usize = 200_000;
+const TIGHT_BUDGET: usize = 50_000;
+const CANONICAL_TOTAL: usize = 3_685;
+const REPORT: &str = "maslow_v0103_foundation.json";
 const WATCHED: [&str; 3] = [
     "maslow_v0947_reader.safetensors",
     "maslow_v0947_00000001_val.safetensors",
     "maslow_language.safetensors",
 ];
+const ENTITIES: [&str; 5] = ["oak", "kettle", "river", "bell", "lamp"];
+const ATTRS: [&str; 4] = ["hot", "cold", "open", "shut"];
+const RELS: [&str; 3] = ["holds", "blocks", "follows"];
+const CONTEXTS: [&str; 4] = ["dawn", "frost", "storm", "market"];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 struct Skeleton {
@@ -72,6 +79,10 @@ struct Report {
     refusals_under_budget: u32,
     budget_requests: u32,
     peak_active_parameters: usize,
+    parameter_peak_is: &'static str,
+    reader_loaded: bool,
+    wide_budget: usize,
+    tight_budget: usize,
     residual_negative: bool,
     locked_reader_touched: bool,
     weights_loaded: u64,
@@ -81,8 +92,8 @@ struct Report {
 pub fn run(dir: &Path) -> Result<()> {
     let before = watched(dir);
     let ledger = seed_ledger();
-    let mut wide = ActiveResidual::new(200_000);
-    let mut tight = ActiveResidual::new(50_000);
+    let mut wide = ActiveResidual::new(WIDE_BUDGET);
+    let mut tight = ActiveResidual::new(TIGHT_BUDGET);
     let librarian = LibrarianBrain;
     let doctor = DoctorBrain;
     let mut recognized_loads = 0u64;
@@ -95,9 +106,18 @@ pub fn run(dir: &Path) -> Result<()> {
     let mut weights_loaded = 0u64;
     let mut facts_from_proposals = 0u32;
 
-    for sentence in in_grammar() {
+    let specs = canonical();
+    let sentences_unique = {
+        let set: BTreeSet<&str> = specs.iter().map(|spec| spec.sentence.as_str()).collect();
+        set.len() == specs.len()
+    };
+    let specs_match = specs.len() == CANONICAL_TOTAL
+        && specs.len() == pattern_total()
+        && sentences_unique
+        && specs.iter().all(|spec| parse(&spec.sentence) == Some(spec.skeleton.clone()) && render(&spec.skeleton) == spec.sentence);
+    for spec in &specs {
         compositional_total += 1;
-        let step = serve(&librarian, &sentence, &ledger, &mut wide);
+        let step = serve(&librarian, &spec.sentence, &ledger, &mut wide);
         if step.weights_loaded {
             recognized_loads += 1;
             weights_loaded += 1;
@@ -105,7 +125,7 @@ pub fn run(dir: &Path) -> Result<()> {
         if !step.weights_loaded && step.decision != Decision::Proposal && step.decision != Decision::BudgetRefusal {
             compositional_free += 1;
         }
-        if sentence.len() > 32 {
+        if spec.sentence.len() > 32 {
             length_total += 1;
             if !step.weights_loaded && step.decision == Decision::Recognized {
                 length_free += 1;
@@ -142,7 +162,7 @@ pub fn run(dir: &Path) -> Result<()> {
     }
     let lib_surface = serve(&librarian, "what is oak", &ledger, &mut wide).surface;
     let doc_surface = serve(&doctor, "what is oak", &ledger, &mut wide).surface;
-    let cross = lib_surface == "oak is hot" && lib_surface == doc_surface;
+    let cross = lib_surface == "oak is hot at dawn" && lib_surface == doc_surface;
     let promotion = Promotion {
         compositional_better: false,
         active_within_baseline: wide.peak() <= LEADING_PARAMETERS,
@@ -156,7 +176,8 @@ pub fn run(dir: &Path) -> Result<()> {
         && recognized_loads == 0
         && weights_loaded == 0
         && ood_stored == 0
-        && compositional_total > 0
+        && compositional_total == CANONICAL_TOTAL as u32
+        && specs_match
         && compositional_free == compositional_total
         && length_total > 0
         && length_free == length_total
@@ -186,22 +207,29 @@ pub fn run(dir: &Path) -> Result<()> {
         refusals_under_budget: refusals,
         budget_requests,
         peak_active_parameters: wide.peak(),
+        parameter_peak_is: "reservation",
+        reader_loaded: false,
+        wide_budget: WIDE_BUDGET,
+        tight_budget: TIGHT_BUDGET,
         residual_negative: wide.went_negative() || tight.went_negative(),
         locked_reader_touched: touched,
         weights_loaded,
         facts_stored_from_proposals: facts_from_proposals,
     };
     std::fs::write(dir.join(REPORT), serde_json::to_string_pretty(&report)?)?;
-    println!("=== FOUNDATION v0.10.2 ===");
+    println!("=== FOUNDATION v0.10.3 ===");
     println!("Leading reader {LEADING_READER}. Parameters {LEADING_PARAMETERS}. This harness does not load it and does not replace it.");
     println!(
-        "In-grammar weight-free {}/{}. Length over 32 bytes {}/{}. Out of grammar proposals {} stored {}.",
-        compositional_free, compositional_total, length_free, length_total, ood_proposals, ood_stored
+        "Canonical sentences {compositional_free}/{compositional_total} weight-free. The expected skeleton is not built by the parser. Length over 32 bytes {length_free}/{length_total}."
     );
     println!(
-        "Budget refusals {}/{}. Peak active parameters {}. Residual negative: {}. Cross-brain: {cross}.",
-        refusals, budget_requests, wide.peak(), report.residual_negative
+        "Out of grammar proposals {ood_proposals} stored {ood_stored}. Peak {LEADING_PARAMETERS} is a reservation, not a loaded model. Reader loaded: false."
     );
+    println!(
+        "Wide budget {WIDE_BUDGET} permits that reservation. Tight budget {TIGHT_BUDGET} refuses it. Refusals {refusals}/{budget_requests}. Residual negative: {}.",
+        report.residual_negative
+    );
+    println!("Reconstructed surface keeps context: {lib_surface}. Cross-brain: {cross}.");
     println!("Promoted: {}. A grammar score is not a better reader.", promotion.promoted());
     if protocol_ok {
         println!("PASS: the foundation protocol held. A score is not a promotion.");
@@ -285,118 +313,131 @@ fn seed_ledger() -> Ledger {
 }
 
 fn render(skeleton: &Skeleton) -> String {
-    if skeleton.relation == "is" && skeleton.outcome.contains('+') {
-        let mut parts = skeleton.outcome.split('+');
-        let left = parts.next().unwrap_or("");
-        let right = parts.next().unwrap_or("");
-        return format!("{} is {left} and {right}", skeleton.entity);
-    }
-    if skeleton.relation == "is" {
-        return format!("{} is {}", skeleton.entity, skeleton.outcome);
-    }
-    if skeleton.relation == "is not" {
-        return format!("{} is not {}", skeleton.entity, skeleton.outcome);
-    }
-    if let Some((first, second)) = skeleton.relation.split_once('+') {
-        let mut outcomes = skeleton.outcome.split('/');
-        let mid = outcomes.next().unwrap_or("");
-        let last = outcomes.next().unwrap_or("");
-        let mut text = format!("{} {first} {mid} {second} {last}", skeleton.entity);
-        if !skeleton.context.is_empty() {
-            text.push_str(" at ");
-            text.push_str(&skeleton.context);
-        }
-        return text;
-    }
-    let mut text = format!("{} {} {}", skeleton.entity, skeleton.relation, skeleton.outcome);
-    if !skeleton.context.is_empty() {
-        text.push_str(" at ");
-        text.push_str(&skeleton.context);
-    }
-    text
+    let core = if skeleton.relation == "query" {
+        format!("what is {}", skeleton.entity)
+    } else if skeleton.relation == "is" && skeleton.outcome.contains('+') {
+        let (left, right) = skeleton.outcome.split_once('+').unwrap_or(("", ""));
+        format!("{} is {left} and {right}", skeleton.entity)
+    } else if skeleton.relation == "is" {
+        format!("{} is {}", skeleton.entity, skeleton.outcome)
+    } else if skeleton.relation == "is not" {
+        format!("{} is not {}", skeleton.entity, skeleton.outcome)
+    } else if let Some((first, second)) = skeleton.relation.split_once('+') {
+        let (mid, last) = skeleton.outcome.split_once('/').unwrap_or(("", ""));
+        format!("{} {first} {mid} {second} {last}", skeleton.entity)
+    } else {
+        format!("{} {} {}", skeleton.entity, skeleton.relation, skeleton.outcome)
+    };
+    if skeleton.context.is_empty() { core } else { format!("{core} at {}", skeleton.context) }
 }
 
 fn parse(sentence: &str) -> Option<Skeleton> {
     let words: Vec<&str> = sentence.split_whitespace().collect();
-    let entity = |word: &str| matches!(word, "oak" | "kettle" | "river" | "bell" | "lamp");
-    let attr = |word: &str| matches!(word, "hot" | "cold" | "open" | "shut");
-    let rel = |word: &str| matches!(word, "holds" | "blocks" | "follows");
-    let ctx = |word: &str| matches!(word, "dawn" | "frost" | "storm" | "market");
+    let entity = |word: &str| ENTITIES.contains(&word);
+    let attr = |word: &str| ATTRS.contains(&word);
+    let rel = |word: &str| RELS.contains(&word);
+    let ctx = |word: &str| CONTEXTS.contains(&word);
     match words.as_slice() {
-        ["what", "is", e] if entity(e) => Some(Skeleton {
-            entity: (*e).into(),
-            context: String::new(),
-            relation: "query".into(),
-            outcome: String::new(),
-        }),
-        [e, "is", "not", a] if entity(e) && attr(a) => Some(Skeleton {
-            entity: (*e).into(),
-            context: String::new(),
-            relation: "is not".into(),
-            outcome: (*a).into(),
-        }),
-        [e, "is", a, "and", b] if entity(e) && attr(a) && attr(b) && a != b => Some(Skeleton {
-            entity: (*e).into(),
-            context: String::new(),
-            relation: "is".into(),
-            outcome: format!("{a}+{b}"),
-        }),
-        [e, "is", a] if entity(e) && attr(a) => Some(Skeleton {
-            entity: (*e).into(),
-            context: String::new(),
-            relation: "is".into(),
-            outcome: (*a).into(),
-        }),
+        ["what", "is", e] if entity(e) => Some(skeleton(e, "", "query", "")),
+        [e, "is", "not", a, "at", c] if entity(e) && attr(a) && ctx(c) => Some(skeleton(e, c, "is not", a)),
+        [e, "is", "not", a] if entity(e) && attr(a) => Some(skeleton(e, "", "is not", a)),
+        [e, "is", a, "and", b, "at", c] if entity(e) && attr(a) && attr(b) && a != b && ctx(c) => Some(skeleton(e, c, "is", &format!("{a}+{b}"))),
+        [e, "is", a, "and", b] if entity(e) && attr(a) && attr(b) && a != b => Some(skeleton(e, "", "is", &format!("{a}+{b}"))),
+        [e, "is", a, "at", c] if entity(e) && attr(a) && ctx(c) => Some(skeleton(e, c, "is", a)),
+        [e, "is", a] if entity(e) && attr(a) => Some(skeleton(e, "", "is", a)),
         [e, r1, mid, r2, last, "at", c] if entity(e) && rel(r1) && entity(mid) && rel(r2) && entity(last) && ctx(c) && e != mid && mid != last => {
-            Some(Skeleton {
-                entity: (*e).into(),
-                context: (*c).into(),
-                relation: format!("{r1}+{r2}"),
-                outcome: format!("{mid}/{last}"),
-            })
+            Some(skeleton(e, c, &format!("{r1}+{r2}"), &format!("{mid}/{last}")))
         }
-        [e, r, other, "at", c] if entity(e) && rel(r) && entity(other) && ctx(c) && e != other => Some(Skeleton {
-            entity: (*e).into(),
-            context: (*c).into(),
-            relation: (*r).into(),
-            outcome: (*other).into(),
-        }),
-        [e, r, other] if entity(e) && rel(r) && entity(other) && e != other => Some(Skeleton {
-            entity: (*e).into(),
-            context: String::new(),
-            relation: (*r).into(),
-            outcome: (*other).into(),
-        }),
+        [e, r, other, "at", c] if entity(e) && rel(r) && entity(other) && ctx(c) && e != other => Some(skeleton(e, c, r, other)),
+        [e, r, other] if entity(e) && rel(r) && entity(other) && e != other => Some(skeleton(e, "", r, other)),
         _ => None,
     }
 }
 
-fn in_grammar() -> Vec<String> {
-    let entities = ["oak", "kettle", "river", "bell", "lamp"];
-    let attrs = ["hot", "cold", "open", "shut"];
-    let rels = ["holds", "blocks", "follows"];
-    let contexts = ["dawn", "frost", "storm", "market"];
-    let mut sentences = Vec::new();
-    for entity in entities {
-        for attr in attrs {
-            sentences.push(format!("{entity} is {attr}"));
-            sentences.push(format!("{entity} is not {attr}"));
-        }
-        sentences.push(format!("{entity} is hot and shut"));
-        sentences.push(format!("what is {entity}"));
-    }
-    for (index, entity) in entities.iter().enumerate() {
-        let other = entities[(index + 1) % entities.len()];
-        let third = entities[(index + 2) % entities.len()];
-        for rel in rels {
-            sentences.push(format!("{entity} {rel} {other}"));
-            for ctx in contexts {
-                sentences.push(format!("{entity} {rel} {other} at {ctx}"));
+fn skeleton(entity: &str, context: &str, relation: &str, outcome: &str) -> Skeleton {
+    Skeleton { entity: entity.into(), context: context.into(), relation: relation.into(), outcome: outcome.into() }
+}
+
+struct Spec {
+    sentence: String,
+    skeleton: Skeleton,
+}
+
+fn canonical() -> Vec<Spec> {
+    let mut specs = Vec::with_capacity(CANONICAL_TOTAL);
+    for entity in ENTITIES {
+        specs.push(Spec { sentence: format!("what is {entity}"), skeleton: skeleton(entity, "", "query", "") });
+        for attr in ATTRS {
+            specs.push(Spec { sentence: format!("{entity} is {attr}"), skeleton: skeleton(entity, "", "is", attr) });
+            specs.push(Spec { sentence: format!("{entity} is not {attr}"), skeleton: skeleton(entity, "", "is not", attr) });
+            for ctx in CONTEXTS {
+                specs.push(Spec { sentence: format!("{entity} is {attr} at {ctx}"), skeleton: skeleton(entity, ctx, "is", attr) });
+                specs.push(Spec { sentence: format!("{entity} is not {attr} at {ctx}"), skeleton: skeleton(entity, ctx, "is not", attr) });
             }
         }
-        sentences.push(format!("{entity} holds {other} follows {third} at market"));
+        for left in ATTRS {
+            for right in ATTRS {
+                if left == right {
+                    continue;
+                }
+                specs.push(Spec {
+                    sentence: format!("{entity} is {left} and {right}"),
+                    skeleton: skeleton(entity, "", "is", &format!("{left}+{right}")),
+                });
+                for ctx in CONTEXTS {
+                    specs.push(Spec {
+                        sentence: format!("{entity} is {left} and {right} at {ctx}"),
+                        skeleton: skeleton(entity, ctx, "is", &format!("{left}+{right}")),
+                    });
+                }
+            }
+        }
+        for other in ENTITIES {
+            if other == entity {
+                continue;
+            }
+            for rel in RELS {
+                specs.push(Spec { sentence: format!("{entity} {rel} {other}"), skeleton: skeleton(entity, "", rel, other) });
+                for ctx in CONTEXTS {
+                    specs.push(Spec { sentence: format!("{entity} {rel} {other} at {ctx}"), skeleton: skeleton(entity, ctx, rel, other) });
+                }
+            }
+            for last in ENTITIES {
+                if last == other {
+                    continue;
+                }
+                for first in RELS {
+                    for second in RELS {
+                        for ctx in CONTEXTS {
+                            specs.push(Spec {
+                                sentence: format!("{entity} {first} {other} {second} {last} at {ctx}"),
+                                skeleton: skeleton(entity, ctx, &format!("{first}+{second}"), &format!("{other}/{last}")),
+                            });
+                        }
+                    }
+                }
+            }
+        }
     }
-    sentences
+    specs
+}
+
+fn pattern_total() -> usize {
+    let entities = ENTITIES.len();
+    let attrs = ATTRS.len();
+    let rels = RELS.len();
+    let contexts = CONTEXTS.len();
+    let queries = entities;
+    let positive = entities * attrs;
+    let positive_at = positive * contexts;
+    let negated = entities * attrs;
+    let negated_at = negated * contexts;
+    let compound = entities * attrs * (attrs - 1);
+    let compound_at = compound * contexts;
+    let simple = entities * (entities - 1) * rels;
+    let contextual = simple * contexts;
+    let chained = entities * rels * (entities - 1) * rels * (entities - 1) * contexts;
+    queries + positive + positive_at + negated + negated_at + compound + compound_at + simple + contextual + chained
 }
 
 fn out_of_grammar() -> Vec<String> {
@@ -413,7 +454,7 @@ fn skeleton_has_no_surface() -> bool {
     let oak = ledger.get("oak").unwrap();
     let rendered = render(oak);
     let stored = serde_json::to_string(oak).unwrap_or_default();
-    rendered == "oak is hot" && !stored.contains("oak is hot") && stored.contains("\"outcome\":\"hot\"")
+    rendered == "oak is hot at dawn" && !stored.contains("oak is hot at dawn") && stored.contains("\"context\":\"dawn\"") && stored.contains("\"outcome\":\"hot\"")
 }
 
 impl Ledger {
@@ -436,7 +477,7 @@ mod tests {
         let mut residual = ActiveResidual::new(200_000);
         let step = serve(&LibrarianBrain, "what is oak", &ledger, &mut residual);
         assert_eq!(step.decision, Decision::Reconstructed);
-        assert_eq!(step.surface, "oak is hot");
+        assert_eq!(step.surface, "oak is hot at dawn");
         assert!(!step.weights_loaded);
         assert!(!step.stored);
         assert_eq!(residual.active(), 0);
@@ -444,6 +485,29 @@ mod tests {
         let novel = serve(&LibrarianBrain, "what is bell", &ledger, &mut residual);
         assert_eq!(novel.decision, Decision::Missing);
         assert!(!novel.weights_loaded);
+    }
+
+    #[test]
+    fn a_stored_context_is_part_of_the_sentence() {
+        assert_eq!(parse("oak is hot at dawn"), Some(skeleton("oak", "dawn", "is", "hot")));
+        assert_eq!(render(&skeleton("oak", "dawn", "is", "hot")), "oak is hot at dawn");
+        assert_eq!(parse("oak is not hot at dawn"), Some(skeleton("oak", "dawn", "is not", "hot")));
+        assert_eq!(render(&skeleton("oak", "dawn", "is not", "hot")), "oak is not hot at dawn");
+        assert_eq!(parse("oak is hot and shut at dawn"), Some(skeleton("oak", "dawn", "is", "hot+shut")));
+        assert_eq!(render(&skeleton("oak", "dawn", "is", "hot+shut")), "oak is hot and shut at dawn");
+    }
+
+    #[test]
+    fn every_canonical_sentence_matches_a_skeleton_the_parser_did_not_build() {
+        let specs = canonical();
+        assert_eq!(pattern_total(), CANONICAL_TOTAL);
+        assert_eq!(specs.len(), CANONICAL_TOTAL);
+        let unique: BTreeSet<&str> = specs.iter().map(|spec| spec.sentence.as_str()).collect();
+        assert_eq!(unique.len(), CANONICAL_TOTAL);
+        for spec in specs {
+            assert_eq!(parse(&spec.sentence), Some(spec.skeleton.clone()));
+            assert_eq!(render(&spec.skeleton), spec.sentence);
+        }
     }
 
     #[test]
@@ -521,7 +585,11 @@ mod tests {
         assert_eq!(saved["ood_stored"], 0);
         assert_eq!(saved["locked_reader_touched"], false);
         assert_eq!(saved["residual_negative"], false);
-        assert!(saved["compositional_total"].as_u64().unwrap() > 0);
+        assert_eq!(saved["parameter_peak_is"], "reservation");
+        assert_eq!(saved["reader_loaded"], false);
+        assert_eq!(saved["compositional_total"], CANONICAL_TOTAL);
+        assert_eq!(saved["wide_budget"], WIDE_BUDGET);
+        assert_eq!(saved["tight_budget"], TIGHT_BUDGET);
         assert_eq!(saved["compositional_weight_free"], saved["compositional_total"]);
         assert!(saved["length_over_32_total"].as_u64().unwrap() > 0);
         assert_eq!(saved["length_over_32_weight_free"], saved["length_over_32_total"]);
