@@ -66,6 +66,8 @@ struct Record {
     outcome: String,
     standing: String,
     evidence: Vec<String>,
+    #[serde(default)]
+    sources: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -144,18 +146,30 @@ impl Session {
     }
 
     pub fn admit_evidence(&mut self, sentence: &str) -> bool {
+        self.admit_sourced(sentence, "structural")
+    }
+
+    pub fn admit_sourced(&mut self, sentence: &str, source: &str) -> bool {
         let Some(fact) = parse(sentence) else { return false };
-        if fact.relation == "query" {
+        if fact.relation == "query" || source.is_empty() {
             return false;
         }
+        let claim = render(&fact);
         let key = slot(&fact);
-        if self.ledger.records.iter().any(|record| record_slot(record) == key && record.evidence.iter().any(|found| found == sentence)) {
-            return false;
-        }
         if let Some(existing) = self.ledger.records.iter_mut().find(|record| {
             record.entity == fact.entity && record.context == fact.context && record.relation == fact.relation && record.outcome == fact.outcome
         }) {
-            existing.evidence.push(sentence.to_string());
+            let same_source = existing.sources.iter().any(|found| found == source);
+            let same_claim = existing.evidence.iter().any(|found| found == &claim);
+            if same_source && same_claim {
+                return false;
+            }
+            if !same_claim {
+                existing.evidence.push(claim);
+            }
+            if !same_source {
+                existing.sources.push(source.to_string());
+            }
         } else {
             self.ledger.records.push(Record {
                 entity: fact.entity,
@@ -163,9 +177,55 @@ impl Session {
                 relation: fact.relation,
                 outcome: fact.outcome,
                 standing: "unverified".into(),
-                evidence: vec![sentence.to_string()],
+                evidence: vec![claim],
+                sources: vec![source.to_string()],
             });
         }
+        restamp_slot(&mut self.ledger.records, &key);
+        true
+    }
+
+    pub fn admit_neural(&mut self, entity: &str, context: &str, relation: &str, outcome: &str) -> bool {
+        if !valid_field(entity) || !valid_field(context) || !valid_field(outcome) || (relation != "is" && relation != "is not") {
+            return false;
+        }
+        let present = self.ledger.records.iter().any(|record| {
+            record.entity == entity && record.context == context && record.relation == relation && record.outcome == outcome
+        });
+        if present {
+            return false;
+        }
+        let claim = render(&Skeleton { entity: entity.into(), context: context.into(), relation: relation.into(), outcome: outcome.into() });
+        self.ledger.records.push(Record {
+            entity: entity.into(),
+            context: context.into(),
+            relation: relation.into(),
+            outcome: outcome.into(),
+            standing: "unverified".into(),
+            evidence: vec![claim],
+            sources: vec!["neural".into()],
+        });
+        true
+    }
+
+    pub fn confirm(&mut self, entity: &str, context: &str, relation: &str, outcome: &str, source: &str) -> bool {
+        if source.is_empty() || source == "neural" {
+            return false;
+        }
+        let Some(index) = self.ledger.records.iter().position(|record| {
+            record.entity == entity && record.context == context && record.relation == relation && record.outcome == outcome
+        }) else {
+            return false;
+        };
+        if self.ledger.records[index].sources.iter().any(|found| found == source) {
+            return false;
+        }
+        let claim = render_record(&self.ledger.records[index]);
+        if !self.ledger.records[index].evidence.contains(&claim) {
+            self.ledger.records[index].evidence.push(claim);
+        }
+        self.ledger.records[index].sources.push(source.to_string());
+        let key = record_slot(&self.ledger.records[index]);
         restamp_slot(&mut self.ledger.records, &key);
         true
     }
@@ -187,6 +247,7 @@ impl Session {
             outcome: outcome.into(),
             standing: "unverified".into(),
             evidence: vec![origin.to_string()],
+            sources: Vec::new(),
         });
         true
     }
@@ -205,6 +266,14 @@ impl Session {
             .iter()
             .find(|record| record.entity == entity && record.context == context && record.relation == relation && record.outcome == outcome)
             .map(|record| record.standing.as_str())
+    }
+
+    pub fn verified_neural(&self) -> Option<String> {
+        self.ledger
+            .records
+            .iter()
+            .find(|record| record.sources.iter().any(|source| source == "neural") && record.standing == "consistent")
+            .map(render_record)
     }
 }
 
@@ -232,28 +301,37 @@ fn restamp_slot(records: &mut [Record], key: &str) {
             continue;
         }
         if supports == 0 {
-            record.standing = "unverified".into();
+            record.standing = if source_count(record) >= 2 { "consistent".into() } else { "unverified".into() };
             continue;
         }
         let kept_unverified = record.standing == "unverified";
+        let sources = source_count(record);
         let computed = record_standing(
             &Skeleton { entity: record.entity.clone(), context: record.context.clone(), relation: record.relation.clone(), outcome: record.outcome.clone() },
             &group,
         );
-        record.standing = standing_after(kept_unverified, supports, &computed);
+        record.standing = standing_after(kept_unverified, sources, &computed);
     }
 }
 
-fn standing_after(kept_unverified: bool, supports: usize, computed: &str) -> String {
+fn standing_after(kept_unverified: bool, sources: usize, computed: &str) -> String {
     if computed == "contradicted" {
         "contradicted".to_string()
-    } else if kept_unverified && supports >= 2 {
+    } else if kept_unverified && sources >= 2 {
         "consistent".to_string()
     } else if kept_unverified {
         "unverified".to_string()
     } else {
         computed.to_string()
     }
+}
+
+fn source_count(record: &Record) -> usize {
+    record.sources.iter().collect::<BTreeSet<_>>().len()
+}
+
+fn valid_field(value: &str) -> bool {
+    !value.is_empty() && value != "none" && !value.starts_with("unmapped")
 }
 
 fn support_count(records: &[Record], record: &Record) -> usize {
@@ -663,6 +741,7 @@ fn seed_ledger() -> Ledger {
         outcome: "hot".into(),
         standing: "unverified".into(),
         evidence: Vec::new(),
+        sources: Vec::new(),
     });
     ledger
 }
@@ -696,6 +775,7 @@ fn ledger_from(sentences: &[&str]) -> Ledger {
                 outcome: fact.outcome,
                 standing,
                 evidence: vec![sentence],
+                sources: Vec::new(),
             });
         }
     }
@@ -775,10 +855,11 @@ fn recompute(mut records: Vec<Record>) -> Vec<Record> {
     let supports_by_record: Vec<usize> = records.iter().map(|record| support_count(&records, record)).collect();
     for (record, supports) in records.iter_mut().zip(supports_by_record) {
         if supports == 0 {
-            record.standing = "unverified".into();
+            record.standing = if source_count(record) >= 2 { "consistent".into() } else { "unverified".into() };
             continue;
         }
         let kept_unverified = record.standing == "unverified";
+        let sources = source_count(record);
         let key = slot(&Skeleton {
             entity: record.entity.clone(),
             context: record.context.clone(),
@@ -790,7 +871,7 @@ fn recompute(mut records: Vec<Record>) -> Vec<Record> {
             &Skeleton { entity: record.entity.clone(), context: record.context.clone(), relation: record.relation.clone(), outcome: record.outcome.clone() },
             &group,
         );
-        record.standing = standing_after(kept_unverified, supports, &computed);
+        record.standing = standing_after(kept_unverified, sources, &computed);
     }
     recover_parts(records)
 }
@@ -846,6 +927,7 @@ fn recover_parts(records: Vec<Record>) -> Vec<Record> {
                 outcome: part.to_string(),
                 standing,
                 evidence: record.evidence.clone(),
+                sources: record.sources.clone(),
             });
         }
     }
@@ -882,6 +964,11 @@ fn merge_record(records: &mut Vec<Record>, record: Record) {
         for sentence in record.evidence {
             if !existing.evidence.contains(&sentence) {
                 existing.evidence.push(sentence);
+            }
+        }
+        for source in record.sources {
+            if !existing.sources.contains(&source) {
+                existing.sources.push(source);
             }
         }
         if record.standing == "contradicted" || existing.standing == "contradicted" {

@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.15 — 2026-12-02
+
+A repeated wording is one claim. An unmapped reading is not stored. A mapped reading stays unverified until a different source confirms the same skeleton, and the next process says that fact without the checkpoint. v0.9.4.7 is not replaced. This is not a 99.4% result.
+
 ## v0.10.14 — 2026-12-02
 
 The local checkpoint is opened only after the gate allows it, and released afterward. The stored proposal is the classified skeleton, not a prepared entity. Two compatible observations can make an unverified attribute consistent. A second process reloads the ledger with the checkpoint absent. v0.9.4.7 is not replaced. This is not a 99.4% result.
