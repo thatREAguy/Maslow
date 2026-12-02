@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.5 — 2026-12-02
+
+Evidence decides whether a fact may be said. A contradiction is kept and refused. A different context is not a contradiction. A negation is retrieved as a negation. An unverified record is not presented as known. The ledger standings reload. v0.9.4.7 is not loaded and not replaced. This is not a measured result and not a 99.4% result.
+
 ## v0.10.4 — 2026-12-02
 
 Context chooses the fact. `oak is hot at dawn` and `oak is cold at frost` stay two records. An unqualified query returns both. A context with no fact is missing knowledge, not a stored sentence. v0.9.4.7 is not loaded and not replaced. This is not a measured result and not a 99.4% result.
