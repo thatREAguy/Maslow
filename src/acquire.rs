@@ -79,13 +79,9 @@ pub fn run(dir: &Path) -> Result<()> {
         mapped = reading.mapped;
         if mapped {
             neural_admitted = session.admit_neural(&reading.entity, &reading.context, &reading.relation, &reading.outcome);
-        } else {
-            neural_admitted = session.admit_neural(&reading.entity, &reading.context, &reading.relation, &reading.outcome);
-        }
-        if let Some(bytes) = std::fs::read(dir.join(INDEPENDENT)).ok() {
-            let _ = session.note_external(&bytes);
-        }
-        if mapped {
+            if let Some(bytes) = std::fs::read(dir.join(INDEPENDENT)).ok() {
+                let _ = session.note_external(&bytes);
+            }
             neural_standing = session.standing(&reading.entity, &reading.context, &reading.relation, &reading.outcome).unwrap_or("").to_string();
             neural_said = session.ask(&format!("what is {} at {}", reading.entity, reading.context)).map(|step| step.surface).unwrap_or_default();
         }
@@ -106,7 +102,7 @@ pub fn run(dir: &Path) -> Result<()> {
         protocol_ok,
         leading_reader: LEADING_READER,
         alias_rejected,
-        open_standing,
+        open_standing: open_standing.clone(),
         second_forward_prevented,
         model_opened_on_refusal,
         mapped,
@@ -136,7 +132,7 @@ pub fn run(dir: &Path) -> Result<()> {
         println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
         Ok(())
     } else {
-        println!("FAIL: the acquisition protocol did not hold.");
+        println!("FAIL: the acquisition protocol did not hold. open {open_standing} duplicate {duplicate} alias {alias_rejected} forwards {second_forward_prevented} bytes {bytes_held} neural {neural_ok}.");
         anyhow::bail!("acquisition protocol")
     }
 }
