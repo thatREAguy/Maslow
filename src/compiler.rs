@@ -44,6 +44,7 @@ pub use typed::run_learn_load;
 pub use typed::run_learn_load_sentence;
 pub use typed::run_breadth;
 pub use typed::run_localcue;
+pub use typed::run_contrast;
 
 #[path = "typed.rs"]
 mod typed;

@@ -794,6 +794,7 @@ fn main() -> anyhow::Result<()> {
         Some("reader") => maslow::compiler::run_reader(std::path::Path::new(".")),
         Some("breadth") => maslow::compiler::run_breadth(std::path::Path::new(".")),
         Some("localcue") => maslow::compiler::run_localcue(std::path::Path::new(".")),
+        Some("contrast") => maslow::compiler::run_contrast(std::path::Path::new(".")),
         Some("serve") => {
             if let Some(sentence) = std::env::args().nth(2) {
                 let line = maslow::compiler::serve_sentence(std::path::Path::new("."), &sentence)?;
@@ -858,6 +859,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe reader");
             println!("  maslow.exe breadth");
             println!("  maslow.exe localcue");
+            println!("  maslow.exe contrast");
             println!("  maslow.exe serve");
             println!("  maslow.exe learn");
             println!("  maslow.exe learn \"coal appears black by sunset\"");

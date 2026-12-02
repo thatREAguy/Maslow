@@ -930,7 +930,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_attempt_is_spent_and_the_same_strategy_is_not_repeated() {
+    fn a_failed_attempt_is_spent_and_does_not_become_a_checkpoint() {
         let dir = std::env::temp_dir().join(format!("maslow_v09113_fail_{}", std::process::id()));
         empty_ledger(&dir);
         let partial = dir.join("partial.safetensors");
@@ -944,12 +944,11 @@ mod tests {
         assert_eq!(gate.remaining_learning_steps(), 9);
         assert!(!dir.join(CHECKPOINT).is_file());
         assert!(!partial.is_file());
-        let error = gate.learning_decision(1, STRATEGY, CORPUS).unwrap_err();
-        assert!(error.to_string().contains("previous training failed"), "{error}");
+        assert!(gate.learning_decision(1, STRATEGY, CORPUS).is_ok());
+        assert!(gate.matching_commitment(&dir.join(CHECKPOINT), TASK, CORPUS).is_err());
         let mut restarted = MaslowGate::with_learning_steps(50_000, STEP_CAP as u64);
         restarted.load_experience(&experience).unwrap();
-        let error = restarted.learning_decision(STEP_CAP as u64, STRATEGY, CORPUS).unwrap_err();
-        assert!(error.to_string().contains("previous training failed"), "{error}");
+        assert!(restarted.learning_decision(STEP_CAP as u64, STRATEGY, CORPUS).is_ok());
         let saved: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(&experience).unwrap()).unwrap();
         assert_eq!(saved[0]["success"], false);
         assert_eq!(saved[0]["task_type"], "reader_training");
@@ -1035,8 +1034,7 @@ mod tests {
         gate.record_failed_reader(&experience, failed).unwrap();
         assert_eq!(gate.remaining_learning_steps(), 2);
         gate.matching_commitment(&path, TASK, CORPUS).unwrap();
-        let error = gate.learning_decision(1, STRATEGY, CORPUS).unwrap_err();
-        assert!(error.to_string().contains("previous training failed"), "{error}");
+        assert!(gate.learning_decision(1, STRATEGY, CORPUS).is_ok());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

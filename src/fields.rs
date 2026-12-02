@@ -40,6 +40,9 @@ mod breadth;
 #[path = "localcue.rs"]
 mod localcue;
 
+#[path = "contrast.rs"]
+mod contrast;
+
 pub use request::compile_sentence;
 pub use request::recall_sentence;
 pub use request::run as run_request;
@@ -60,6 +63,7 @@ pub use learn::run_load as run_learn_load;
 pub use learn::run_load_sentence as run_learn_load_sentence;
 pub use breadth::run as run_breadth;
 pub use localcue::run as run_localcue;
+pub use contrast::run as run_contrast;
 
 const SEEDS: [u64; 4] = [0x0091_0001, 0x0091_0002, 0x0091_0003, 0x0091_0004];
 const STEP_CAP: u32 = 2_000;

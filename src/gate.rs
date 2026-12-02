@@ -338,6 +338,9 @@ impl MaslowGate {
         self.language_meta.phase = SpecialistPhase::Dormant;
     }
 
+    /// A failed lesson is recorded and its steps stay spent. It does not forbid another lesson.
+    /// A successful lesson whose validation did not move is not repeated.
+    /// Acting on a checkpoint still requires a successful commitment.
     pub fn assess_experience(&self, strategy: &str, corpus_id: &str) -> Result<()> {
         let Some(last) = self.extreme_outcomes.iter().rev().find(|outcome| {
             outcome.corpus_id == corpus_id
@@ -347,15 +350,7 @@ impl MaslowGate {
             return Ok(());
         };
 
-        if !last.success {
-            anyhow::bail!(
-                "REFUSE: previous training failed for strategy {strategy} on corpus {corpus_id}. initial_loss={:?} final_loss={:?} note={:?}. The same strategy will not be repeated.",
-                last.initial_loss,
-                last.final_loss,
-                last.note
-            );
-        }
-        if validation_claimed(last) && !validation_moved(last) {
+        if last.success && validation_claimed(last) && !validation_moved(last) {
             anyhow::bail!(
                 "REFUSE: training loss improved but validation stagnated on corpus {corpus_id} strategy {}. accuracy_before={:?} accuracy_after={:?} validation_loss_before={:?} validation_loss_after={:?} improvement_per_step={:?}.",
                 last.strategy,

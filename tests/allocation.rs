@@ -95,14 +95,16 @@ fn refuse_when_training_loss_improves_but_validation_stagnates() {
 }
 
 #[test]
-fn refuse_same_strategy_when_previous_training_failed() {
+fn a_failed_strategy_can_learn_again() {
     let mut gate = MaslowGate::with_learning_steps(50_000, 960);
     load_records(
         &mut gate,
         &[record(false, "Constant", Some(0.1), Some(0.1), Some(3.0), Some(3.2))],
     );
-    let error = decision(&gate, "Constant").unwrap_err();
-    assert!(error.contains("previous training failed"), "{error}");
+    assert!(
+        decision(&gate, "Constant").is_ok(),
+        "a failed lesson restricts the checkpoint, not the next lesson"
+    );
 }
 
 #[test]
@@ -114,12 +116,12 @@ fn authorize_different_strategy_when_previous_training_failed() {
     );
     assert!(
         decision(&gate, "Increase").is_ok(),
-        "a failed strategy may be replaced, not repeated"
+        "a failed strategy does not block a different lesson"
     );
 }
 
 #[test]
-fn refuse_failed_strategy_after_a_later_strategy_succeeded() {
+fn a_failed_strategy_can_still_learn_after_another_strategy_succeeds() {
     let mut gate = MaslowGate::with_learning_steps(50_000, 960);
     load_records(
         &mut gate,
@@ -128,19 +130,18 @@ fn refuse_failed_strategy_after_a_later_strategy_succeeded() {
             record(true, "Increase", Some(0.1), Some(0.4), Some(3.0), Some(2.0)),
         ],
     );
-    let error = decision(&gate, "Constant").unwrap_err();
-    assert!(error.contains("previous training failed"), "{error}");
+    assert!(decision(&gate, "Constant").is_ok(), "the failed lesson can be taught again");
     assert!(decision(&gate, "Increase").is_ok());
 }
 
 #[test]
-fn refused_learning_leaves_the_specialist_dormant() {
+fn an_authorized_lesson_does_not_wake_the_specialist() {
     let mut gate = MaslowGate::with_learning_steps(50_000, 960);
     load_records(
         &mut gate,
         &[record(false, "Constant", Some(0.1), Some(0.1), Some(3.0), Some(3.2))],
     );
-    assert!(decision(&gate, "Constant").is_err());
+    assert!(decision(&gate, "Constant").is_ok());
     assert_eq!(gate.active_language_parameters(), 0);
     assert_eq!(gate.language_phase(), SpecialistPhase::Dormant);
 }

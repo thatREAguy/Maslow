@@ -67,6 +67,7 @@ pub use fields::run_learn_load;
 pub use fields::run_learn_load_sentence;
 pub use fields::run_breadth;
 pub use fields::run_localcue;
+pub use fields::run_contrast;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;

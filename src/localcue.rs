@@ -324,7 +324,7 @@ fn run_capped(dir: &Path, step_cap: u32, seeds: &[u64]) -> Result<()> {
     println!("  predicted {live_predicted:?} target {live_target:?}");
     println!("The v0.9.11 reader was not replaced. The v0.9.12 candidate was not replaced.");
     if !committed {
-        println!("The attempt was spent and recorded. The same strategy will not train again while that failure is the latest record.");
+        println!("The attempt was spent and recorded. It did not receive a checkpoint. Another lesson can still run within the learning budget.");
     }
     if protocol_ok {
         println!("PASS: the local-cue protocol held. A score is not a promotion.");
