@@ -999,6 +999,60 @@ fn stage_replace(tmp: &Path, dest: &Path) -> Result<Option<PathBuf>> {
     }
 }
 
+/// Active-parameter residual. A charge that does not fit is refused.
+/// The count is never allowed to wrap below zero.
+#[derive(Clone, Debug)]
+pub struct ActiveResidual {
+    cap: usize,
+    active: usize,
+    peak: usize,
+    refused: u64,
+    negative: bool,
+}
+
+impl ActiveResidual {
+    pub fn new(cap: usize) -> Self {
+        Self { cap, active: 0, peak: 0, refused: 0, negative: false }
+    }
+
+    pub fn charge(&mut self, parameters: usize) -> bool {
+        if self.active.saturating_add(parameters) > self.cap {
+            self.refused += 1;
+            return false;
+        }
+        self.active += parameters;
+        if self.active > self.peak {
+            self.peak = self.active;
+        }
+        true
+    }
+
+    pub fn release(&mut self, parameters: usize) {
+        if parameters > self.active {
+            self.negative = true;
+            self.active = 0;
+            return;
+        }
+        self.active -= parameters;
+    }
+
+    pub fn active(&self) -> usize {
+        self.active
+    }
+
+    pub fn peak(&self) -> usize {
+        self.peak
+    }
+
+    pub fn refused(&self) -> u64 {
+        self.refused
+    }
+
+    pub fn went_negative(&self) -> bool {
+        self.negative
+    }
+}
+
 #[cfg(test)]
 fn next_byte(logits: &[f32], seq: usize) -> u8 {
     let start = (seq - 1) * 256;

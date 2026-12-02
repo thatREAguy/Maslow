@@ -10,5 +10,6 @@ pub mod structure;
 pub mod compiler;
 pub mod acts;
 pub mod measure;
+pub mod foundation;
 
 pub use gate::MaslowGate;

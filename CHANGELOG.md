@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.2 — 2026-12-02
+
+Foundation harness. Closed synthetic skeletons past the color set, an active-parameter residual, Librarian and Doctor on one ledger, and a candidate that cannot promote unless all five v0.10 criteria hold. Command: `maslow foundation`. The v0.9.4.7 reader is not loaded and not replaced. This is not a measured result and not a 99.4% result.
+
 ## v0.10.1 — 2026-12-01
 
 Deployment targets for active neural scarcity. Persistent reference (not an achieved result). Intermediate win: laptop + ~1.5 TB INT4 external drive for ~3 T total capacity with tiny active subset. Stretch target: phone + 8 GB USB for capability-equivalent via extreme modularity. Pure Rust, INT4 required. v0.9.4.7 remains the sole leading neural reader. No promotion of candidates.
