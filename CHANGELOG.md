@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.13 — 2026-12-02
+
+One session can take a structural denial and, when a local checkpoint is already present, one in-domain reading. The reading stays unverified and is not said after restart. A missing checkpoint is not replaced with a fresh specialist. v0.9.4.7 is not replaced. This is not a 99.4% result.
+
 ## v0.10.12 — 2026-12-02
 
 The session ledger reloads. A proposal comes from the unloaded gate specialist and a query of it says nothing. One new observation stays unverified. A question is not admitted. The same evidence twice does not count. `standing` includes the relation. The trained reader is not loaded. This is not a 99.4% result.

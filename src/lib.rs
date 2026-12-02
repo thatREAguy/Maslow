@@ -10,6 +10,7 @@ pub mod structure;
 pub mod compiler;
 pub mod acts;
 pub mod measure;
+pub mod acquire;
 pub mod foundation;
 pub mod scarcity;
 pub mod session;

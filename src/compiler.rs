@@ -47,6 +47,8 @@ pub use typed::run_localcue;
 pub use typed::run_contrast;
 pub use typed::run_questions;
 pub use typed::run_shift;
+pub use typed::read_local_checkpoint;
+pub use typed::write_untrained_local;
 
 #[path = "typed.rs"]
 mod typed;

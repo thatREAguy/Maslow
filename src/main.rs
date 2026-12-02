@@ -800,6 +800,7 @@ fn main() -> anyhow::Result<()> {
         Some("foundation") => maslow::foundation::run(std::path::Path::new(".")),
         Some("scarcity") => maslow::scarcity::run(std::path::Path::new(".")),
         Some("session") => maslow::session::run(std::path::Path::new(".")),
+        Some("acquire") => maslow::acquire::run(std::path::Path::new(".")),
         Some("serve") => {
             if let Some(sentence) = std::env::args().nth(2) {
                 let line = maslow::compiler::serve_sentence(std::path::Path::new("."), &sentence)?;
@@ -870,6 +871,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe foundation");
             println!("  maslow.exe scarcity");
             println!("  maslow.exe session");
+            println!("  maslow.exe acquire");
             println!("  maslow.exe serve");
             println!("  maslow.exe learn");
             println!("  maslow.exe learn \"coal appears black by sunset\"");

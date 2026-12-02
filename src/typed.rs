@@ -878,6 +878,51 @@ fn label_ids(ir: Ir) -> [u32; 5] {
     [op, entity, 0, ctx, value]
 }
 
+pub struct LocalReading {
+    pub parameters: usize,
+    pub forwards: u64,
+    pub fields: [u32; 5],
+    pub text: String,
+}
+
+pub fn write_untrained_local(path: &Path) -> Result<usize> {
+    let model = TypedTransformer::with_local(&Device::Cpu)?;
+    let parameters = model.parameter_count();
+    model.save_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(parameters)
+}
+
+pub fn read_local_checkpoint(path: &Path, sentence: &str) -> Result<LocalReading> {
+    let before = std::fs::read(path)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    let parameters = model.parameter_count();
+    model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let rows = model.classify(&[sentence]).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let forwards = model.forward_count();
+    let fields = rows.first().copied().unwrap_or([0; 5]);
+    drop(model);
+    let after = std::fs::read(path)?;
+    if before != after {
+        anyhow::bail!("local checkpoint changed during the reading");
+    }
+    Ok(LocalReading { parameters, forwards, fields, text: field_text(fields) })
+}
+
+fn field_text(fields: [u32; 5]) -> String {
+    format!(
+        "{} {} {} {} {}",
+        field_name(fields[0], &["assert", "query", "negate"]),
+        field_name(fields[1], &["sky", "grass", "snow", "coal", "sun"]),
+        field_name(fields[2], &["is"]),
+        field_name(fields[3], &["day", "night", "clouds", "sunset"]),
+        field_name(fields[4], &["blue", "green", "white", "black", "yellow", "gray", "orange", "dark", "none"]),
+    )
+}
+
+fn field_name(id: u32, names: &[&str]) -> String {
+    names.get(id as usize).copied().map(str::to_string).unwrap_or_else(|| format!("unmapped-{id}"))
+}
+
 fn ids_to_ir(ids: [u32; 5]) -> Option<Ir> {
     let op = match ids[0] {
         0 => Op::Assert,
