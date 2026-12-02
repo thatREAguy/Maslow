@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.7 — 2026-12-02
+
+A difference is not a contradiction. Repeated evidence is not extra support. A standing on disk is recomputed from the evidence. A query returns the eligible facts and names an unresolved conflict instead of refusing the eligible fact or saying the conflicted values. v0.9.4.7 is not loaded and not replaced. This is not a measured result and not a 99.4% result.
+
 ## v0.10.6 — 2026-12-02
 
 A contradiction is a second value inside one attribute family, or an assertion that the evidence also denies. `hot` and `open` can both be true. `hot` and `cold` cannot. A compound such as `hot and shut` is not a contradiction with itself. v0.9.4.7 is not loaded and not replaced. This is not a measured result and not a 99.4% result.

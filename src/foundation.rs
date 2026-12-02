@@ -1,6 +1,6 @@
-//! v0.10.6 foundation harness.
-//! Only one value is allowed inside an attribute family.
-//! Hot and open can both be true. Hot and cold cannot.
+//! v0.10.7 foundation harness.
+//! A difference is not a contradiction.
+//! A conflict is a second value in one family, or an assertion the evidence also denies.
 //! The 70,235 peak is a reservation, not a loaded reader.
 
 use crate::brains::{BrainFramework, DoctorBrain, LibrarianBrain};
@@ -15,8 +15,8 @@ pub const LEADING_PARAMETERS: usize = 70_235;
 const WIDE_BUDGET: usize = 200_000;
 const TIGHT_BUDGET: usize = 50_000;
 const CANONICAL_TOTAL: usize = 3_705;
-const REPORT: &str = "maslow_v0106_foundation.json";
-const LEDGER_FILE: &str = "maslow_v0106_ledger.json";
+const REPORT: &str = "maslow_v0107_foundation.json";
+const LEDGER_FILE: &str = "maslow_v0107_ledger.json";
 const WATCHED: [&str; 3] = [
     "maslow_v0947_reader.safetensors",
     "maslow_v0947_00000001_val.safetensors",
@@ -51,6 +51,7 @@ struct Step {
     weights_loaded: bool,
     stored: bool,
     surface: String,
+    conflict: String,
 }
 
 struct Ledger {
@@ -93,6 +94,7 @@ struct Report {
     unverified_refused: bool,
     ledger_reloaded: bool,
     attribute_families: bool,
+    semantic_consistency: bool,
     ood_proposals: u32,
     ood_stored: u32,
     refusals_under_budget: u32,
@@ -236,6 +238,21 @@ pub fn run(dir: &Path) -> Result<()> {
         && exclusive_step.decision == Decision::Refused
         && exclusive_step.surface.is_empty()
         && retained(&exclusive, "oak", "dawn", "contradicted") == 2;
+    let repeated = ledger_from(&["kettle is shut", "kettle is shut"]);
+    let denial = ledger_from(&["oak is hot at dawn", "oak is not hot at dawn"]);
+    let denial_step = serve(&librarian, "what is oak at dawn", &denial, &mut wide);
+    let mixed = ledger_from(&["oak is open at dawn", "oak is hot at dawn", "oak is cold at dawn"]);
+    let mixed_step = serve(&librarian, "what is oak at dawn", &mixed, &mut wide);
+    let semantic_consistency = repeated.records.len() == 1
+        && repeated.records[0].evidence == vec!["kettle is shut".to_string()]
+        && denial.records.len() == 2
+        && denial.records.iter().all(|fact| fact.standing == "contradicted")
+        && denial_step.decision == Decision::Refused
+        && denial_step.surface.is_empty()
+        && denial_step.conflict == "hot denied"
+        && mixed_step.surface == "oak is open at dawn"
+        && mixed_step.conflict == "temperature cold/hot"
+        && !mixed_step.weights_loaded;
     let cross = retrieval_by_context;
     let promotion = Promotion {
         compositional_better: false,
@@ -258,6 +275,7 @@ pub fn run(dir: &Path) -> Result<()> {
         && ood_proposals > 0
         && retrieval_by_context
         && attribute_families
+        && semantic_consistency
         && !promotion.promoted()
         && promotion.residual_ok
         && promotion.refusal_preserved
@@ -283,6 +301,7 @@ pub fn run(dir: &Path) -> Result<()> {
         unverified_refused,
         ledger_reloaded,
         attribute_families,
+        semantic_consistency,
         ood_proposals,
         ood_stored,
         refusals_under_budget: refusals,
@@ -298,7 +317,7 @@ pub fn run(dir: &Path) -> Result<()> {
         facts_stored_from_proposals: facts_from_proposals,
     };
     std::fs::write(dir.join(REPORT), serde_json::to_string_pretty(&report)?)?;
-    println!("=== FOUNDATION v0.10.6 ===");
+    println!("=== FOUNDATION v0.10.7 ===");
     println!("Leading reader {LEADING_READER}. Parameters {LEADING_PARAMETERS}. This harness does not load it and does not replace it.");
     println!(
         "Canonical sentences {compositional_free}/{compositional_total} weight-free. The expected skeleton is not built by the parser. Length over 32 bytes {length_free}/{length_total}."
@@ -321,6 +340,9 @@ pub fn run(dir: &Path) -> Result<()> {
     println!("  hot and open at dawn -> {}", compatible_step.surface);
     println!("  hot and shut at dawn -> {}", compound_step.surface);
     println!("  hot and cold at dawn -> refused contradicted, retained {}", retained(&exclusive, "oak", "dawn", "contradicted"));
+    println!("  hot and not hot at dawn -> refused, conflict {}", denial_step.conflict);
+    println!("  open with hot and cold at dawn -> {}, conflict {}", mixed_step.surface, mixed_step.conflict);
+    println!("Repeated evidence stays one record: {}.", repeated.records[0].evidence.len() == 1);
     println!("Ledger reloaded: {ledger_reloaded}. Neither brain returned a contradicted or unverified fact.");
     println!("Promoted: {}. A grammar score is not a better reader.", promotion.promoted());
     if protocol_ok {
@@ -344,13 +366,14 @@ fn serve(brain: &impl BrainFramework, sentence: &str, ledger: &Ledger, residual:
     if let Some(skeleton) = parsed {
         if skeleton.relation == "query" {
             let found = lookup(ledger, &skeleton.entity, &skeleton.context);
+            let conflict = conflict_note(ledger, &skeleton.entity, &skeleton.context);
             let _ = brain.name();
             if !found.is_empty() {
                 let surfaces: Vec<String> = found.iter().map(|fact| render_record(fact)).collect();
                 return if surfaces.len() == 1 {
-                    Step { decision: Decision::Reconstructed, weights_loaded: false, stored: false, surface: surfaces[0].clone() }
+                    Step { decision: Decision::Reconstructed, weights_loaded: false, stored: false, surface: surfaces[0].clone(), conflict }
                 } else {
-                    Step { decision: Decision::Qualified, weights_loaded: false, stored: false, surface: surfaces.join("; ") }
+                    Step { decision: Decision::Qualified, weights_loaded: false, stored: false, surface: surfaces.join("; "), conflict }
                 };
             }
             let blocked = ledger.records.iter().any(|fact| {
@@ -360,9 +383,9 @@ fn serve(brain: &impl BrainFramework, sentence: &str, ledger: &Ledger, residual:
                     && fact.standing != "consistent"
             });
             return if blocked {
-                Step { decision: Decision::Refused, weights_loaded: false, stored: false, surface: String::new() }
+                Step { decision: Decision::Refused, weights_loaded: false, stored: false, surface: String::new(), conflict }
             } else {
-                Step { decision: Decision::Missing, weights_loaded: false, stored: false, surface: String::new() }
+                Step { decision: Decision::Missing, weights_loaded: false, stored: false, surface: String::new(), conflict: String::new() }
             };
         }
         let _ = brain.name();
@@ -371,6 +394,7 @@ fn serve(brain: &impl BrainFramework, sentence: &str, ledger: &Ledger, residual:
             weights_loaded: false,
             stored: false,
             surface: render(&skeleton),
+            conflict: String::new(),
         };
     }
     if !brain.required_specialists().contains(&"language") {
@@ -379,6 +403,7 @@ fn serve(brain: &impl BrainFramework, sentence: &str, ledger: &Ledger, residual:
             weights_loaded: false,
             stored: false,
             surface: String::new(),
+            conflict: String::new(),
         };
     }
     if !residual.charge(LEADING_PARAMETERS) {
@@ -387,6 +412,7 @@ fn serve(brain: &impl BrainFramework, sentence: &str, ledger: &Ledger, residual:
             weights_loaded: false,
             stored: false,
             surface: String::new(),
+            conflict: String::new(),
         };
     }
     residual.release(LEADING_PARAMETERS);
@@ -395,6 +421,7 @@ fn serve(brain: &impl BrainFramework, sentence: &str, ledger: &Ledger, residual:
         weights_loaded: false,
         stored: false,
         surface: String::new(),
+        conflict: String::new(),
     }
 }
 
@@ -430,20 +457,22 @@ fn ledger_from(sentences: &[&str]) -> Ledger {
     let mut records: Vec<Record> = Vec::new();
     for group in grouped.into_values() {
         let facts: Vec<Skeleton> = group.iter().map(|(_, fact)| fact.clone()).collect();
-        let standing = standing_for(&facts);
         for (sentence, fact) in group {
             if let Some(existing) = records.iter_mut().find(|record| {
                 record.entity == fact.entity && record.context == fact.context && record.relation == fact.relation && record.outcome == fact.outcome
             }) {
-                existing.evidence.push(sentence);
+                if !existing.evidence.contains(&sentence) {
+                    existing.evidence.push(sentence);
+                }
                 continue;
             }
+            let standing = record_standing(&fact, &facts);
             records.push(Record {
                 entity: fact.entity,
                 context: fact.context,
                 relation: fact.relation,
                 outcome: fact.outcome,
-                standing: standing.clone(),
+                standing,
                 evidence: vec![sentence],
             });
         }
@@ -456,10 +485,21 @@ fn slot(fact: &Skeleton) -> String {
     format!("{}|{}|{family}", fact.entity, fact.context)
 }
 
-fn standing_for(facts: &[Skeleton]) -> String {
+fn record_standing(fact: &Skeleton, group: &[Skeleton]) -> String {
+    let (asserted, denied, families) = claims(group);
+    let parts: Vec<&str> = if fact.relation == "is" || fact.relation == "is not" { fact.outcome.split('+').collect() } else { vec![fact.outcome.as_str()] };
+    if fact.relation == "is not" {
+        return if parts.iter().any(|part| asserted.contains(*part)) { "contradicted".to_string() } else { "consistent".to_string() };
+    }
+    let denied_part = parts.iter().any(|part| denied.contains(*part));
+    let family_conflict = parts.iter().any(|part| families.get(attribute_family(part).unwrap_or("")).is_some_and(|values| values.len() > 1));
+    if denied_part || family_conflict { "contradicted".to_string() } else { "consistent".to_string() }
+}
+
+fn claims(facts: &[Skeleton]) -> (BTreeSet<String>, BTreeSet<String>, BTreeMap<String, BTreeSet<String>>) {
     let mut asserted = BTreeSet::new();
     let mut denied = BTreeSet::new();
-    let mut families: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    let mut families: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for fact in facts {
         let negative = fact.relation == "is not";
         let parts: Vec<&str> = if fact.relation == "is" || negative { fact.outcome.split('+').collect() } else { vec![fact.outcome.as_str()] };
@@ -469,14 +509,12 @@ fn standing_for(facts: &[Skeleton]) -> String {
             } else {
                 asserted.insert(part.to_string());
                 if let Some(family) = attribute_family(part) {
-                    families.entry(family).or_default().insert(part.to_string());
+                    families.entry(family.to_string()).or_default().insert(part.to_string());
                 }
             }
         }
     }
-    let exclusive = families.values().any(|values| values.len() > 1);
-    let denied_assertion = asserted.iter().any(|item| denied.contains(item));
-    if exclusive || denied_assertion { "contradicted".to_string() } else { "consistent".to_string() }
+    (asserted, denied, families)
 }
 
 fn attribute_family(value: &str) -> Option<&'static str> {
@@ -493,7 +531,75 @@ fn save_ledger(ledger: &Ledger, path: &Path) -> Result<()> {
 }
 
 fn load_ledger(path: &Path) -> Result<Ledger> {
-    Ok(Ledger { records: serde_json::from_str(&std::fs::read_to_string(path)?)? })
+    let records: Vec<Record> = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    Ok(Ledger { records: recompute(records) })
+}
+
+fn recompute(mut records: Vec<Record>) -> Vec<Record> {
+    for record in &mut records {
+        let mut seen = BTreeSet::new();
+        record.evidence.retain(|sentence| seen.insert(sentence.clone()));
+    }
+    let mut claims_by_slot: BTreeMap<String, Vec<Skeleton>> = BTreeMap::new();
+    for record in &records {
+        for sentence in &record.evidence {
+            if let Some(fact) = parse(sentence) {
+                if fact.relation != "query" {
+                    claims_by_slot.entry(slot(&fact)).or_default().push(fact);
+                }
+            }
+        }
+    }
+    for record in &mut records {
+        let parsed: Vec<Skeleton> = record.evidence.iter().filter_map(|sentence| parse(sentence)).filter(|fact| fact.relation != "query").collect();
+        let supports = parsed.iter().any(|fact| {
+            fact.entity == record.entity && fact.context == record.context && fact.relation == record.relation && fact.outcome == record.outcome
+        });
+        if !supports {
+            record.standing = "unverified".into();
+            continue;
+        }
+        let key = slot(&Skeleton {
+            entity: record.entity.clone(),
+            context: record.context.clone(),
+            relation: record.relation.clone(),
+            outcome: record.outcome.clone(),
+        });
+        let group = claims_by_slot.get(&key).cloned().unwrap_or_default();
+        record.standing = record_standing(
+            &Skeleton { entity: record.entity.clone(), context: record.context.clone(), relation: record.relation.clone(), outcome: record.outcome.clone() },
+            &group,
+        );
+    }
+    records
+}
+
+fn conflict_note(ledger: &Ledger, entity: &str, context: &str) -> String {
+    let contradicted: Vec<Skeleton> = ledger
+        .records
+        .iter()
+        .filter(|fact| {
+            fact.standing == "contradicted"
+                && fact.entity == entity
+                && (context.is_empty() || fact.context == context)
+                && (fact.relation == "is" || fact.relation == "is not")
+        })
+        .map(|fact| Skeleton { entity: fact.entity.clone(), context: fact.context.clone(), relation: fact.relation.clone(), outcome: fact.outcome.clone() })
+        .collect();
+    if contradicted.is_empty() {
+        return String::new();
+    }
+    let (asserted, denied, families) = claims(&contradicted);
+    let mut notes = Vec::new();
+    for (family, values) in &families {
+        if values.len() > 1 {
+            notes.push(format!("{family} {}", values.iter().cloned().collect::<Vec<_>>().join("/")));
+        }
+    }
+    for item in asserted.intersection(&denied) {
+        notes.push(format!("{item} denied"));
+    }
+    notes.join("; ")
 }
 
 fn lookup<'a>(ledger: &'a Ledger, entity: &str, context: &str) -> Vec<&'a Record> {
@@ -741,6 +847,33 @@ mod tests {
             serve(&LibrarianBrain, "what is oak at dawn", &denied_other, &mut residual).surface,
             "oak is cold at dawn; oak is not hot at dawn"
         );
+        let repeated = ledger_from(&["kettle is shut", "kettle is shut"]);
+        assert_eq!(repeated.records.len(), 1);
+        assert_eq!(repeated.records[0].evidence, vec!["kettle is shut".to_string()]);
+        let denial = ledger_from(&["oak is hot at dawn", "oak is not hot at dawn"]);
+        let denied_step = serve(&LibrarianBrain, "what is oak at dawn", &denial, &mut residual);
+        assert!(denial.records.iter().all(|fact| fact.standing == "contradicted"));
+        assert_eq!(denied_step.decision, Decision::Refused);
+        assert_eq!(denied_step.conflict, "hot denied");
+        let mixed = ledger_from(&["oak is open at dawn", "oak is hot at dawn", "oak is cold at dawn"]);
+        let mixed_step = serve(&DoctorBrain, "what is oak at dawn", &mixed, &mut residual);
+        assert_eq!(mixed_step.surface, "oak is open at dawn");
+        assert_eq!(mixed_step.conflict, "temperature cold/hot");
+        assert!(!mixed_step.weights_loaded);
+        let path = std::env::temp_dir().join(format!("maslow_v0107_corrupt_{}.json", std::process::id()));
+        std::fs::write(
+            &path,
+            r#"[{"entity":"oak","context":"dawn","relation":"is","outcome":"hot","standing":"consistent","evidence":["oak is hot at dawn"]},{"entity":"oak","context":"dawn","relation":"is","outcome":"cold","standing":"consistent","evidence":["oak is cold at dawn"]},{"entity":"bell","context":"dawn","relation":"is","outcome":"hot","standing":"consistent","evidence":["not a sentence"]}]"#,
+        )
+        .unwrap();
+        let repaired = load_ledger(&path).unwrap();
+        assert!(repaired.records.iter().filter(|fact| fact.entity == "oak").all(|fact| fact.standing == "contradicted"));
+        assert!(repaired.records.iter().any(|fact| fact.entity == "bell" && fact.standing == "unverified"));
+        let repaired_step = serve(&LibrarianBrain, "what is oak at dawn", &repaired, &mut residual);
+        assert_eq!(repaired_step.decision, Decision::Refused);
+        assert_eq!(repaired_step.conflict, "temperature cold/hot");
+        assert_eq!(serve(&LibrarianBrain, "what is bell at dawn", &repaired, &mut residual).decision, Decision::Refused);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
@@ -873,6 +1006,7 @@ mod tests {
         assert_eq!(saved["unverified_refused"], true);
         assert_eq!(saved["ledger_reloaded"], true);
         assert_eq!(saved["attribute_families"], true);
+        assert_eq!(saved["semantic_consistency"], true);
         assert_eq!(saved["compositional_total"], CANONICAL_TOTAL);
         assert_eq!(saved["wide_budget"], WIDE_BUDGET);
         assert_eq!(saved["tight_budget"], TIGHT_BUDGET);
