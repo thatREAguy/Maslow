@@ -68,6 +68,8 @@ struct Record {
     evidence: Vec<String>,
     #[serde(default)]
     sources: Vec<String>,
+    #[serde(default)]
+    retractions: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -182,6 +184,7 @@ impl Session {
                 standing: "unverified".into(),
                 evidence: vec![claim],
                 sources: vec![source.to_string()],
+                retractions: Vec::new(),
             });
         }
         restamp_slot(&mut self.ledger.records, &key);
@@ -207,37 +210,41 @@ impl Session {
             standing: "unverified".into(),
             evidence: vec![claim],
             sources: vec!["neural".into()],
+            retractions: Vec::new(),
         });
+        judge_colors(&mut self.ledger.records);
         true
     }
 
-    /// The source id is the hash of these bytes. A new name for the same bytes is the same source.
+    /// Each call is one evidence record. Its identity is the hash of these bytes.
+    /// A conflicting claim is kept. A later file may retract a claim it did not make.
     pub fn note_external(&mut self, bytes: &[u8]) -> bool {
         let Ok(text) = std::str::from_utf8(bytes) else { return false };
-        let claims: Vec<Skeleton> = text.lines().filter_map(|line| claim_of(line.trim())).collect();
-        if claims.is_empty() {
-            return false;
-        }
         let source = format!("file:{}", sha256_hex(bytes));
-        let conflicted = claims.iter().any(|fact| {
-            self.ledger.records.iter().any(|record| record.entity == fact.entity && record.context == fact.context && claims_conflict(record, fact))
-        });
-        if conflicted {
-            for fact in &claims {
-                for record in &mut self.ledger.records {
-                    if record.entity == fact.entity && record.context == fact.context && (record.relation == "is" || record.relation == "is not") {
-                        record.standing = "contradicted".into();
-                    }
-                }
-            }
-            return true;
-        }
         let mut changed = false;
-        for fact in &claims {
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            if let Some(rest) = line.strip_prefix("retract ") {
+                let Some(fact) = claim_of(rest.trim()) else { continue };
+                if let Some(record) = self.ledger.records.iter_mut().find(|record| {
+                    record.entity == fact.entity && record.context == fact.context && record.relation == fact.relation && record.outcome == fact.outcome
+                }) {
+                    if record.sources.iter().any(|found| found == &source) || record.retractions.iter().any(|found| found == &source) {
+                        continue;
+                    }
+                    record.retractions.push(source.clone());
+                    changed = true;
+                }
+                continue;
+            }
+            let Some(fact) = claim_of(line) else { continue };
+            let claim = render(&fact);
             if let Some(existing) = self.ledger.records.iter_mut().find(|record| {
                 record.entity == fact.entity && record.context == fact.context && record.relation == fact.relation && record.outcome == fact.outcome
             }) {
-                let claim = render(fact);
                 if !existing.evidence.contains(&claim) {
                     existing.evidence.push(claim);
                 }
@@ -245,13 +252,25 @@ impl Session {
                     existing.sources.push(source.clone());
                     changed = true;
                 }
+            } else {
+                self.ledger.records.push(Record {
+                    entity: fact.entity,
+                    context: fact.context,
+                    relation: fact.relation,
+                    outcome: fact.outcome,
+                    standing: "unverified".into(),
+                    evidence: vec![claim],
+                    sources: vec![source.clone()],
+                    retractions: Vec::new(),
+                });
+                changed = true;
             }
         }
-        let keys: Vec<String> = self.ledger.records.iter().map(record_slot).collect::<BTreeSet<_>>().into_iter().collect();
-        for key in keys {
-            restamp_slot(&mut self.ledger.records, &key);
+        if !changed {
+            return false;
         }
-        changed
+        judge_colors(&mut self.ledger.records);
+        true
     }
 
     pub fn admit_proposal(&mut self, entity: &str, context: &str, relation: &str, outcome: &str, origin: &str) -> bool {
@@ -272,6 +291,7 @@ impl Session {
             standing: "unverified".into(),
             evidence: vec![origin.to_string()],
             sources: Vec::new(),
+            retractions: Vec::new(),
         });
         true
     }
@@ -292,11 +312,63 @@ impl Session {
             .map(|record| record.standing.as_str())
     }
 
+    pub fn kept_evidence(&self, entity: &str, context: &str, relation: &str, outcome: &str) -> Vec<String> {
+        self.ledger
+            .records
+            .iter()
+            .find(|record| record.entity == entity && record.context == context && record.relation == relation && record.outcome == outcome)
+            .map(|record| record.evidence.clone())
+            .unwrap_or_default()
+    }
+
     pub fn neural_state(&self) -> Option<(String, String)> {
         let record = self.ledger.records.iter().find(|record| record.sources.iter().any(|source| source == "neural"))?;
         let surface = if record.standing == "consistent" { render_record(record) } else { String::new() };
         Some((record.standing.clone(), surface))
     }
+}
+
+fn judge_colors(records: &mut [Record]) {
+    let mut groups: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+    for (index, record) in records.iter().enumerate() {
+        if (record.relation == "is" || record.relation == "is not") && is_color(&record.outcome) {
+            groups.entry((record.entity.clone(), record.context.clone())).or_default().push(index);
+        }
+    }
+    for indices in groups.values() {
+        let active: Vec<usize> = indices.iter().copied().filter(|index| !retracted(&records[*index])).collect();
+        let mut asserted = BTreeSet::new();
+        let mut denied = BTreeSet::new();
+        for index in &active {
+            if records[*index].relation == "is not" {
+                denied.insert(records[*index].outcome.clone());
+            } else {
+                asserted.insert(records[*index].outcome.clone());
+            }
+        }
+        let conflict = asserted.len() > 1 || asserted.iter().any(|value| denied.contains(value));
+        for index in indices {
+            if retracted(&records[*index]) {
+                records[*index].standing = "retracted".into();
+                continue;
+            }
+            if conflict {
+                records[*index].standing = "contradicted".into();
+                continue;
+            }
+            let files = records[*index].sources.iter().filter(|source| source.starts_with("file:")).count();
+            let neural = records[*index].sources.iter().any(|source| source == "neural");
+            records[*index].standing = if neural && files >= 1 || files >= 2 { "consistent".into() } else { "unverified".into() };
+        }
+    }
+}
+
+fn retracted(record: &Record) -> bool {
+    record.retractions.iter().any(|source| !record.sources.iter().any(|own| own == source))
+}
+
+fn is_color(value: &str) -> bool {
+    matches!(value, "blue" | "green" | "white" | "black" | "yellow" | "gray" | "orange" | "dark")
 }
 
 fn record_slot(record: &Record) -> String {
@@ -356,16 +428,6 @@ fn source_count(record: &Record) -> usize {
 
 fn valid_field(value: &str) -> bool {
     !value.is_empty() && value != "none" && !value.starts_with("unmapped")
-}
-
-fn claims_conflict(record: &Record, fact: &Skeleton) -> bool {
-    if record.entity != fact.entity || record.context != fact.context {
-        return false;
-    }
-    if record.relation == fact.relation && record.outcome == fact.outcome {
-        return false;
-    }
-    (record.relation == "is" || record.relation == "is not") && (fact.relation == "is" || fact.relation == "is not")
 }
 
 fn claim_of(line: &str) -> Option<Skeleton> {
@@ -846,6 +908,7 @@ fn seed_ledger() -> Ledger {
         standing: "unverified".into(),
         evidence: Vec::new(),
         sources: Vec::new(),
+        retractions: Vec::new(),
     });
     ledger
 }
@@ -880,6 +943,7 @@ fn ledger_from(sentences: &[&str]) -> Ledger {
                 standing,
                 evidence: vec![sentence],
                 sources: Vec::new(),
+                retractions: Vec::new(),
             });
         }
     }
@@ -979,6 +1043,7 @@ fn recompute(mut records: Vec<Record>) -> Vec<Record> {
         );
         record.standing = standing_after(kept_unverified, sources, &computed);
     }
+    judge_colors(&mut records);
     recover_parts(records)
 }
 
@@ -1034,6 +1099,7 @@ fn recover_parts(records: Vec<Record>) -> Vec<Record> {
                 standing,
                 evidence: record.evidence.clone(),
                 sources: record.sources.clone(),
+                retractions: record.retractions.clone(),
             });
         }
     }
@@ -1075,6 +1141,11 @@ fn merge_record(records: &mut Vec<Record>, record: Record) {
         for source in record.sources {
             if !existing.sources.contains(&source) {
                 existing.sources.push(source);
+            }
+        }
+        for source in &record.retractions {
+            if !existing.retractions.contains(source) {
+                existing.retractions.push(source.clone());
             }
         }
         if record.standing == "contradicted" || existing.standing == "contradicted" {
