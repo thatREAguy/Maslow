@@ -498,7 +498,7 @@ mod tests {
         second.save(&torn).unwrap();
         std::fs::write(&torn, b"{torn").unwrap();
         let restored = foundation::Session::load(&torn).unwrap();
-        assert_eq!(restored.standing("sky", "day", "is", "blue"), Some("unverified"));
+        assert_eq!(restored.standing("sky", "day", "is", "blue"), Some("consistent"));
         assert_eq!(foundation::sha256_hex(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
         let _ = std::fs::remove_dir_all(&dir);
     }

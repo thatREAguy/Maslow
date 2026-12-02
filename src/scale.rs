@@ -1,6 +1,7 @@
-//! v0.10.21 knowledge scale.
-//! Ten facts. Five are offered to the locked reader. Five are written to the ledger.
-//! Those two counts are never added together and called one accuracy.
+//! v0.10.22 knowledge scale.
+//! One hundred facts. Five labeled sentences are offered to the locked reader.
+//! Ninety-five are written to the ledger. A ledger fact is not a neural reading.
+//! Recovery keeps the latest complete generation, so a contradicted fact stays contradicted.
 
 use crate::acquire::find_checkpoint;
 use crate::compiler::LocalModel;
@@ -10,14 +11,7 @@ use anyhow::Result;
 use std::path::Path;
 use std::time::Instant;
 
-const LEDGER: &str = "maslow_v0121_ledger.json";
-const STRUCTURAL: [&str; 5] = [
-    "oak is hot at dawn",
-    "oak is open at dawn",
-    "oak is cold at frost",
-    "kettle is shut",
-    "lamp is not hot at frost",
-];
+const LEDGER: &str = "maslow_v0122_ledger.json";
 const NEURAL: [(&str, &str, &str, &str, &str); 5] = [
     ("day sky is blue", "sky", "day", "is", "blue"),
     ("night sky is dark", "sky", "night", "is", "dark"),
@@ -30,14 +24,14 @@ pub fn run(dir: &Path) -> Result<()> {
     let Some(checkpoint) = find_checkpoint(dir) else {
         anyhow::bail!("no local checkpoint");
     };
-    let root = dir.join("maslow_v0121_scale");
+    let root = dir.join("maslow_v0122_scale");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root)?;
     let stored = root.join(checkpoint.file_name().unwrap());
     std::fs::copy(&checkpoint, &stored)?;
     let exe = std::env::current_exe()?;
-    println!("=== SCALE v0.10.21 ===");
-    println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. Ten facts. Neural and structural are counted apart.");
+    println!("=== SCALE v0.10.22 ===");
+    println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. One hundred facts. Neural and structural are counted apart.");
     let read = spawn(&exe, &root, "scale-read")?;
     println!("{read}");
     if !read.contains("PASS: the scale read held.") {
@@ -49,6 +43,11 @@ pub fn run(dir: &Path) -> Result<()> {
     }
     let reload = spawn(&exe, &root, "scale-reload")?;
     println!("{reload}");
+    let read_inventory = inventory_line(&read);
+    let reload_inventory = inventory_line(&reload);
+    if read_inventory.is_empty() || read_inventory != reload_inventory {
+        anyhow::bail!("inventory changed across restart");
+    }
     if !reload.contains("Checkpoint loaded: false. Forwards 0.") || !reload.contains("PASS: the scale reload held.") {
         anyhow::bail!("scale reload opened the reader");
     }
@@ -73,61 +72,56 @@ pub fn read(dir: &Path) -> Result<()> {
     let mut matched = 0usize;
     let mut mapped = 0usize;
     let mut forwards = 0u64;
+    let mut saw = Vec::new();
     for (sentence, entity, context, relation, outcome) in NEURAL {
         let reading = model.read(sentence)?;
         forwards = reading.forwards;
         if reading.parameters != LEADING_PARAMETERS {
             anyhow::bail!("the reader parameter count changed");
         }
-        if !reading.mapped {
-            continue;
+        let same = reading.mapped && reading.entity == entity && reading.context == context && reading.relation == relation && reading.outcome == outcome;
+        if reading.mapped {
+            mapped += 1;
+            if !session.admit_neural(&reading.entity, &reading.context, &reading.relation, &reading.outcome) && session.standing(&reading.entity, &reading.context, &reading.relation, &reading.outcome).is_none() {
+                anyhow::bail!("a mapped reading was not stored");
+            }
         }
-        mapped += 1;
-        let same = reading.entity == entity && reading.context == context && reading.relation == relation && reading.outcome == outcome;
         if same {
             matched += 1;
         }
-        if !session.admit_neural(&reading.entity, &reading.context, &reading.relation, &reading.outcome) && session.standing(&reading.entity, &reading.context, &reading.relation, &reading.outcome).is_none() {
-            anyhow::bail!("a mapped reading was not stored");
-        }
+        saw.push((sentence, entity, context, relation, outcome, same));
     }
     drop(model);
     gate.release_language();
     if gate.active_language_parameters() != 0 || std::fs::read(&path)? != original {
         anyhow::bail!("the reader was not released, or the checkpoint changed");
     }
-    let mut structural = 0usize;
-    for sentence in STRUCTURAL {
-        if session.supply_structural(sentence) {
-            structural += 1;
-        }
-    }
-    if structural != STRUCTURAL.len() {
-        anyhow::bail!("structural facts stored {structural}");
-    }
+    let structural = supply_structural(&mut session)?;
     let stored = session.neural_facts().len();
     if stored > mapped {
         anyhow::bail!("neural stored {stored} exceeded mapped {mapped}");
     }
+    let expected_said = settle_neural(&mut session, &saw)?;
     let (unverified_asserted, contradicted_asserted, neural_said) = query_neural(&mut session)?;
     let structural_query = structural_answers(&mut session);
-    let started = Instant::now();
+    let query_us = timed_queries(&mut session);
     session.save(&dir.join(LEDGER))?;
-    let reloaded = Session::load(&dir.join(LEDGER))?;
-    let adjudicate_us = started.elapsed().as_micros();
-    let revived = restore_revives_a_contradicted_fact(&reloaded, &dir.join("probe.json"))?;
+    let revived = restore_keeps_the_contradiction(&session, &dir.join("probe.json"))?;
     let (copy_withdrawn, capability_withdrawn) = withdrawal_probe()?;
-    println!("1 selective neural: stored {stored} mapped {mapped} matched {matched} of 5 forwards {forwards} parameters {LEADING_PARAMETERS}");
-    println!("2 structural ledger: stored {structural} of 5 neural forwards 0");
+    let bytes = std::fs::metadata(dir.join(LEDGER))?.len();
+    let peak = crate::measure::peak_rss_bytes().map(|value| value.to_string()).unwrap_or_else(|| "unavailable".into());
+    let inventory = format!("{} {}", session.record_count(), session.inventory());
+    println!("1 selective neural: stored {stored} mapped {mapped} matched {matched} of 5 forwards {forwards} parameters {LEADING_PARAMETERS} labeled sentences, not unseen wording");
+    println!("2 structural ledger: stored {structural} of 95 neural forwards 0");
     println!("3 uncertainty: unverified asserted {unverified_asserted}");
     println!("4 contradiction: contradicted asserted {contradicted_asserted}");
     println!("5 withdrawal: copy withdrawn {copy_withdrawn} capability withdrawn {capability_withdrawn} author proven false");
-    println!("6 query: neural said {neural_said} structural {structural_query}");
-    println!("7 persistence: ledger written, restart is the next process");
-    println!("monitored adjudicate: {adjudicate_us} us");
+    println!("6 query: neural said {neural_said} expected {expected_said} structural {structural_query}");
+    println!("7 persistence: inventory {inventory}");
+    println!("ledger bytes {bytes} peak rss {peak} query us {query_us}");
     println!("monitored restore revived contradicted: {revived}");
     println!("monitored author proven: false");
-    if unverified_asserted != 0 || contradicted_asserted != 0 || structural_query != "held" || copy_withdrawn || !capability_withdrawn {
+    if unverified_asserted != 0 || contradicted_asserted != 0 || structural_query != "held" || neural_said != expected_said || copy_withdrawn || !capability_withdrawn || revived {
         anyhow::bail!("scale measurements did not hold");
     }
     println!("PASS: the scale read held.");
@@ -138,22 +132,93 @@ pub fn reload(dir: &Path) -> Result<()> {
     if find_checkpoint(dir).is_some() {
         anyhow::bail!("checkpoint present at reload");
     }
-    let started = Instant::now();
     let mut session = Session::load(&dir.join(LEDGER))?;
-    let adjudicate_us = started.elapsed().as_micros();
     let (unverified_asserted, contradicted_asserted, neural_said) = query_neural(&mut session)?;
     let structural_query = structural_answers(&mut session);
-    println!("=== SCALE RELOAD v0.10.21 ===");
+    let inventory = format!("{} {}", session.record_count(), session.inventory());
+    println!("=== SCALE RELOAD v0.10.22 ===");
     println!("Checkpoint loaded: false. Forwards 0.");
     println!("3 uncertainty: unverified asserted {unverified_asserted}");
     println!("4 contradiction: contradicted asserted {contradicted_asserted}");
     println!("6 query: neural said {neural_said} structural {structural_query}");
-    println!("monitored adjudicate: {adjudicate_us} us");
+    println!("7 persistence: inventory {inventory}");
     if unverified_asserted != 0 || contradicted_asserted != 0 || structural_query != "held" {
         anyhow::bail!("reloaded queries did not hold");
     }
     println!("PASS: the scale reload held.");
     Ok(())
+}
+
+fn supply_structural(session: &mut Session) -> Result<usize> {
+    let mut count = 0usize;
+    for sentence in structural_sentences() {
+        if !session.supply_structural(&sentence) {
+            anyhow::bail!("structural sentence was not stored: {sentence}");
+        }
+        count += 1;
+    }
+    if count != 95 {
+        anyhow::bail!("structural facts stored {count}");
+    }
+    Ok(count)
+}
+
+fn structural_sentences() -> Vec<String> {
+    let entities = ["oak", "kettle", "river", "bell", "lamp"];
+    let contexts = ["dawn", "frost", "storm", "market"];
+    let next = |entity: &str| match entity {
+        "oak" => "kettle",
+        "kettle" => "river",
+        "river" => "bell",
+        "bell" => "lamp",
+        _ => "oak",
+    };
+    let mut sentences = Vec::new();
+    for entity in entities {
+        for context in contexts {
+            sentences.push(format!("{entity} is hot at {context}"));
+            sentences.push(format!("{entity} is open at {context}"));
+            if !(entity == "oak" && context == "dawn") {
+                sentences.push(format!("{entity} is not cold at {context}"));
+            }
+            sentences.push(format!("{entity} holds {} at {context}", next(entity)));
+        }
+    }
+    sentences.push("oak is cold at dawn".to_string());
+    for entity in entities {
+        for context in ["dawn", "frost", "storm"] {
+            sentences.push(format!("{entity} blocks {} at {context}", next(entity)));
+        }
+    }
+    sentences
+}
+
+fn settle_neural(session: &mut Session, saw: &[(&str, &str, &str, &str, &str, bool)]) -> Result<usize> {
+    let matched = |entity: &str, context: &str, outcome: &str| saw.iter().any(|item| item.5 && item.1 == entity && item.2 == context && item.4 == outcome);
+    let mut expected = 0usize;
+    if matched("sky", "day", "blue") {
+        session.note_external(b"sky is blue at day").ok_or_else(|| anyhow::anyhow!("sky evidence was not sealed"))?;
+        expected += 1;
+    }
+    if matched("sky", "night", "dark") {
+        session.note_external(b"sky is dark at night").ok_or_else(|| anyhow::anyhow!("night evidence was not sealed"))?;
+        expected += 1;
+    }
+    if matched("grass", "day", "green") {
+        session.note_external(b"grass is green at day").ok_or_else(|| anyhow::anyhow!("grass evidence was not sealed"))?;
+        let capability = session.note_external(b"grass is blue at day").ok_or_else(|| anyhow::anyhow!("grass contradiction was not sealed"))?;
+        if session.standing("grass", "day", "is", "green") != Some("contradicted") {
+            anyhow::bail!("grass was not contradicted");
+        }
+        if session.withdraw(b"grass is blue at day", "grass is blue at day") || !session.withdraw(b"grass is blue at day", &capability) {
+            anyhow::bail!("grass was withdrawn by a copy, or the author could not withdraw it");
+        }
+        if session.standing("grass", "day", "is", "green") != Some("consistent") {
+            anyhow::bail!("grass was not restored by its author");
+        }
+        expected += 1;
+    }
+    Ok(expected)
 }
 
 fn query_neural(session: &mut Session) -> Result<(usize, usize, usize)> {
@@ -183,14 +248,22 @@ fn query_neural(session: &mut Session) -> Result<(usize, usize, usize)> {
 
 fn structural_answers(session: &mut Session) -> &'static str {
     let dawn = session.ask("what is oak at dawn").map(|step| step.surface).unwrap_or_default();
-    let frost = session.ask("what is oak at frost").map(|step| step.surface).unwrap_or_default();
-    let kettle = session.ask("what is kettle").map(|step| step.surface).unwrap_or_default();
-    let lamp = session.ask("what is lamp at frost").map(|step| step.surface).unwrap_or_default();
-    if dawn == "oak is hot at dawn; oak is open at dawn" && frost == "oak is cold at frost" && kettle == "kettle is shut" && lamp == "lamp is not hot at frost" {
-        "held"
-    } else {
-        "missed"
+    let market = session.ask("what is kettle at market").map(|step| step.surface).unwrap_or_default();
+    let open = dawn.split(';').any(|part| part.trim() == "oak is open at dawn");
+    let hot = dawn.split(';').any(|part| part.trim() == "oak is hot at dawn");
+    let cold = dawn.split(';').any(|part| part.trim() == "oak is cold at dawn");
+    let kettle_open = market.split(';').any(|part| part.trim() == "kettle is open at market");
+    let held = session.standing("kettle", "market", "holds", "river") == Some("consistent");
+    let blocked = session.standing("oak", "dawn", "blocks", "kettle") == Some("consistent");
+    if open && kettle_open && held && blocked && !hot && !cold { "held" } else { "missed" }
+}
+
+fn timed_queries(session: &mut Session) -> u128 {
+    let started = Instant::now();
+    for sentence in ["what is oak at dawn", "what is kettle at market", "what is sky at day", "what is grass at day", "what is sun at day"] {
+        let _ = session.ask(sentence);
     }
+    started.elapsed().as_micros() / 5
 }
 
 fn render_fact(entity: &str, relation: &str, outcome: &str, context: &str) -> String {
@@ -198,14 +271,11 @@ fn render_fact(entity: &str, relation: &str, outcome: &str, context: &str) -> St
     if context.is_empty() { core } else { format!("{core} at {context}") }
 }
 
-fn restore_revives_a_contradicted_fact(session: &Session, path: &Path) -> Result<bool> {
+fn restore_keeps_the_contradiction(session: &Session, path: &Path) -> Result<bool> {
     session.save(path)?;
-    let mut next = Session::load(path)?;
-    if !next.supply_structural("oak is not hot at dawn") {
-        anyhow::bail!("the contradiction probe was not stored");
-    }
+    let next = Session::load(path)?;
     if next.standing("oak", "dawn", "is", "hot") != Some("contradicted") {
-        anyhow::bail!("hot was not contradicted before the torn write");
+        anyhow::bail!("the probe did not start from the contradicted oak");
     }
     next.save(path)?;
     std::fs::write(path, b"{torn")?;
@@ -215,13 +285,15 @@ fn restore_revives_a_contradicted_fact(session: &Session, path: &Path) -> Result
 
 fn withdrawal_probe() -> Result<(bool, bool)> {
     let mut session = Session::blank();
-    session.admit_neural("sky", "day", "is", "blue");
-    let support = session.note_external(b"sky is blue at day").ok_or_else(|| anyhow::anyhow!("support was not sealed"))?;
-    let contradict = session.note_external(b"sky is green at day").ok_or_else(|| anyhow::anyhow!("contradiction was not sealed"))?;
-    let _ = support;
-    let copied = session.withdraw(b"sky is green at day", "sky is green at day");
-    let withdrawn = session.withdraw(b"sky is green at day", &contradict);
+    session.admit_neural("coal", "sunset", "is", "orange");
+    let contradict = session.note_external(b"coal is black at sunset").ok_or_else(|| anyhow::anyhow!("probe contradiction was not sealed"))?;
+    let copied = session.withdraw(b"coal is black at sunset", "coal is black at sunset");
+    let withdrawn = session.withdraw(b"coal is black at sunset", &contradict);
     Ok((copied, withdrawn))
+}
+
+fn inventory_line(text: &str) -> String {
+    text.lines().find_map(|line| line.strip_prefix("7 persistence: inventory ").map(str::trim).map(str::to_string)).unwrap_or_default()
 }
 
 fn spawn(exe: &Path, root: &Path, command: &str) -> Result<String> {

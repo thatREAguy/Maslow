@@ -11,14 +11,13 @@ fn ten_facts_keep_neural_and_structural_apart() {
     let child = Command::new(bin).arg("scale").current_dir(&dir).output().unwrap();
     let text = format!("{}{}", String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));
     assert!(child.status.success(), "{text}");
-    assert!(text.contains("2 structural ledger: stored 5 of 5 neural forwards 0"), "{text}");
+    assert!(text.contains("2 structural ledger: stored 95 of 95 neural forwards 0"), "{text}");
     assert!(text.contains("3 uncertainty: unverified asserted 0"), "{text}");
     assert!(text.contains("4 contradiction: contradicted asserted 0"), "{text}");
     assert!(text.contains("5 withdrawal: copy withdrawn false capability withdrawn true author proven false"), "{text}");
-    assert!(text.contains("6 query: neural said"), "{text}");
-    assert!(text.contains("structural held"), "{text}");
+    assert!(text.contains("monitored restore revived contradicted: false"), "{text}");
+    assert!(text.contains("labeled sentences, not unseen wording"), "{text}");
     assert!(text.contains("Checkpoint loaded: false. Forwards 0."), "{text}");
-    assert!(text.contains("monitored author proven: false"), "{text}");
     assert!(text.contains("PASS: the scale protocol held."), "{text}");
     assert!(text.contains("This is not a 99.4% result."), "{text}");
     let _ = std::fs::remove_dir_all(&dir);

@@ -382,6 +382,21 @@ impl Session {
             .collect()
     }
 
+    pub fn record_count(&self) -> usize {
+        self.ledger.records.len()
+    }
+
+    pub fn inventory(&self) -> String {
+        let mut lines: Vec<String> = self
+            .ledger
+            .records
+            .iter()
+            .map(|record| format!("{}|{}|{}|{}|{}", record.entity, record.context, record.relation, record.outcome, record.standing))
+            .collect();
+        lines.sort();
+        sha256_hex(lines.join("\n").as_bytes())
+    }
+
     pub fn neural_state(&self) -> Option<(String, String)> {
         let record = self.ledger.records.iter().find(|record| record.sources.iter().any(|source| source == "neural"))?;
         let surface = if record.standing == "consistent" { render_record(record) } else { String::new() };
@@ -1086,38 +1101,62 @@ fn attribute_family(value: &str) -> Option<&'static str> {
 }
 
 fn save_ledger(ledger: &Ledger, path: &Path) -> Result<()> {
-    let body = serde_json::to_string_pretty(&ledger.records)?;
     let partial = path.with_extension("json.partial");
     let backup = path.with_extension("json.bak");
-    {
-        let mut file = std::fs::File::create(&partial)?;
-        use std::io::Write;
-        file.write_all(body.as_bytes())?;
-        file.sync_all()?;
-    }
+    let generation = generation_of(path).max(generation_of(&backup)).saturating_add(1);
+    let body = format!("{generation}\n{}", serde_json::to_string_pretty(&ledger.records)?);
+    write_synced(&partial, body.as_bytes())?;
+    write_synced(&backup, body.as_bytes())?;
     if path.is_file() {
-        let _ = std::fs::remove_file(&backup);
-        std::fs::rename(path, &backup)?;
+        std::fs::remove_file(path)?;
     }
     if let Err(error) = std::fs::rename(&partial, path) {
         if backup.is_file() && !path.is_file() {
-            let _ = std::fs::rename(&backup, path);
+            let _ = std::fs::copy(&backup, path);
         }
         return Err(error.into());
     }
     Ok(())
 }
 
-fn readable_records(path: &Path) -> Option<Vec<Record>> {
+fn write_synced(path: &Path, bytes: &[u8]) -> Result<()> {
+    let mut file = std::fs::File::create(path)?;
+    use std::io::Write;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    Ok(())
+}
+
+fn generation_of(path: &Path) -> u64 {
+    readable_records(path).map(|(generation, _)| generation).unwrap_or(0)
+}
+
+fn readable_records(path: &Path) -> Option<(u64, Vec<Record>)> {
     let text = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&text).ok()
+    let trimmed = text.trim();
+    if let Some((generation, body)) = trimmed.split_once('\n') {
+        if let Ok(generation) = generation.parse::<u64>() {
+            if let Ok(records) = serde_json::from_str::<Vec<Record>>(body) {
+                return Some((generation, records));
+            }
+        }
+    }
+    serde_json::from_str::<Vec<Record>>(trimmed).ok().map(|records| (0, records))
 }
 
 fn load_ledger(path: &Path) -> Result<Ledger> {
-    let records = readable_records(path)
-        .or_else(|| readable_records(&path.with_extension("json.bak")))
-        .or_else(|| readable_records(&path.with_extension("json.partial")))
-        .ok_or_else(|| anyhow::anyhow!("ledger unreadable and no complete copy"))?;
+    let mut best: Option<(u64, Vec<Record>)> = None;
+    for candidate in [path, &path.with_extension("json.bak"), &path.with_extension("json.partial")] {
+        let Some((generation, records)) = readable_records(candidate) else {
+            continue;
+        };
+        if best.as_ref().is_none_or(|(kept, _)| generation > *kept) {
+            best = Some((generation, records));
+        }
+    }
+    let Some((_, records)) = best else {
+        anyhow::bail!("ledger unreadable and no complete copy");
+    };
     Ok(Ledger { records: recompute(records) })
 }
 
