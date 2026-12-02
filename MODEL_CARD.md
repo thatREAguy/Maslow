@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.27 hop harness. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.27 hop harness, measured. v0.10.28 is locked and not implemented: one interface, 100 mixed inputs, reader unchanged. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** v0.9.4.7 (`maslow local`), pointer weight 0.50. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
