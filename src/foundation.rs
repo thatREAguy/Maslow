@@ -70,6 +70,9 @@ struct Record {
     sources: Vec<String>,
     #[serde(default)]
     retractions: Vec<String>,
+    /// Hash of a withdrawal capability. The document itself is not enough.
+    #[serde(default)]
+    seals: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,9 +188,11 @@ impl Session {
                 evidence: vec![claim],
                 sources: vec![source.to_string()],
                 retractions: Vec::new(),
+                seals: Vec::new(),
             });
         }
         restamp_slot(&mut self.ledger.records, &key);
+        adjudicate(&mut self.ledger.records);
         true
     }
 
@@ -211,16 +216,19 @@ impl Session {
             evidence: vec![claim],
             sources: vec!["neural".into()],
             retractions: Vec::new(),
+            seals: Vec::new(),
         });
-        judge_claims(&mut self.ledger.records);
+        adjudicate(&mut self.ledger.records);
         true
     }
 
-    /// One document. Trailing whitespace is not a new source.
-    /// A line that says retract is not authority to remove someone else's claim.
-    pub fn note_external(&mut self, bytes: &[u8]) -> bool {
-        let Some(canonical) = canonical_document(bytes) else { return false };
+    /// One document. The returned capability is the only withdrawal authority.
+    /// A copy of the document is not that authority. Trailing whitespace is not a new source.
+    pub fn note_external(&mut self, bytes: &[u8]) -> Option<String> {
+        let canonical = canonical_document(bytes)?;
         let source = format!("file:{}", sha256_hex(canonical.as_bytes()));
+        let capability = fresh_capability();
+        let seal = format!("{source} {}", sha256_hex(capability.as_bytes()));
         let mut changed = false;
         for line in canonical.lines() {
             if line.starts_with("retract ") {
@@ -236,6 +244,7 @@ impl Session {
                 }
                 if !existing.sources.iter().any(|found| found == &source) {
                     existing.sources.push(source.clone());
+                    existing.seals.push(seal.clone());
                     changed = true;
                 }
             } else {
@@ -248,24 +257,30 @@ impl Session {
                     evidence: vec![claim],
                     sources: vec![source.clone()],
                     retractions: Vec::new(),
+                    seals: vec![seal.clone()],
                 });
                 changed = true;
             }
         }
         if !changed {
-            return false;
+            return None;
         }
-        judge_claims(&mut self.ledger.records);
-        true
+        adjudicate(&mut self.ledger.records);
+        Some(capability)
     }
 
-    /// Withdrawal requires the original document. A different file cannot do it.
-    pub fn withdraw(&mut self, bytes: &[u8]) -> bool {
+    /// Withdrawal requires the capability returned when the document was admitted.
+    pub fn withdraw(&mut self, bytes: &[u8], capability: &str) -> bool {
+        if capability.is_empty() {
+            return false;
+        }
         let Some(canonical) = canonical_document(bytes) else { return false };
         let source = format!("file:{}", sha256_hex(canonical.as_bytes()));
+        let seal = format!("{source} {}", sha256_hex(capability.as_bytes()));
         let mut changed = false;
         for record in &mut self.ledger.records {
-            if record.sources.iter().any(|found| found == &source) && !record.retractions.iter().any(|found| found == &source) {
+            let holds = record.sources.iter().any(|found| found == &source) && record.seals.iter().any(|found| found == &seal);
+            if holds && !record.retractions.iter().any(|found| found == &source) {
                 record.retractions.push(source.clone());
                 changed = true;
             }
@@ -273,7 +288,7 @@ impl Session {
         if !changed {
             return false;
         }
-        judge_claims(&mut self.ledger.records);
+        adjudicate(&mut self.ledger.records);
         true
     }
 
@@ -296,6 +311,7 @@ impl Session {
             evidence: vec![origin.to_string()],
             sources: Vec::new(),
             retractions: Vec::new(),
+            seals: Vec::new(),
         });
         true
     }
@@ -332,13 +348,18 @@ impl Session {
     }
 }
 
+fn adjudicate(records: &mut [Record]) {
+    let keys: BTreeSet<String> = records.iter().map(record_slot).collect();
+    for key in keys {
+        restamp_slot(records, &key);
+    }
+    judge_claims(records);
+}
+
 fn judge_claims(records: &mut [Record]) {
     let mut groups: BTreeMap<(String, String, String), Vec<usize>> = BTreeMap::new();
     for (index, record) in records.iter().enumerate() {
         if record.relation != "is" && record.relation != "is not" {
-            continue;
-        }
-        if record.evidence.iter().any(|sentence| parse(sentence).is_some()) {
             continue;
         }
         let Some(family) = attribute_family(&record.outcome) else { continue };
@@ -365,11 +386,21 @@ fn judge_claims(records: &mut [Record]) {
                 records[*index].standing = "contradicted".into();
                 continue;
             }
+            if records[*index].evidence.iter().any(|sentence| parse(sentence).is_some()) {
+                continue;
+            }
             let files = records[*index].sources.iter().filter(|source| source.starts_with("file:") && !records[*index].retractions.contains(source)).count();
             let neural = records[*index].sources.iter().any(|source| source == "neural" && !records[*index].retractions.contains(source));
             records[*index].standing = if (neural && files >= 1) || files >= 2 { "consistent".into() } else { "unverified".into() };
         }
     }
+}
+
+fn fresh_capability() -> String {
+    use rand::RngCore;
+    let mut bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn retracted(record: &Record) -> bool {
@@ -924,6 +955,7 @@ fn seed_ledger() -> Ledger {
         evidence: Vec::new(),
         sources: Vec::new(),
         retractions: Vec::new(),
+        seals: Vec::new(),
     });
     ledger
 }
@@ -959,6 +991,7 @@ fn ledger_from(sentences: &[&str]) -> Ledger {
                 evidence: vec![sentence],
                 sources: Vec::new(),
                 retractions: Vec::new(),
+                seals: Vec::new(),
             });
         }
     }
@@ -1012,12 +1045,38 @@ fn attribute_family(value: &str) -> Option<&'static str> {
 }
 
 fn save_ledger(ledger: &Ledger, path: &Path) -> Result<()> {
-    std::fs::write(path, serde_json::to_string_pretty(&ledger.records)?)?;
+    let body = serde_json::to_string_pretty(&ledger.records)?;
+    let partial = path.with_extension("json.partial");
+    let backup = path.with_extension("json.bak");
+    {
+        let mut file = std::fs::File::create(&partial)?;
+        use std::io::Write;
+        file.write_all(body.as_bytes())?;
+        file.sync_all()?;
+    }
+    if path.is_file() {
+        let _ = std::fs::remove_file(&backup);
+        std::fs::rename(path, &backup)?;
+    }
+    if let Err(error) = std::fs::rename(&partial, path) {
+        if backup.is_file() && !path.is_file() {
+            let _ = std::fs::rename(&backup, path);
+        }
+        return Err(error.into());
+    }
     Ok(())
 }
 
+fn readable_records(path: &Path) -> Option<Vec<Record>> {
+    let text = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
 fn load_ledger(path: &Path) -> Result<Ledger> {
-    let records: Vec<Record> = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    let records = readable_records(path)
+        .or_else(|| readable_records(&path.with_extension("json.bak")))
+        .or_else(|| readable_records(&path.with_extension("json.partial")))
+        .ok_or_else(|| anyhow::anyhow!("ledger unreadable and no complete copy"))?;
     Ok(Ledger { records: recompute(records) })
 }
 
@@ -1059,7 +1118,7 @@ fn recompute(mut records: Vec<Record>) -> Vec<Record> {
         );
         record.standing = standing_after(kept_unverified, sources, &computed);
     }
-    judge_claims(&mut records);
+    adjudicate(&mut records);
     recover_parts(records)
 }
 
@@ -1116,6 +1175,7 @@ fn recover_parts(records: Vec<Record>) -> Vec<Record> {
                 evidence: record.evidence.clone(),
                 sources: record.sources.clone(),
                 retractions: record.retractions.clone(),
+                seals: record.seals.clone(),
             });
         }
     }
@@ -1162,6 +1222,11 @@ fn merge_record(records: &mut Vec<Record>, record: Record) {
         for source in &record.retractions {
             if !existing.retractions.contains(source) {
                 existing.retractions.push(source.clone());
+            }
+        }
+        for seal in &record.seals {
+            if !existing.seals.contains(seal) {
+                existing.seals.push(seal.clone());
             }
         }
         if record.standing == "contradicted" || existing.standing == "contradicted" {

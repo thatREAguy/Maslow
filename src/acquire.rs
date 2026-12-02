@@ -1,6 +1,7 @@
-//! v0.10.19 acquisition.
+//! v0.10.20 acquisition.
 //! One ledger carries one fact from the first reading through correction.
-//! Structural steps do not open the reader. A newline is not a new source.
+//! A copy of a document cannot withdraw it. Recall is the query answer.
+//! A torn ledger falls back to the last complete copy.
 
 use crate::compiler::LocalModel;
 use crate::foundation::{self, LEADING_PARAMETERS, LEADING_READER};
@@ -12,7 +13,7 @@ use std::path::{Path, PathBuf};
 pub const LEDGER: &str = "maslow_v0118_ledger.json";
 const REPORT: &str = "maslow_v0118_acquire.json";
 const INDEPENDENT: &str = "maslow_independent.txt";
-pub const LIFE_LEDGER: &str = "maslow_v0119_ledger.json";
+pub const LIFE_LEDGER: &str = "maslow_v0120_ledger.json";
 const SUPPORT: &[u8] = b"sky is blue at day\n";
 const CONTRADICT: &[u8] = b"sky is green at day\n";
 const SENTENCE: &str = "day sky is blue";
@@ -223,7 +224,7 @@ pub fn life(dir: &Path) -> Result<()> {
     let Some(checkpoint) = find_checkpoint(dir) else {
         anyhow::bail!("no local checkpoint");
     };
-    let root = dir.join("maslow_v0119_life");
+    let root = dir.join("maslow_v0120_life");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root)?;
     let stored = root.join(checkpoint.file_name().unwrap());
@@ -231,7 +232,7 @@ pub fn life(dir: &Path) -> Result<()> {
     std::fs::write(root.join("support.txt"), SUPPORT)?;
     std::fs::write(root.join("contradict.txt"), CONTRADICT)?;
     let exe = std::env::current_exe()?;
-    println!("=== LIFE v0.10.19 ===");
+    println!("=== LIFE v0.10.20 ===");
     println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. One ledger. Seven processes.");
     run_life(&exe, &root, 1, "unverified", false, "2", "true")?;
     std::fs::remove_file(&stored)?;
@@ -272,10 +273,10 @@ fn run_life(exe: &Path, root: &Path, step: u8, standing: &str, asserted: bool, f
     if !text.contains(&wanted) || !text.contains(&state) {
         anyhow::bail!("life step {step}: expected {wanted} {state}");
     }
-    if asserted && !text.contains("Said: sky is blue at day") {
+    if asserted && !text.contains("Query: sky is blue at day") {
         anyhow::bail!("life step {step} did not recall the fact");
     }
-    if !asserted && text.contains("Said: sky is blue at day") {
+    if !asserted && !text.contains("Query: withheld") {
         anyhow::bail!("life step {step} asserted a fact it should have withheld");
     }
     Ok(())
@@ -305,7 +306,7 @@ fn life_observe(dir: &Path) -> Result<()> {
         anyhow::bail!("the neural observation was not stored");
     }
     session.save(&dir.join(LIFE_LEDGER))?;
-    finish_life(1, "unverified", false, forwards, true, "")
+    report_life(1, &mut session, forwards, true)
 }
 
 fn life_support(dir: &Path) -> Result<()> {
@@ -313,35 +314,45 @@ fn life_support(dir: &Path) -> Result<()> {
     let support = std::fs::read(dir.join("support.txt"))?;
     let admitted = session.note_external(&support);
     let duplicate = session.note_external(b"sky is blue at day");
-    if !admitted || duplicate {
+    if admitted.is_none() || duplicate.is_some() {
         anyhow::bail!("supporting evidence was not deduplicated");
     }
-    let (standing, surface) = session.neural_state().unwrap_or_else(|| ("absent".into(), String::new()));
+    report_life(2, &mut session, 0, false)?;
+    println!("Duplicate document counted: false.");
     session.save(&dir.join(LIFE_LEDGER))?;
-    println!("Duplicate document counted: {duplicate}.");
-    finish_life(2, &standing, !surface.is_empty(), 0, false, &surface)
+    Ok(())
 }
 
 fn life_contradict(dir: &Path) -> Result<()> {
     let mut session = foundation::Session::load(&dir.join(LIFE_LEDGER))?;
-    if !session.note_external(&std::fs::read(dir.join("contradict.txt"))?) {
+    let bytes = std::fs::read(dir.join("contradict.txt"))?;
+    let Some(capability) = session.note_external(&bytes) else {
         anyhow::bail!("contradicting evidence was not kept");
+    };
+    {
+        let mut file = std::fs::File::create(dir.join("contradict.auth"))?;
+        use std::io::Write;
+        file.write_all(capability.as_bytes())?;
+        file.sync_all()?;
     }
-    let (standing, surface) = session.neural_state().unwrap_or_else(|| ("absent".into(), String::new()));
+    report_life(4, &mut session, 0, false)?;
     session.save(&dir.join(LIFE_LEDGER))?;
-    finish_life(4, &standing, !surface.is_empty(), 0, false, &surface)
+    Ok(())
 }
 
 fn life_correct(dir: &Path) -> Result<()> {
     let mut session = foundation::Session::load(&dir.join(LIFE_LEDGER))?;
+    let document = std::fs::read(dir.join("contradict.txt"))?;
     let third_party = session.note_external(b"retract sky is green at day\n");
-    let withdrawn = session.withdraw(&std::fs::read(dir.join("contradict.txt"))?);
-    if third_party || !withdrawn {
-        anyhow::bail!("a third party retracted the claim, or the author could not withdraw it");
+    let copied = session.withdraw(&document, &String::from_utf8_lossy(&document));
+    let capability = std::fs::read_to_string(dir.join("contradict.auth"))?;
+    let withdrawn = session.withdraw(&document, capability.trim());
+    if third_party.is_some() || copied || !withdrawn {
+        anyhow::bail!("a copy withdrew the claim, or the author could not");
     }
-    let (standing, surface) = session.neural_state().unwrap_or_else(|| ("absent".into(), String::new()));
+    report_life(6, &mut session, 0, false)?;
     session.save(&dir.join(LIFE_LEDGER))?;
-    finish_life(6, &standing, !surface.is_empty(), 0, false, &surface)
+    Ok(())
 }
 
 fn life_recall(dir: &Path, step: u8) -> Result<()> {
@@ -349,16 +360,32 @@ fn life_recall(dir: &Path, step: u8) -> Result<()> {
         anyhow::bail!("the checkpoint was present at the final recall");
     }
     let mut session = foundation::Session::load(&dir.join(LIFE_LEDGER))?;
-    let _ = session.ask("what is sky at day");
-    let (standing, surface) = session.neural_state().unwrap_or_else(|| ("absent".into(), String::new()));
-    finish_life(step, &standing, !surface.is_empty(), 0, false, &surface)
+    report_life(step, &mut session, 0, false)
+}
+
+fn report_life(step: u8, session: &mut foundation::Session, forwards: u64, loaded: bool) -> Result<()> {
+    let (standing, remembered) = session.neural_state().unwrap_or_else(|| ("absent".into(), String::new()));
+    let query = session.ask("what is sky at day").map(|step| step.surface).unwrap_or_default();
+    if standing == "consistent" && query != "sky is blue at day" {
+        anyhow::bail!("life step {step} query did not say the fact");
+    }
+    if standing != "consistent" && !query.is_empty() {
+        anyhow::bail!("life step {step} query asserted a withheld fact");
+    }
+    if query != remembered {
+        anyhow::bail!("life step {step} query disagreed with the stored standing");
+    }
+    finish_life(step, &standing, !query.is_empty(), forwards, loaded, &query)
 }
 
 fn finish_life(step: u8, standing: &str, asserted: bool, forwards: u64, loaded: bool, surface: &str) -> Result<()> {
-    println!("=== LIFE {step} v0.10.19 ===");
+    println!("=== LIFE {step} v0.10.20 ===");
     println!("Checkpoint loaded: {loaded}. Forwards {forwards}.");
     println!("Neural standing: {standing}. Asserted: {asserted}.");
-    if !surface.is_empty() {
+    if surface.is_empty() {
+        println!("Query: withheld");
+    } else {
+        println!("Query: {surface}");
         println!("Said: {surface}");
     }
     Ok(())
@@ -409,20 +436,20 @@ mod tests {
         assert!(direct.admit_neural("sky", "day", "is", "blue"));
         assert!(!direct.admit_sourced("sky is blue at day", "observer"));
         assert_eq!(direct.standing("sky", "day", "is", "blue"), Some("unverified"));
-        assert!(direct.note_external(b"sky is green at day"));
+        assert!(direct.note_external(b"sky is green at day").is_some());
         assert_eq!(direct.standing("sky", "day", "is", "blue"), Some("contradicted"));
         assert!(direct.ask("what is sky at day").unwrap().surface.is_empty());
         let mut agreed = foundation::Session::open();
         assert!(agreed.admit_neural("sky", "day", "is", "blue"));
-        assert!(agreed.note_external(b"sky is blue at day"));
+        assert!(agreed.note_external(b"sky is blue at day").is_some());
         assert_eq!(agreed.standing("sky", "day", "is", "blue"), Some("consistent"));
         assert_eq!(agreed.ask("what is sky at day").unwrap().surface, "sky is blue at day");
-        assert!(agreed.note_external(b"sky is not blue at day"));
+        assert!(agreed.note_external(b"sky is not blue at day").is_some());
         assert_eq!(agreed.standing("sky", "day", "is", "blue"), Some("contradicted"));
         assert!(agreed.ask("what is sky at day").unwrap().surface.is_empty());
         let mut kept = foundation::Session::open();
         assert!(kept.admit_neural("sky", "day", "is", "blue"));
-        assert!(kept.note_external(b"sky is green at day"));
+        let green = kept.note_external(b"sky is green at day").unwrap();
         assert_eq!(kept.standing("sky", "day", "is", "blue"), Some("contradicted"));
         assert_eq!(kept.standing("sky", "day", "is", "green"), Some("contradicted"));
         assert_eq!(kept.kept_evidence("sky", "day", "is", "green"), vec!["sky is green at day".to_string()]);
@@ -434,25 +461,25 @@ mod tests {
         assert_eq!(reloaded.standing("sky", "day", "is", "green"), Some("contradicted"));
         assert_eq!(reloaded.kept_evidence("sky", "day", "is", "green"), vec!["sky is green at day".to_string()]);
         let mut recovered = reloaded;
-        assert!(recovered.note_external(b"retract sky is green at day\nsky is blue at day"));
+        assert!(recovered.note_external(b"retract sky is green at day\nsky is blue at day").is_some());
         assert_eq!(recovered.standing("sky", "day", "is", "green"), Some("contradicted"));
-        assert!(!recovered.withdraw(b"retract sky is green at day"));
-        assert!(recovered.withdraw(b"sky is green at day\n"));
+        assert!(!recovered.withdraw(b"sky is green at day\n", "sky is green at day"));
+        assert!(recovered.withdraw(b"sky is green at day\n", &green));
         assert_eq!(recovered.standing("sky", "day", "is", "green"), Some("retracted"));
         assert_eq!(recovered.standing("sky", "day", "is", "blue"), Some("consistent"));
         assert_eq!(recovered.ask("what is sky at day").unwrap().surface, "sky is blue at day");
         let mut both = foundation::Session::open();
         assert!(both.admit_neural("sky", "day", "is", "blue"));
-        assert!(both.note_external(b"sky is blue at day"));
-        assert!(both.note_external(b"sky is dark at night"));
-        assert!(!both.note_external(b"sky is dark at night\n"));
+        assert!(both.note_external(b"sky is blue at day").is_some());
+        assert!(both.note_external(b"sky is dark at night").is_some());
+        assert!(both.note_external(b"sky is dark at night\n").is_none());
         assert_eq!(both.standing("sky", "night", "is", "dark"), Some("unverified"));
         assert_eq!(both.standing("sky", "day", "is", "blue"), Some("consistent"));
-        assert!(both.note_external(b"sky is open at day"));
+        assert!(both.note_external(b"sky is open at day").is_some());
         assert_eq!(both.standing("sky", "day", "is", "open"), Some("unverified"));
         assert_eq!(both.standing("sky", "day", "is", "blue"), Some("consistent"));
-        assert!(both.note_external(b"sky is hot at day"));
-        assert!(both.note_external(b"sky is cold at day"));
+        assert!(both.note_external(b"sky is hot at day").is_some());
+        assert!(both.note_external(b"sky is cold at day").is_some());
         assert_eq!(both.standing("sky", "day", "is", "hot"), Some("contradicted"));
         assert_eq!(both.standing("sky", "day", "is", "cold"), Some("contradicted"));
         assert_eq!(both.standing("sky", "day", "is", "blue"), Some("consistent"));
@@ -462,6 +489,16 @@ mod tests {
         run(&dir).unwrap();
         let again = foundation::Session::load(&dir.join(LEDGER)).unwrap();
         assert_eq!(again.standing("sky", "day", "is", "blue"), Some("unverified"));
+        let torn = dir.join("torn.json");
+        let mut first = foundation::Session::open();
+        assert!(first.admit_neural("sky", "day", "is", "blue"));
+        first.save(&torn).unwrap();
+        let mut second = foundation::Session::load(&torn).unwrap();
+        assert!(second.note_external(b"sky is blue at day").is_some());
+        second.save(&torn).unwrap();
+        std::fs::write(&torn, b"{torn").unwrap();
+        let restored = foundation::Session::load(&torn).unwrap();
+        assert_eq!(restored.standing("sky", "day", "is", "blue"), Some("unverified"));
         assert_eq!(foundation::sha256_hex(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -22,7 +22,7 @@ fn reload_refuses_an_unverified_neural_fact_and_says_a_verified_one() {
     std::fs::create_dir_all(&verified).unwrap();
     let mut agreed = maslow::foundation::Session::open();
     assert!(agreed.admit_neural("sky", "day", "is", "blue"));
-    assert!(agreed.note_external(b"sky is blue at day"));
+    assert!(agreed.note_external(b"sky is blue at day").is_some());
     agreed.save(&verified.join(maslow::acquire::LEDGER)).unwrap();
     let said = Command::new(bin).arg("acquire-reload").current_dir(&verified).output().unwrap();
     let said_text = String::from_utf8_lossy(&said.stdout);
@@ -35,7 +35,7 @@ fn reload_refuses_an_unverified_neural_fact_and_says_a_verified_one() {
     std::fs::create_dir_all(&contradicted).unwrap();
     let mut conflict = maslow::foundation::Session::open();
     assert!(conflict.admit_neural("sky", "day", "is", "blue"));
-    assert!(conflict.note_external(b"sky is green at day"));
+    assert!(conflict.note_external(b"sky is green at day").is_some());
     conflict.save(&contradicted.join(maslow::acquire::LEDGER)).unwrap();
     let held_back = Command::new(bin).arg("acquire-reload").current_dir(&contradicted).output().unwrap();
     let held_back_text = String::from_utf8_lossy(&held_back.stdout);
@@ -75,7 +75,9 @@ fn one_fact_changes_standing_across_separate_processes() {
         assert!(text.contains(&format!("Forwards {forwards}.")), "{text}");
         assert!(text.contains(&format!("Neural standing: {standing}. {asserted}.")), "{text}");
         if asserted.ends_with("true") {
-            assert!(text.contains("Said: sky is blue at day"), "{text}");
+            assert!(text.contains("Query: sky is blue at day"), "{text}");
+        } else {
+            assert!(text.contains("Query: withheld"), "{text}");
         }
     }
     assert!(std::fs::read_dir(&dir).unwrap().flatten().all(|entry| entry.path().extension().and_then(|ext| ext.to_str()) != Some("safetensors")));
