@@ -16,5 +16,6 @@ pub mod scarcity;
 pub mod session;
 pub mod scale;
 pub mod diverse;
+pub mod hops;
 
 pub use gate::MaslowGate;

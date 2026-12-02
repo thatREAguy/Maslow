@@ -191,6 +191,9 @@ impl Session {
 
     pub fn ask(&mut self, sentence: &str) -> Option<Structural> {
         self.asks += 1;
+        if let Some(found) = steps_query(&self.ledger, sentence) {
+            return Some(found);
+        }
         if let Some(found) = compose_query(&self.ledger, sentence) {
             return Some(found);
         }
@@ -1592,6 +1595,98 @@ fn missing() -> Structural {
 
 fn refused() -> Structural {
     Structural { decision: "refused", surface: String::new(), conflict: String::new(), weights_loaded: false }
+}
+
+fn steps_query(ledger: &Ledger, sentence: &str) -> Option<Structural> {
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    let (attribute, count, entity, context) = match words.as_slice() {
+        ["steps", count, "from", entity, "at", context] if named_entity(entity) && CONTEXTS.contains(context) => (None, *count, *entity, *context),
+        ["steps", attribute, count, "from", entity, "at", context] if ATTRS.contains(attribute) && named_entity(entity) && CONTEXTS.contains(context) => (Some(*attribute), *count, *entity, *context),
+        _ => return None,
+    };
+    let Ok(count) = count.parse::<usize>() else { return None };
+    if !(1..=6).contains(&count) {
+        return None;
+    }
+    let reached = match walk(ledger, entity, context, count) {
+        Walk::Missing => return Some(missing()),
+        Walk::Refused => return Some(refused()),
+        Walk::Reached(entities) => entities,
+    };
+    let Some(attribute) = attribute else {
+        let decision = if reached.len() == 1 { "reconstructed" } else { "qualified" };
+        return Some(Structural { decision, surface: reached.join("; "), conflict: String::new(), weights_loaded: false });
+    };
+    let mut said = Vec::new();
+    let mut blocked = false;
+    for entity in reached {
+        match attribute_standing(ledger, &entity, context, attribute) {
+            Some("consistent") => said.push(entity),
+            Some(_) => blocked = true,
+            None => {}
+        }
+    }
+    if said.is_empty() {
+        return Some(if blocked { refused() } else { missing() });
+    }
+    let decision = if said.len() == 1 { "reconstructed" } else { "qualified" };
+    Some(Structural { decision, surface: said.join("; "), conflict: String::new(), weights_loaded: false })
+}
+
+enum Walk {
+    Reached(Vec<String>),
+    Refused,
+    Missing,
+}
+
+enum Link {
+    Open(String),
+    Closed,
+}
+
+fn walk(ledger: &Ledger, entity: &str, context: &str, count: usize) -> Walk {
+    let mut frontier = vec![entity.to_string()];
+    for _ in 0..count {
+        let mut next = Vec::new();
+        let mut closed = false;
+        for entity in &frontier {
+            for link in links(ledger, entity, context) {
+                match link {
+                    Link::Open(name) => next.push(name),
+                    Link::Closed => closed = true,
+                }
+            }
+        }
+        if next.is_empty() {
+            return if closed { Walk::Refused } else { Walk::Missing };
+        }
+        next.sort();
+        next.dedup();
+        frontier = next;
+    }
+    Walk::Reached(frontier)
+}
+
+fn links(ledger: &Ledger, entity: &str, context: &str) -> Vec<Link> {
+    let Some(indexes) = ledger.by_place.get(&format!("{entity}|{context}")) else { return Vec::new() };
+    let mut found = Vec::new();
+    for index in indexes {
+        let record = &ledger.records[*index];
+        if record.context != context || !RELS.contains(&record.relation.as_str()) || !named_entity(&record.outcome) {
+            continue;
+        }
+        if record.standing == "consistent" {
+            found.push(Link::Open(record.outcome.clone()));
+        } else {
+            found.push(Link::Closed);
+        }
+    }
+    found
+}
+
+fn attribute_standing<'a>(ledger: &'a Ledger, entity: &str, context: &str, attribute: &str) -> Option<&'a str> {
+    let key = format!("{entity}|{context}|is|{attribute}");
+    ledger.by_identity.get(&key).map(|index| ledger.records[*index].standing.as_str())
 }
 
 fn distinct_oak_facts(ledger: &Ledger) -> bool {
