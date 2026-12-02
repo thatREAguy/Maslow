@@ -1,6 +1,6 @@
-//! v0.10.5 foundation harness.
-//! A fact is established only when its evidence agrees.
-//! A contradiction is kept and refused. A different context is not a contradiction.
+//! v0.10.6 foundation harness.
+//! Only one value is allowed inside an attribute family.
+//! Hot and open can both be true. Hot and cold cannot.
 //! The 70,235 peak is a reservation, not a loaded reader.
 
 use crate::brains::{BrainFramework, DoctorBrain, LibrarianBrain};
@@ -15,8 +15,8 @@ pub const LEADING_PARAMETERS: usize = 70_235;
 const WIDE_BUDGET: usize = 200_000;
 const TIGHT_BUDGET: usize = 50_000;
 const CANONICAL_TOTAL: usize = 3_705;
-const REPORT: &str = "maslow_v0105_foundation.json";
-const LEDGER_FILE: &str = "maslow_v0105_ledger.json";
+const REPORT: &str = "maslow_v0106_foundation.json";
+const LEDGER_FILE: &str = "maslow_v0106_ledger.json";
 const WATCHED: [&str; 3] = [
     "maslow_v0947_reader.safetensors",
     "maslow_v0947_00000001_val.safetensors",
@@ -92,6 +92,7 @@ struct Report {
     contradiction_refused: bool,
     unverified_refused: bool,
     ledger_reloaded: bool,
+    attribute_families: bool,
     ood_proposals: u32,
     ood_stored: u32,
     refusals_under_budget: u32,
@@ -221,6 +222,20 @@ pub fn run(dir: &Path) -> Result<()> {
         && contradiction_refused
         && unverified_refused
         && ledger_reloaded;
+    let compound = ledger_from(&["oak is hot and shut at dawn"]);
+    let compound_step = serve(&librarian, "what is oak at dawn", &compound, &mut wide);
+    let compatible = ledger_from(&["oak is hot at dawn", "oak is open at dawn"]);
+    let compatible_step = serve(&librarian, "what is oak at dawn", &compatible, &mut wide);
+    let exclusive = ledger_from(&["oak is hot at dawn", "oak is cold at dawn"]);
+    let exclusive_step = serve(&librarian, "what is oak at dawn", &exclusive, &mut wide);
+    let attribute_families = compound_step.surface == "oak is hot and shut at dawn"
+        && compound.records.iter().all(|fact| fact.standing == "consistent")
+        && compatible_step.decision == Decision::Qualified
+        && compatible_step.surface == "oak is hot at dawn; oak is open at dawn"
+        && compatible.records.iter().all(|fact| fact.standing == "consistent")
+        && exclusive_step.decision == Decision::Refused
+        && exclusive_step.surface.is_empty()
+        && retained(&exclusive, "oak", "dawn", "contradicted") == 2;
     let cross = retrieval_by_context;
     let promotion = Promotion {
         compositional_better: false,
@@ -242,6 +257,7 @@ pub fn run(dir: &Path) -> Result<()> {
         && length_free == length_total
         && ood_proposals > 0
         && retrieval_by_context
+        && attribute_families
         && !promotion.promoted()
         && promotion.residual_ok
         && promotion.refusal_preserved
@@ -266,6 +282,7 @@ pub fn run(dir: &Path) -> Result<()> {
         contradiction_refused,
         unverified_refused,
         ledger_reloaded,
+        attribute_families,
         ood_proposals,
         ood_stored,
         refusals_under_budget: refusals,
@@ -281,7 +298,7 @@ pub fn run(dir: &Path) -> Result<()> {
         facts_stored_from_proposals: facts_from_proposals,
     };
     std::fs::write(dir.join(REPORT), serde_json::to_string_pretty(&report)?)?;
-    println!("=== FOUNDATION v0.10.5 ===");
+    println!("=== FOUNDATION v0.10.6 ===");
     println!("Leading reader {LEADING_READER}. Parameters {LEADING_PARAMETERS}. This harness does not load it and does not replace it.");
     println!(
         "Canonical sentences {compositional_free}/{compositional_total} weight-free. The expected skeleton is not built by the parser. Length over 32 bytes {length_free}/{length_total}."
@@ -301,6 +318,9 @@ pub fn run(dir: &Path) -> Result<()> {
     println!("  what is lamp at frost -> {}", lamp.surface);
     println!("  what is river at storm -> refused contradicted, retained {}", retained(&ledger, "river", "storm", "contradicted"));
     println!("  what is bell at dawn -> refused unverified, retained {}", retained(&ledger, "bell", "dawn", "unverified"));
+    println!("  hot and open at dawn -> {}", compatible_step.surface);
+    println!("  hot and shut at dawn -> {}", compound_step.surface);
+    println!("  hot and cold at dawn -> refused contradicted, retained {}", retained(&exclusive, "oak", "dawn", "contradicted"));
     println!("Ledger reloaded: {ledger_reloaded}. Neither brain returned a contradicted or unverified fact.");
     println!("Promoted: {}. A grammar score is not a better reader.", promotion.promoted());
     if protocol_ok {
@@ -439,18 +459,32 @@ fn slot(fact: &Skeleton) -> String {
 fn standing_for(facts: &[Skeleton]) -> String {
     let mut asserted = BTreeSet::new();
     let mut denied = BTreeSet::new();
+    let mut families: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     for fact in facts {
-        if fact.relation == "is not" {
-            denied.insert(fact.outcome.clone());
-        } else if fact.relation == "is" {
-            for part in fact.outcome.split('+') {
+        let negative = fact.relation == "is not";
+        let parts: Vec<&str> = if fact.relation == "is" || negative { fact.outcome.split('+').collect() } else { vec![fact.outcome.as_str()] };
+        for part in parts {
+            if negative {
+                denied.insert(part.to_string());
+            } else {
                 asserted.insert(part.to_string());
+                if let Some(family) = attribute_family(part) {
+                    families.entry(family).or_default().insert(part.to_string());
+                }
             }
-        } else {
-            asserted.insert(fact.outcome.clone());
         }
     }
-    if asserted.len() > 1 || asserted.iter().any(|item| denied.contains(item)) { "contradicted".to_string() } else { "consistent".to_string() }
+    let exclusive = families.values().any(|values| values.len() > 1);
+    let denied_assertion = asserted.iter().any(|item| denied.contains(item));
+    if exclusive || denied_assertion { "contradicted".to_string() } else { "consistent".to_string() }
+}
+
+fn attribute_family(value: &str) -> Option<&'static str> {
+    match value {
+        "hot" | "cold" => Some("temperature"),
+        "open" | "shut" => Some("openness"),
+        _ => None,
+    }
 }
 
 fn save_ledger(ledger: &Ledger, path: &Path) -> Result<()> {
@@ -685,13 +719,28 @@ mod tests {
         assert!(!market.weights_loaded);
         assert!(!market.stored);
         assert_eq!(residual.peak(), 0);
-        let clash = ledger_from(&["oak is hot at dawn", "oak is open at dawn"]);
-        let both_at_dawn = serve(&LibrarianBrain, "what is oak at dawn", &clash, &mut residual);
-        assert_eq!(both_at_dawn.decision, Decision::Refused);
-        assert!(both_at_dawn.surface.is_empty());
-        assert_eq!(retained(&clash, "oak", "dawn", "contradicted"), 2);
+        let compatible = ledger_from(&["oak is hot at dawn", "oak is open at dawn"]);
+        let both_at_dawn = serve(&LibrarianBrain, "what is oak at dawn", &compatible, &mut residual);
+        assert_eq!(both_at_dawn.decision, Decision::Qualified);
+        assert_eq!(both_at_dawn.surface, "oak is hot at dawn; oak is open at dawn");
+        assert!(compatible.records.iter().all(|fact| fact.standing == "consistent"));
+        let exclusive = ledger_from(&["oak is hot at dawn", "oak is cold at dawn"]);
+        let refused = serve(&LibrarianBrain, "what is oak at dawn", &exclusive, &mut residual);
+        assert_eq!(refused.decision, Decision::Refused);
+        assert_eq!(retained(&exclusive, "oak", "dawn", "contradicted"), 2);
+        let compound = ledger_from(&["oak is hot and shut at dawn"]);
+        assert_eq!(serve(&LibrarianBrain, "what is oak at dawn", &compound, &mut residual).surface, "oak is hot and shut at dawn");
+        let inside = ledger_from(&["oak is hot and cold at dawn"]);
+        assert_eq!(inside.records[0].standing, "contradicted");
+        assert_eq!(serve(&LibrarianBrain, "what is oak at dawn", &inside, &mut residual).decision, Decision::Refused);
         let separate = ledger_from(&["oak is hot at dawn", "oak is cold at frost"]);
         assert!(separate.records.iter().all(|fact| fact.standing == "consistent"));
+        let denied_other = ledger_from(&["oak is not hot at dawn", "oak is cold at dawn"]);
+        assert!(denied_other.records.iter().all(|fact| fact.standing == "consistent"));
+        assert_eq!(
+            serve(&LibrarianBrain, "what is oak at dawn", &denied_other, &mut residual).surface,
+            "oak is cold at dawn; oak is not hot at dawn"
+        );
     }
 
     #[test]
@@ -823,6 +872,7 @@ mod tests {
         assert_eq!(saved["contradiction_refused"], true);
         assert_eq!(saved["unverified_refused"], true);
         assert_eq!(saved["ledger_reloaded"], true);
+        assert_eq!(saved["attribute_families"], true);
         assert_eq!(saved["compositional_total"], CANONICAL_TOTAL);
         assert_eq!(saved["wide_budget"], WIDE_BUDGET);
         assert_eq!(saved["tight_budget"], TIGHT_BUDGET);
