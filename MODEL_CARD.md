@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.13 acquisition harness. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.14 acquisition harness. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** v0.9.4.7 (`maslow local`), pointer weight 0.50. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
@@ -38,14 +38,14 @@ Research use only: study of a budget-aware gate, on-demand specialists, seeded g
 - It does not answer open-domain questions.
 - A retained color is not treated as a verified fact. Mixed evidence can mark a record `contradicted`; a query then misses rather than answering.
 - 99.4% was recorded in the scope files as a research target, not as a measured result. Do not treat any score in those files as a product claim.
-- The planning specialist and the Lawyer brain are stubs. v0.10.13 loads a local 70,235 checkpoint only when that file is already present, stores one in-domain reading as unverified, and answers the reloaded ledger without loading it again. A missing checkpoint is not replaced by the fresh 84,800 specialist. The trained v0.9.4.7 file is not replaced. Process RSS is not per-specialist memory.
+- The planning specialist and the Lawyer brain are stubs. v0.10.14 asks the gate before opening a local 70,235 checkpoint, stores the classified skeleton as unverified, and can promote an attribute only after a second compatible observation. A second process reads the ledger without the checkpoint. The trained v0.9.4.7 file is not replaced.
 - Weights are not published yet.
 - The foundation command's peak of 70,235 parameters is a budget reservation, not a loaded model.
-- v0.10.13 stores one unread score. It does not establish that the loaded checkpoint is a better reader than v0.9.4.7. That comparison has not been measured, so no candidate is promoted.
+- v0.10.14 stores one gated reading. It does not establish that the loaded checkpoint is a better reader than v0.9.4.7. That comparison has not been measured, so no candidate is promoted.
 
 ## Evaluation
 
-Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.13 passes when a present local checkpoint is read once, the reading stays unverified across restart, the structural conflict survives, and the locked reader file is unchanged. This card does not invent accuracy metrics.
+Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.14 passes when a tight gate refuses before the checkpoint opens, a wide gate loads and releases the local reader, two compatible observations promote one attribute, and a second process answers from the ledger alone. This card does not invent accuracy metrics.
 
 ## License
 

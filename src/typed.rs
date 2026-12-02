@@ -882,7 +882,45 @@ pub struct LocalReading {
     pub parameters: usize,
     pub forwards: u64,
     pub fields: [u32; 5],
+    pub entity: String,
+    pub context: String,
+    pub relation: String,
+    pub outcome: String,
+    pub mapped: bool,
     pub text: String,
+}
+
+pub struct LocalModel {
+    model: TypedTransformer,
+}
+
+impl LocalModel {
+    pub fn open(path: &Path) -> Result<Self> {
+        let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+        model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok(Self { model })
+    }
+
+    pub fn parameters(&self) -> usize {
+        self.model.parameter_count()
+    }
+
+    pub fn read(&self, sentence: &str) -> Result<LocalReading> {
+        let rows = self.model.classify(&[sentence]).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let fields = rows.first().copied().unwrap_or([0; 5]);
+        let skeleton = skeleton_from_fields(fields);
+        Ok(LocalReading {
+            parameters: self.parameters(),
+            forwards: self.model.forward_count(),
+            fields,
+            entity: skeleton.0,
+            context: skeleton.1,
+            relation: skeleton.2,
+            outcome: skeleton.3,
+            mapped: skeleton.4,
+            text: field_text(fields),
+        })
+    }
 }
 
 pub fn write_untrained_local(path: &Path) -> Result<usize> {
@@ -894,18 +932,33 @@ pub fn write_untrained_local(path: &Path) -> Result<usize> {
 
 pub fn read_local_checkpoint(path: &Path, sentence: &str) -> Result<LocalReading> {
     let before = std::fs::read(path)?;
-    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
-    let parameters = model.parameter_count();
-    model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
-    let rows = model.classify(&[sentence]).map_err(|error| anyhow::anyhow!("{error}"))?;
-    let forwards = model.forward_count();
-    let fields = rows.first().copied().unwrap_or([0; 5]);
+    let model = LocalModel::open(path)?;
+    let reading = model.read(sentence)?;
     drop(model);
     let after = std::fs::read(path)?;
     if before != after {
         anyhow::bail!("local checkpoint changed during the reading");
     }
-    Ok(LocalReading { parameters, forwards, fields, text: field_text(fields) })
+    Ok(reading)
+}
+
+fn skeleton_from_fields(fields: [u32; 5]) -> (String, String, String, String, bool) {
+    let relation = match fields[0] {
+        0 => "is",
+        2 => "is not",
+        1 => "query",
+        _ => "",
+    };
+    let entity = named(fields[1], &["sky", "grass", "snow", "coal", "sun"]);
+    let context = named(fields[3], &["day", "night", "clouds", "sunset"]);
+    let outcome = named(fields[4], &["blue", "green", "white", "black", "yellow", "gray", "orange", "dark", "none"]);
+    let mapped = !relation.is_empty() && relation != "query" && fields[2] == 0 && !entity.starts_with("unmapped") && !context.starts_with("unmapped") && !outcome.starts_with("unmapped") && outcome != "none";
+    let relation = if relation.is_empty() { format!("unmapped-{}", fields[0]) } else { relation.to_string() };
+    (entity, context, relation, outcome, mapped)
+}
+
+fn named(id: u32, names: &[&str]) -> String {
+    names.get(id as usize).copied().map(str::to_string).unwrap_or_else(|| format!("unmapped-{id}"))
 }
 
 fn field_text(fields: [u32; 5]) -> String {

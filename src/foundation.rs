@@ -226,12 +226,12 @@ fn restamp_slot(records: &mut [Record], key: &str) {
             }
         }
     }
-    for record in records.iter_mut() {
+    let supports: Vec<usize> = records.iter().map(|record| if record_slot(record) == key { support_count(records, record) } else { 0 }).collect();
+    for (record, supports) in records.iter_mut().zip(supports) {
         if record_slot(record) != key {
             continue;
         }
-        let supports = record.evidence.iter().filter_map(|sentence| parse(sentence)).any(|fact| evidence_supports(&fact, record));
-        if !supports {
+        if supports == 0 {
             record.standing = "unverified".into();
             continue;
         }
@@ -240,14 +240,38 @@ fn restamp_slot(records: &mut [Record], key: &str) {
             &Skeleton { entity: record.entity.clone(), context: record.context.clone(), relation: record.relation.clone(), outcome: record.outcome.clone() },
             &group,
         );
-        record.standing = if computed == "contradicted" {
-            "contradicted".to_string()
-        } else if kept_unverified {
-            "unverified".to_string()
-        } else {
-            computed
-        };
+        record.standing = standing_after(kept_unverified, supports, &computed);
     }
+}
+
+fn standing_after(kept_unverified: bool, supports: usize, computed: &str) -> String {
+    if computed == "contradicted" {
+        "contradicted".to_string()
+    } else if kept_unverified && supports >= 2 {
+        "consistent".to_string()
+    } else if kept_unverified {
+        "unverified".to_string()
+    } else {
+        computed.to_string()
+    }
+}
+
+fn support_count(records: &[Record], record: &Record) -> usize {
+    let key = record_slot(record);
+    let mut seen = BTreeSet::new();
+    for other in records {
+        if record_slot(other) != key {
+            continue;
+        }
+        for sentence in &other.evidence {
+            if let Some(fact) = parse(sentence) {
+                if evidence_supports(&fact, record) {
+                    seen.insert(sentence.clone());
+                }
+            }
+        }
+    }
+    seen.len()
 }
 
 fn loose_query(ledger: &Ledger, sentence: &str) -> Option<Structural> {
@@ -748,10 +772,9 @@ fn recompute(mut records: Vec<Record>) -> Vec<Record> {
             }
         }
     }
-    for record in &mut records {
-        let parsed: Vec<Skeleton> = record.evidence.iter().filter_map(|sentence| parse(sentence)).filter(|fact| fact.relation != "query").collect();
-        let supports = parsed.iter().any(|fact| evidence_supports(fact, record));
-        if !supports {
+    let supports_by_record: Vec<usize> = records.iter().map(|record| support_count(&records, record)).collect();
+    for (record, supports) in records.iter_mut().zip(supports_by_record) {
+        if supports == 0 {
             record.standing = "unverified".into();
             continue;
         }
@@ -767,13 +790,7 @@ fn recompute(mut records: Vec<Record>) -> Vec<Record> {
             &Skeleton { entity: record.entity.clone(), context: record.context.clone(), relation: record.relation.clone(), outcome: record.outcome.clone() },
             &group,
         );
-        record.standing = if computed == "contradicted" {
-            "contradicted".to_string()
-        } else if kept_unverified {
-            "unverified".to_string()
-        } else {
-            computed
-        };
+        record.standing = standing_after(kept_unverified, supports, &computed);
     }
     recover_parts(records)
 }

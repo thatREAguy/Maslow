@@ -711,6 +711,24 @@ impl MaslowGate {
         Ok(())
     }
 
+    /// One local reading is a checkpoint load plus two backbone passes.
+    /// This does not allocate a model and does not open a file.
+    pub fn authorize_local_reader(&self) -> Result<()> {
+        if self.language.is_some() || self.language_meta.phase != SpecialistPhase::Dormant {
+            anyhow::bail!("REFUSE: language specialist is not dormant");
+        }
+        let cost = CHECKPOINT_LOAD_COST + 2 * LOGIT_PROBE_COST;
+        let available = self.inference_budget.saturating_sub(self.core_reserve);
+        if available < cost {
+            anyhow::bail!(
+                "REFUSE: insufficient inference budget for local reader (need {cost}, remaining {}, reserve {}).",
+                self.inference_budget,
+                self.core_reserve
+            );
+        }
+        Ok(())
+    }
+
     /// One reader load plus one forward must fit before any checkpoint byte is read.
     /// This does not allocate a model and does not open a file.
     pub fn authorize_reader_budget(&self) -> Result<()> {
