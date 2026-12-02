@@ -1,6 +1,6 @@
-//! v0.10.17 acquisition.
-//! Evidence is kept and standing is recalculated from it.
-//! A renamed source is not a second source. Both forwards are reserved before the model opens.
+//! v0.10.18 acquisition.
+//! A newline is not a new source. Only the original document can withdraw a claim.
+//! Reload of the three cases is a separate process. An existing ledger is continued.
 
 use crate::compiler::LocalModel;
 use crate::foundation::{self, LEADING_PARAMETERS, LEADING_READER};
@@ -9,8 +9,8 @@ use anyhow::Result;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-pub const LEDGER: &str = "maslow_v0117_ledger.json";
-const REPORT: &str = "maslow_v0117_acquire.json";
+pub const LEDGER: &str = "maslow_v0118_ledger.json";
+const REPORT: &str = "maslow_v0118_acquire.json";
 const INDEPENDENT: &str = "maslow_independent.txt";
 const SENTENCE: &str = "day sky is blue";
 const CANDIDATES: [&str; 3] = [
@@ -41,8 +41,11 @@ struct Report {
 
 pub fn run(dir: &Path) -> Result<()> {
     let before = watched(dir);
-    let mut session = foundation::Session::open();
-    let once = session.admit_evidence("oak is open at dawn");
+    let ledger_path = dir.join(LEDGER);
+    let continued = ledger_path.is_file();
+    let mut session = if continued { foundation::Session::load(&ledger_path)? } else { foundation::Session::open() };
+    let open_already = session.standing("oak", "dawn", "is", "open").is_some();
+    let once = session.admit_evidence("oak is open at dawn") || open_already;
     let duplicate = session.admit_evidence("oak  is open at dawn");
     let alias_rejected = !session.admit_sourced("oak is open at dawn", "structural-copy");
     let open_standing = session.standing("oak", "dawn", "is", "open").unwrap_or("").to_string();
@@ -78,7 +81,8 @@ pub fn run(dir: &Path) -> Result<()> {
         gate.release_language();
         mapped = reading.mapped;
         if mapped {
-            neural_admitted = session.admit_neural(&reading.entity, &reading.context, &reading.relation, &reading.outcome);
+            let already = session.standing(&reading.entity, &reading.context, &reading.relation, &reading.outcome).is_some();
+            neural_admitted = session.admit_neural(&reading.entity, &reading.context, &reading.relation, &reading.outcome) || already;
             for path in evidence_paths(dir) {
                 if let Ok(bytes) = std::fs::read(path) {
                     let _ = session.note_external(&bytes);
@@ -114,8 +118,9 @@ pub fn run(dir: &Path) -> Result<()> {
         promoted: false,
     };
     std::fs::write(dir.join(REPORT), serde_json::to_string_pretty(&report)?)?;
-    println!("=== ACQUIRE v0.10.17 ===");
+    println!("=== ACQUIRE v0.10.18 ===");
     println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. This command does not replace that file.");
+    println!("Ledger continued: {continued}.");
     println!("Extra spaces counted: {duplicate}. Renamed source accepted: {}. Open: unverified.", !alias_rejected);
     println!("Second forward reserved before open: refused {second_forward_prevented}. Model opened on that refusal: {model_opened_on_refusal}.");
     if checkpoint.is_some() {
@@ -147,7 +152,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     let mut session = foundation::Session::load(&path)?;
     let oak = session.ask("what is oak at dawn");
     let neural = session.neural_state();
-    println!("=== ACQUIRE RELOAD v0.10.17 ===");
+    println!("=== ACQUIRE RELOAD v0.10.18 ===");
     println!("Checkpoint loaded: false. Forwards 0.");
     println!(
         "what is oak at dawn -> {} conflict {}",
@@ -172,11 +177,12 @@ pub fn cases(dir: &Path) -> Result<()> {
     let Some(checkpoint) = find_checkpoint(dir) else {
         anyhow::bail!("no local checkpoint");
     };
-    let root = dir.join("maslow_v0117_cases");
+    let root = dir.join("maslow_v0118_cases");
     let _ = std::fs::remove_dir_all(&root);
     let specs = [("absent", None, "unverified", false), ("agree", Some("sky is blue at day\n"), "consistent", true), ("contradict", Some("sky is green at day\n"), "contradicted", false)];
-    println!("=== ACQUIRE CASES v0.10.17 ===");
-    println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. Evidence is written before acquisition. The checkpoint is removed before reload.");
+    let exe = std::env::current_exe()?;
+    println!("=== ACQUIRE CASES v0.10.18 ===");
+    println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. Evidence is written before acquisition. Each reload is a separate process.");
     for (name, evidence, expect_standing, expect_said) in specs {
         let case_dir = root.join(name);
         std::fs::create_dir_all(&case_dir)?;
@@ -190,11 +196,17 @@ pub fn cases(dir: &Path) -> Result<()> {
         if find_checkpoint(&case_dir).is_some() {
             anyhow::bail!("{name}: the checkpoint was still present at reload");
         }
-        reload(&case_dir)?;
-        let session = foundation::Session::load(&case_dir.join(LEDGER))?;
-        let (standing, surface) = session.neural_state().unwrap_or_else(|| ("absent".into(), String::new()));
-        let said = !surface.is_empty();
-        println!("{name}: standing {standing}. Asserted: {said}. Forwards 0.");
+        let child = std::process::Command::new(&exe).arg("acquire-reload").current_dir(&case_dir).output()?;
+        let text = String::from_utf8_lossy(&child.stdout);
+        if !child.status.success() {
+            anyhow::bail!("{name}: reload process failed: {text}");
+        }
+        if !text.contains("Checkpoint loaded: false") || !text.contains("Forwards 0") {
+            anyhow::bail!("{name}: reload process opened a model: {text}");
+        }
+        let standing = text.split("Neural standing: ").nth(1).unwrap_or("").split('.').next().unwrap_or("").trim().to_string();
+        let said = text.contains("Asserted: true");
+        println!("{name}: process standing {standing}. Asserted: {said}. Forwards 0.");
         if standing != expect_standing || said != expect_said {
             anyhow::bail!("{name}: expected {expect_standing} asserted {expect_said}, got {standing} asserted {said}");
         }
@@ -275,6 +287,9 @@ mod tests {
         assert_eq!(reloaded.kept_evidence("sky", "day", "is", "green"), vec!["sky is green at day".to_string()]);
         let mut recovered = reloaded;
         assert!(recovered.note_external(b"retract sky is green at day\nsky is blue at day"));
+        assert_eq!(recovered.standing("sky", "day", "is", "green"), Some("contradicted"));
+        assert!(!recovered.withdraw(b"retract sky is green at day"));
+        assert!(recovered.withdraw(b"sky is green at day\n"));
         assert_eq!(recovered.standing("sky", "day", "is", "green"), Some("retracted"));
         assert_eq!(recovered.standing("sky", "day", "is", "blue"), Some("consistent"));
         assert_eq!(recovered.ask("what is sky at day").unwrap().surface, "sky is blue at day");
@@ -282,11 +297,23 @@ mod tests {
         assert!(both.admit_neural("sky", "day", "is", "blue"));
         assert!(both.note_external(b"sky is blue at day"));
         assert!(both.note_external(b"sky is dark at night"));
+        assert!(!both.note_external(b"sky is dark at night\n"));
         assert_eq!(both.standing("sky", "night", "is", "dark"), Some("unverified"));
-        assert!(both.note_external(b"sky is dark at night\n"));
         assert_eq!(both.standing("sky", "day", "is", "blue"), Some("consistent"));
-        assert_eq!(both.standing("sky", "night", "is", "dark"), Some("consistent"));
-        assert_eq!(both.ask("what is sky at night").unwrap().surface, "sky is dark at night");
+        assert!(both.note_external(b"sky is open at day"));
+        assert_eq!(both.standing("sky", "day", "is", "open"), Some("unverified"));
+        assert_eq!(both.standing("sky", "day", "is", "blue"), Some("consistent"));
+        assert!(both.note_external(b"sky is hot at day"));
+        assert!(both.note_external(b"sky is cold at day"));
+        assert_eq!(both.standing("sky", "day", "is", "hot"), Some("contradicted"));
+        assert_eq!(both.standing("sky", "day", "is", "cold"), Some("contradicted"));
+        assert_eq!(both.standing("sky", "day", "is", "blue"), Some("consistent"));
+        let mut saved = foundation::Session::load(&dir.join(LEDGER)).unwrap();
+        assert!(saved.admit_neural("sky", "day", "is", "blue"));
+        saved.save(&dir.join(LEDGER)).unwrap();
+        run(&dir).unwrap();
+        let again = foundation::Session::load(&dir.join(LEDGER)).unwrap();
+        assert_eq!(again.standing("sky", "day", "is", "blue"), Some("unverified"));
         assert_eq!(foundation::sha256_hex(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
         let _ = std::fs::remove_dir_all(&dir);
     }

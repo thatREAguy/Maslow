@@ -212,32 +212,18 @@ impl Session {
             sources: vec!["neural".into()],
             retractions: Vec::new(),
         });
-        judge_colors(&mut self.ledger.records);
+        judge_claims(&mut self.ledger.records);
         true
     }
 
-    /// Each call is one evidence record. Its identity is the hash of these bytes.
-    /// A conflicting claim is kept. A later file may retract a claim it did not make.
+    /// One document. Trailing whitespace is not a new source.
+    /// A line that says retract is not authority to remove someone else's claim.
     pub fn note_external(&mut self, bytes: &[u8]) -> bool {
-        let Ok(text) = std::str::from_utf8(bytes) else { return false };
-        let source = format!("file:{}", sha256_hex(bytes));
+        let Some(canonical) = canonical_document(bytes) else { return false };
+        let source = format!("file:{}", sha256_hex(canonical.as_bytes()));
         let mut changed = false;
-        for line in text.lines() {
-            let line = line.trim();
-            if line.is_empty() {
-                continue;
-            }
-            if let Some(rest) = line.strip_prefix("retract ") {
-                let Some(fact) = claim_of(rest.trim()) else { continue };
-                if let Some(record) = self.ledger.records.iter_mut().find(|record| {
-                    record.entity == fact.entity && record.context == fact.context && record.relation == fact.relation && record.outcome == fact.outcome
-                }) {
-                    if record.sources.iter().any(|found| found == &source) || record.retractions.iter().any(|found| found == &source) {
-                        continue;
-                    }
-                    record.retractions.push(source.clone());
-                    changed = true;
-                }
+        for line in canonical.lines() {
+            if line.starts_with("retract ") {
                 continue;
             }
             let Some(fact) = claim_of(line) else { continue };
@@ -269,7 +255,25 @@ impl Session {
         if !changed {
             return false;
         }
-        judge_colors(&mut self.ledger.records);
+        judge_claims(&mut self.ledger.records);
+        true
+    }
+
+    /// Withdrawal requires the original document. A different file cannot do it.
+    pub fn withdraw(&mut self, bytes: &[u8]) -> bool {
+        let Some(canonical) = canonical_document(bytes) else { return false };
+        let source = format!("file:{}", sha256_hex(canonical.as_bytes()));
+        let mut changed = false;
+        for record in &mut self.ledger.records {
+            if record.sources.iter().any(|found| found == &source) && !record.retractions.iter().any(|found| found == &source) {
+                record.retractions.push(source.clone());
+                changed = true;
+            }
+        }
+        if !changed {
+            return false;
+        }
+        judge_claims(&mut self.ledger.records);
         true
     }
 
@@ -328,12 +332,17 @@ impl Session {
     }
 }
 
-fn judge_colors(records: &mut [Record]) {
-    let mut groups: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+fn judge_claims(records: &mut [Record]) {
+    let mut groups: BTreeMap<(String, String, String), Vec<usize>> = BTreeMap::new();
     for (index, record) in records.iter().enumerate() {
-        if (record.relation == "is" || record.relation == "is not") && is_color(&record.outcome) {
-            groups.entry((record.entity.clone(), record.context.clone())).or_default().push(index);
+        if record.relation != "is" && record.relation != "is not" {
+            continue;
         }
+        if record.evidence.iter().any(|sentence| parse(sentence).is_some()) {
+            continue;
+        }
+        let Some(family) = attribute_family(&record.outcome) else { continue };
+        groups.entry((record.entity.clone(), record.context.clone(), family.to_string())).or_default().push(index);
     }
     for indices in groups.values() {
         let active: Vec<usize> = indices.iter().copied().filter(|index| !retracted(&records[*index])).collect();
@@ -356,19 +365,25 @@ fn judge_colors(records: &mut [Record]) {
                 records[*index].standing = "contradicted".into();
                 continue;
             }
-            let files = records[*index].sources.iter().filter(|source| source.starts_with("file:")).count();
-            let neural = records[*index].sources.iter().any(|source| source == "neural");
-            records[*index].standing = if neural && files >= 1 || files >= 2 { "consistent".into() } else { "unverified".into() };
+            let files = records[*index].sources.iter().filter(|source| source.starts_with("file:") && !records[*index].retractions.contains(source)).count();
+            let neural = records[*index].sources.iter().any(|source| source == "neural" && !records[*index].retractions.contains(source));
+            records[*index].standing = if (neural && files >= 1) || files >= 2 { "consistent".into() } else { "unverified".into() };
         }
     }
 }
 
 fn retracted(record: &Record) -> bool {
-    record.retractions.iter().any(|source| !record.sources.iter().any(|own| own == source))
+    !record.sources.is_empty() && record.sources.iter().all(|source| record.retractions.contains(source))
 }
 
-fn is_color(value: &str) -> bool {
-    matches!(value, "blue" | "green" | "white" | "black" | "yellow" | "gray" | "orange" | "dark")
+fn canonical_document(bytes: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let lines: Vec<String> = text.lines().map(|line| line.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|line| !line.is_empty()).collect();
+    if lines.is_empty() {
+        None
+    } else {
+        Some(lines.join("\n"))
+    }
 }
 
 fn record_slot(record: &Record) -> String {
@@ -438,7 +453,7 @@ fn claim_of(line: &str) -> Option<Skeleton> {
     }
     let words: Vec<&str> = line.split_whitespace().collect();
     let entity = |word: &str| ["sky", "grass", "snow", "coal", "sun"].contains(&word);
-    let value = |word: &str| ["blue", "green", "white", "black", "yellow", "gray", "orange", "dark"].contains(&word);
+    let value = |word: &str| attribute_family(word).is_some();
     let context = |word: &str| ["day", "night", "clouds", "sunset"].contains(&word);
     match words.as_slice() {
         [e, "is", "not", v, "at", c] if entity(e) && value(v) && context(c) => Some(skeleton(e, c, "is not", v)),
@@ -991,6 +1006,7 @@ fn attribute_family(value: &str) -> Option<&'static str> {
     match value {
         "hot" | "cold" => Some("temperature"),
         "open" | "shut" => Some("openness"),
+        "blue" | "green" | "white" | "black" | "yellow" | "gray" | "orange" | "dark" => Some("color"),
         _ => None,
     }
 }
@@ -1043,7 +1059,7 @@ fn recompute(mut records: Vec<Record>) -> Vec<Record> {
         );
         record.standing = standing_after(kept_unverified, sources, &computed);
     }
-    judge_colors(&mut records);
+    judge_claims(&mut records);
     recover_parts(records)
 }
 
