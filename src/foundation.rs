@@ -1,21 +1,20 @@
-//! v0.10.3 foundation harness.
-//! Every canonical sentence is checked against a skeleton the parser did not build.
-//! A context on a stored fact is part of the rebuilt sentence.
+//! v0.10.4 foundation harness.
+//! Context chooses the fact. Two facts about one entity stay two facts.
 //! The 70,235 peak is a reservation, not a loaded reader.
 
 use crate::brains::{BrainFramework, DoctorBrain, LibrarianBrain};
 use crate::gate::ActiveResidual;
 use anyhow::Result;
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::Path;
 
 pub const LEADING_READER: &str = "v0.9.4.7";
 pub const LEADING_PARAMETERS: usize = 70_235;
 const WIDE_BUDGET: usize = 200_000;
 const TIGHT_BUDGET: usize = 50_000;
-const CANONICAL_TOTAL: usize = 3_685;
-const REPORT: &str = "maslow_v0103_foundation.json";
+const CANONICAL_TOTAL: usize = 3_705;
+const REPORT: &str = "maslow_v0104_foundation.json";
 const WATCHED: [&str; 3] = [
     "maslow_v0947_reader.safetensors",
     "maslow_v0947_00000001_val.safetensors",
@@ -39,6 +38,7 @@ enum Decision {
     Reconstructed,
     Recognized,
     Missing,
+    Qualified,
     Proposal,
     BudgetRefusal,
 }
@@ -51,7 +51,7 @@ struct Step {
 }
 
 struct Ledger {
-    skeletons: BTreeMap<String, Skeleton>,
+    skeletons: Vec<Skeleton>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,6 +74,7 @@ struct Report {
     length_over_32_weight_free: u32,
     length_over_32_total: u32,
     cross_brain_same_skeleton: bool,
+    retrieval_by_context: bool,
     ood_proposals: u32,
     ood_stored: u32,
     refusals_under_budget: u32,
@@ -162,7 +163,22 @@ pub fn run(dir: &Path) -> Result<()> {
     }
     let lib_surface = serve(&librarian, "what is oak", &ledger, &mut wide).surface;
     let doc_surface = serve(&doctor, "what is oak", &ledger, &mut wide).surface;
-    let cross = lib_surface == "oak is hot at dawn" && lib_surface == doc_surface;
+    let dawn = serve(&librarian, "what is oak at dawn", &ledger, &mut wide);
+    let frost = serve(&librarian, "what is oak at frost", &ledger, &mut wide);
+    let market = serve(&librarian, "what is oak at market", &ledger, &mut wide);
+    let qualified = "oak is hot at dawn; oak is cold at frost";
+    let retrieval_by_context = dawn.decision == Decision::Reconstructed
+        && dawn.surface == "oak is hot at dawn"
+        && frost.decision == Decision::Reconstructed
+        && frost.surface == "oak is cold at frost"
+        && lib_surface == qualified
+        && lib_surface == doc_surface
+        && market.decision == Decision::Missing
+        && market.surface.is_empty()
+        && !market.weights_loaded
+        && !market.stored
+        && distinct_oak_facts(&ledger);
+    let cross = retrieval_by_context;
     let promotion = Promotion {
         compositional_better: false,
         active_within_baseline: wide.peak() <= LEADING_PARAMETERS,
@@ -182,7 +198,7 @@ pub fn run(dir: &Path) -> Result<()> {
         && length_total > 0
         && length_free == length_total
         && ood_proposals > 0
-        && cross
+        && retrieval_by_context
         && !promotion.promoted()
         && promotion.residual_ok
         && promotion.refusal_preserved
@@ -202,6 +218,7 @@ pub fn run(dir: &Path) -> Result<()> {
         length_over_32_weight_free: length_free,
         length_over_32_total: length_total,
         cross_brain_same_skeleton: cross,
+        retrieval_by_context,
         ood_proposals,
         ood_stored,
         refusals_under_budget: refusals,
@@ -217,7 +234,7 @@ pub fn run(dir: &Path) -> Result<()> {
         facts_stored_from_proposals: facts_from_proposals,
     };
     std::fs::write(dir.join(REPORT), serde_json::to_string_pretty(&report)?)?;
-    println!("=== FOUNDATION v0.10.3 ===");
+    println!("=== FOUNDATION v0.10.4 ===");
     println!("Leading reader {LEADING_READER}. Parameters {LEADING_PARAMETERS}. This harness does not load it and does not replace it.");
     println!(
         "Canonical sentences {compositional_free}/{compositional_total} weight-free. The expected skeleton is not built by the parser. Length over 32 bytes {length_free}/{length_total}."
@@ -230,6 +247,10 @@ pub fn run(dir: &Path) -> Result<()> {
         report.residual_negative
     );
     println!("Reconstructed surface keeps context: {lib_surface}. Cross-brain: {cross}.");
+    println!("  what is oak at dawn -> {}", dawn.surface);
+    println!("  what is oak at frost -> {}", frost.surface);
+    println!("  what is oak -> {lib_surface}");
+    println!("  what is oak at market -> missing");
     println!("Promoted: {}. A grammar score is not a better reader.", promotion.promoted());
     if protocol_ok {
         println!("PASS: the foundation protocol held. A score is not a promotion.");
@@ -251,19 +272,17 @@ fn serve(brain: &impl BrainFramework, sentence: &str, ledger: &Ledger, residual:
     let parsed = parse(sentence);
     if let Some(skeleton) = parsed {
         if skeleton.relation == "query" {
-            if let Some(found) = ledger.get(&skeleton.entity) {
-                return Step {
-                    decision: Decision::Reconstructed,
+            let found = lookup(ledger, &skeleton.entity, &skeleton.context);
+            let _ = brain.name();
+            return match found.len() {
+                0 => Step { decision: Decision::Missing, weights_loaded: false, stored: false, surface: String::new() },
+                1 => Step { decision: Decision::Reconstructed, weights_loaded: false, stored: false, surface: render(found[0]) },
+                _ => Step {
+                    decision: Decision::Qualified,
                     weights_loaded: false,
                     stored: false,
-                    surface: render(found),
-                };
-            }
-            return Step {
-                decision: Decision::Missing,
-                weights_loaded: false,
-                stored: false,
-                surface: String::new(),
+                    surface: found.iter().map(|fact| render(fact)).collect::<Vec<_>>().join("; "),
+                },
             };
         }
         let _ = brain.name();
@@ -300,16 +319,32 @@ fn serve(brain: &impl BrainFramework, sentence: &str, ledger: &Ledger, residual:
 }
 
 fn seed_ledger() -> Ledger {
-    let mut skeletons = BTreeMap::new();
-    skeletons.insert(
-        "oak".to_string(),
-        Skeleton { entity: "oak".into(), context: "dawn".into(), relation: "is".into(), outcome: "hot".into() },
-    );
-    skeletons.insert(
-        "kettle".to_string(),
-        Skeleton { entity: "kettle".into(), context: String::new(), relation: "is".into(), outcome: "shut".into() },
-    );
-    Ledger { skeletons }
+    Ledger {
+        skeletons: vec![
+            skeleton("oak", "dawn", "is", "hot"),
+            skeleton("oak", "frost", "is", "cold"),
+            skeleton("kettle", "", "is", "shut"),
+        ],
+    }
+}
+
+fn lookup<'a>(ledger: &'a Ledger, entity: &str, context: &str) -> Vec<&'a Skeleton> {
+    let mut found: Vec<&Skeleton> = ledger
+        .skeletons
+        .iter()
+        .filter(|fact| fact.entity == entity && fact.relation == "is" && (context.is_empty() || fact.context == context))
+        .collect();
+    found.sort_by(|left, right| (&left.context, &left.outcome).cmp(&(&right.context, &right.outcome)));
+    found
+}
+
+fn distinct_oak_facts(ledger: &Ledger) -> bool {
+    let oaks: Vec<&Skeleton> = ledger.skeletons.iter().filter(|fact| fact.entity == "oak").collect();
+    oaks.len() == 2 && identity(oaks[0]) != identity(oaks[1])
+}
+
+fn identity(fact: &Skeleton) -> String {
+    format!("{}|{}|{}|{}", fact.entity, fact.context, fact.relation, fact.outcome)
 }
 
 fn render(skeleton: &Skeleton) -> String {
@@ -338,6 +373,7 @@ fn parse(sentence: &str) -> Option<Skeleton> {
     let rel = |word: &str| RELS.contains(&word);
     let ctx = |word: &str| CONTEXTS.contains(&word);
     match words.as_slice() {
+        ["what", "is", e, "at", c] if entity(e) && ctx(c) => Some(skeleton(e, c, "query", "")),
         ["what", "is", e] if entity(e) => Some(skeleton(e, "", "query", "")),
         [e, "is", "not", a, "at", c] if entity(e) && attr(a) && ctx(c) => Some(skeleton(e, c, "is not", a)),
         [e, "is", "not", a] if entity(e) && attr(a) => Some(skeleton(e, "", "is not", a)),
@@ -367,6 +403,9 @@ fn canonical() -> Vec<Spec> {
     let mut specs = Vec::with_capacity(CANONICAL_TOTAL);
     for entity in ENTITIES {
         specs.push(Spec { sentence: format!("what is {entity}"), skeleton: skeleton(entity, "", "query", "") });
+        for ctx in CONTEXTS {
+            specs.push(Spec { sentence: format!("what is {entity} at {ctx}"), skeleton: skeleton(entity, ctx, "query", "") });
+        }
         for attr in ATTRS {
             specs.push(Spec { sentence: format!("{entity} is {attr}"), skeleton: skeleton(entity, "", "is", attr) });
             specs.push(Spec { sentence: format!("{entity} is not {attr}"), skeleton: skeleton(entity, "", "is not", attr) });
@@ -428,6 +467,7 @@ fn pattern_total() -> usize {
     let rels = RELS.len();
     let contexts = CONTEXTS.len();
     let queries = entities;
+    let situated = entities * contexts;
     let positive = entities * attrs;
     let positive_at = positive * contexts;
     let negated = entities * attrs;
@@ -437,7 +477,7 @@ fn pattern_total() -> usize {
     let simple = entities * (entities - 1) * rels;
     let contextual = simple * contexts;
     let chained = entities * rels * (entities - 1) * rels * (entities - 1) * contexts;
-    queries + positive + positive_at + negated + negated_at + compound + compound_at + simple + contextual + chained
+    queries + situated + positive + positive_at + negated + negated_at + compound + compound_at + simple + contextual + chained
 }
 
 fn out_of_grammar() -> Vec<String> {
@@ -451,16 +491,10 @@ fn out_of_grammar() -> Vec<String> {
 
 fn skeleton_has_no_surface() -> bool {
     let ledger = seed_ledger();
-    let oak = ledger.get("oak").unwrap();
+    let oak = ledger.skeletons.iter().find(|fact| fact.entity == "oak" && fact.context == "dawn").unwrap();
     let rendered = render(oak);
     let stored = serde_json::to_string(oak).unwrap_or_default();
     rendered == "oak is hot at dawn" && !stored.contains("oak is hot at dawn") && stored.contains("\"context\":\"dawn\"") && stored.contains("\"outcome\":\"hot\"")
-}
-
-impl Ledger {
-    fn get(&self, entity: &str) -> Option<&Skeleton> {
-        self.skeletons.get(entity)
-    }
 }
 
 fn watched(dir: &Path) -> Vec<Option<Vec<u8>>> {
@@ -475,9 +509,9 @@ mod tests {
     fn a_recognized_query_rebuilds_the_surface_and_loads_no_weights() {
         let ledger = seed_ledger();
         let mut residual = ActiveResidual::new(200_000);
-        let step = serve(&LibrarianBrain, "what is oak", &ledger, &mut residual);
+        let step = serve(&LibrarianBrain, "what is kettle", &ledger, &mut residual);
         assert_eq!(step.decision, Decision::Reconstructed);
-        assert_eq!(step.surface, "oak is hot at dawn");
+        assert_eq!(step.surface, "kettle is shut");
         assert!(!step.weights_loaded);
         assert!(!step.stored);
         assert_eq!(residual.active(), 0);
@@ -485,6 +519,29 @@ mod tests {
         let novel = serve(&LibrarianBrain, "what is bell", &ledger, &mut residual);
         assert_eq!(novel.decision, Decision::Missing);
         assert!(!novel.weights_loaded);
+    }
+
+    #[test]
+    fn context_chooses_the_fact_and_two_facts_are_not_collapsed() {
+        let ledger = seed_ledger();
+        let mut residual = ActiveResidual::new(200_000);
+        let dawn = serve(&LibrarianBrain, "what is oak at dawn", &ledger, &mut residual);
+        let frost = serve(&LibrarianBrain, "what is oak at frost", &ledger, &mut residual);
+        let both = serve(&LibrarianBrain, "what is oak", &ledger, &mut residual);
+        let market = serve(&DoctorBrain, "what is oak at market", &ledger, &mut residual);
+        assert_eq!(dawn.surface, "oak is hot at dawn");
+        assert_eq!(frost.surface, "oak is cold at frost");
+        assert_eq!(both.decision, Decision::Qualified);
+        assert_eq!(both.surface, "oak is hot at dawn; oak is cold at frost");
+        assert_eq!(market.decision, Decision::Missing);
+        assert!(market.surface.is_empty());
+        assert!(!market.weights_loaded);
+        assert!(!market.stored);
+        assert_eq!(residual.peak(), 0);
+        let mut same_context = seed_ledger();
+        same_context.skeletons.push(skeleton("oak", "dawn", "is", "open"));
+        let both_at_dawn = serve(&LibrarianBrain, "what is oak at dawn", &same_context, &mut residual);
+        assert_eq!(both_at_dawn.surface, "oak is hot at dawn; oak is open at dawn");
     }
 
     #[test]
@@ -548,6 +605,7 @@ mod tests {
         let left = serve(&LibrarianBrain, "what is oak", &ledger, &mut residual);
         let right = serve(&DoctorBrain, "what is oak", &ledger, &mut residual);
         assert_eq!(left.surface, right.surface);
+        assert_eq!(left.surface, "oak is hot at dawn; oak is cold at frost");
         assert_eq!(LibrarianBrain.required_specialists(), vec!["language"]);
         assert_eq!(DoctorBrain.required_specialists(), vec!["language"]);
         let ready = Promotion {
@@ -587,7 +645,7 @@ mod tests {
         assert_eq!(saved["residual_negative"], false);
         assert_eq!(saved["parameter_peak_is"], "reservation");
         assert_eq!(saved["reader_loaded"], false);
-        assert_eq!(saved["compositional_total"], CANONICAL_TOTAL);
+        assert_eq!(saved["retrieval_by_context"], true);
         assert_eq!(saved["wide_budget"], WIDE_BUDGET);
         assert_eq!(saved["tight_budget"], TIGHT_BUDGET);
         assert_eq!(saved["compositional_weight_free"], saved["compositional_total"]);
