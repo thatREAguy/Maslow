@@ -12,5 +12,6 @@ pub mod acts;
 pub mod measure;
 pub mod foundation;
 pub mod scarcity;
+pub mod session;
 
 pub use gate::MaslowGate;

@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.10 scarcity harness. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.11 session harness. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** v0.9.4.7 (`maslow local`), pointer weight 0.50. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
@@ -38,14 +38,14 @@ Research use only: study of a budget-aware gate, on-demand specialists, seeded g
 - It does not answer open-domain questions.
 - A retained color is not treated as a verified fact. Mixed evidence can mark a record `contradicted`; a query then misses rather than answering.
 - 99.4% was recorded in the scope files as a research target, not as a measured result. Do not treat any score in those files as a product claim.
-- The planning specialist and the Lawyer brain are stubs. Librarian and Doctor share the skeleton ledger and do not load the leading reader for a recognized sentence. v0.10.10 tries that ledger before the gate. An out-of-grammar sentence may load the gate's own language specialist. The proposal is not stored. An unverified compound with no evidence stays unverified. Process peak RSS is measured apart from the parameter payload. The v0.9.4.7 reader stays unloaded.
+- The planning specialist and the Lawyer brain are stubs. v0.10.11 keeps one skeleton ledger for the whole run. A conflict is returned with the answer. A proposal with no evidence stays unverified. The trained v0.9.4.7 reader is not loaded, and the fresh 84,800-parameter specialist is not used in its place. Process RSS, when the platform provides it, is not per-specialist memory.
 - Weights are not published yet.
 - The foundation command's peak of 70,235 parameters is a budget reservation, not a loaded model.
-- v0.10.10 measures one live gate load and checks that an unverified compound is not promoted. It does not establish that this specialist is a better reader than v0.9.4.7. That comparison has not been measured, so no candidate is promoted.
+- v0.10.11 checks one shared ledger. It does not establish that a fresh specialist, or the trained reader, interpreted an unfamiliar sentence. That comparison has not been measured, so no candidate is promoted.
 
 ## Evaluation
 
-Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.10 passes when an unverified `hot+open` record stays unverified, a familiar sentence loads nothing, an unfamiliar sentence loads a measured specialist and then unloads it, process peak RSS is larger than the parameter payload, and the locked reader file is unchanged. This card does not invent accuracy metrics.
+Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.11 passes when one ledger carries a conflict across questions, an evidence-free proposal stays unverified, an evidenced fact is said, and neither the trained reader nor a fresh specialist is loaded. This card does not invent accuracy metrics.
 
 ## License
 

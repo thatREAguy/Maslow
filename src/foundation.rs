@@ -113,17 +113,94 @@ struct Report {
 pub struct Structural {
     pub decision: &'static str,
     pub surface: String,
+    pub conflict: String,
     pub weights_loaded: bool,
 }
 
-/// A sentence the grammar can read. `None` means the sentence is out of grammar and no weights were touched.
+pub struct Session {
+    ledger: Ledger,
+    asks: u64,
+}
+
+impl Session {
+    pub fn open() -> Self {
+        Self { ledger: seed_ledger(), asks: 0 }
+    }
+
+    pub fn asks(&self) -> u64 {
+        self.asks
+    }
+
+    pub fn records(&self) -> usize {
+        self.ledger.records.len()
+    }
+
+    pub fn ask(&mut self, sentence: &str) -> Option<Structural> {
+        self.asks += 1;
+        recall(&self.ledger, sentence)
+    }
+
+    pub fn admit_evidence(&mut self, sentence: &str) -> bool {
+        if parse(sentence).is_none() {
+            return false;
+        }
+        let mut sentences: Vec<String> = self.ledger.records.iter().flat_map(|record| record.evidence.clone()).collect();
+        if !sentences.iter().any(|found| found == sentence) {
+            sentences.push(sentence.to_string());
+        }
+        let held: Vec<Record> = self.ledger.records.iter().filter(|record| record.evidence.is_empty()).cloned().collect();
+        let refs: Vec<&str> = sentences.iter().map(String::as_str).collect();
+        let mut rebuilt = ledger_from(&refs);
+        for record in held {
+            let present = rebuilt.records.iter().any(|found| {
+                found.entity == record.entity && found.context == record.context && found.relation == record.relation && found.outcome == record.outcome
+            });
+            if !present {
+                rebuilt.records.push(record);
+            }
+        }
+        self.ledger = rebuilt;
+        true
+    }
+
+    pub fn admit_unverified(&mut self, entity: &str, context: &str, relation: &str, outcome: &str) -> bool {
+        let present = self.ledger.records.iter().any(|record| {
+            record.entity == entity && record.context == context && record.relation == relation && record.outcome == outcome
+        });
+        if present {
+            return false;
+        }
+        self.ledger.records.push(Record {
+            entity: entity.into(),
+            context: context.into(),
+            relation: relation.into(),
+            outcome: outcome.into(),
+            standing: "unverified".into(),
+            evidence: Vec::new(),
+        });
+        true
+    }
+
+    pub fn standing(&self, entity: &str, context: &str, outcome: &str) -> Option<&str> {
+        self.ledger
+            .records
+            .iter()
+            .find(|record| record.entity == entity && record.context == context && record.outcome == outcome)
+            .map(|record| record.standing.as_str())
+    }
+}
+
+/// A sentence the grammar can read against the seeded ledger. `None` means no weights were touched.
 pub fn structural_recall(sentence: &str) -> Option<Structural> {
+    recall(&seed_ledger(), sentence)
+}
+
+fn recall(ledger: &Ledger, sentence: &str) -> Option<Structural> {
     if parse(sentence).is_none() {
         return None;
     }
-    let ledger = seed_ledger();
     let mut residual = ActiveResidual::new(0);
-    let step = serve(&LibrarianBrain, sentence, &ledger, &mut residual);
+    let step = serve(&LibrarianBrain, sentence, ledger, &mut residual);
     let decision = match step.decision {
         Decision::Recognized => "recognized",
         Decision::Reconstructed => "reconstructed",
@@ -133,7 +210,7 @@ pub fn structural_recall(sentence: &str) -> Option<Structural> {
         Decision::Proposal => "proposal",
         Decision::BudgetRefusal => "budget",
     };
-    Some(Structural { decision, surface: step.surface, weights_loaded: step.weights_loaded })
+    Some(Structural { decision, surface: step.surface, conflict: step.conflict, weights_loaded: step.weights_loaded })
 }
 
 pub fn run(dir: &Path) -> Result<()> {

@@ -82,6 +82,7 @@ pub fn run(dir: &Path) -> Result<()> {
         && familiar_surface == "oak is hot at dawn"
         && matches!(query, Reply::Known { decision: "reconstructed", .. })
         && query_surface == "oak is hot at dawn"
+        && known_conflict(&query).is_empty()
         && familiar_loads == 0
         && familiar_forwards == 0
         && query_loads == 0
@@ -155,7 +156,7 @@ pub fn run(dir: &Path) -> Result<()> {
 }
 
 enum Reply {
-    Known { decision: &'static str, surface: String },
+    Known { decision: &'static str, surface: String, conflict: String },
     Proposal(String),
     Budget(String),
     Failed,
@@ -168,9 +169,16 @@ fn known_surface(reply: &Reply) -> String {
     }
 }
 
+fn known_conflict(reply: &Reply) -> &str {
+    match reply {
+        Reply::Known { conflict, .. } => conflict,
+        _ => "",
+    }
+}
+
 fn dispatch(gate: &mut MaslowGate, sentence: &str) -> Reply {
     if let Some(found) = foundation::structural_recall(sentence) {
-        return Reply::Known { decision: found.decision, surface: found.surface };
+        return Reply::Known { decision: found.decision, surface: found.surface, conflict: found.conflict };
     }
     match gate.attempt(sentence, &[3]) {
         Ok(text) if text.starts_with("REFUSE") => Reply::Budget(text),
@@ -179,7 +187,7 @@ fn dispatch(gate: &mut MaslowGate, sentence: &str) -> Reply {
     }
 }
 
-fn process_peak_rss_bytes() -> Option<u64> {
+pub(crate) fn process_peak_rss_bytes() -> Option<u64> {
     #[cfg(target_os = "linux")]
     {
         let text = std::fs::read_to_string("/proc/self/status").ok()?;
