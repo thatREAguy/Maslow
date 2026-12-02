@@ -101,8 +101,11 @@ pub struct MaslowGate {
     extreme_outcomes: Vec<ExtremeOutcome>,
     loaded_checkpoint_id: Option<String>,
     fail_training: bool,
+    fail_next_language: bool,
     language_constructions: u64,
     language_restores: u64,
+    language_forwards: u64,
+    peak_language_parameters: usize,
     language_meta: SpecialistMeta,
     planning_meta: SpecialistMeta,
 }
@@ -122,8 +125,11 @@ impl MaslowGate {
             extreme_outcomes: Vec::new(),
             loaded_checkpoint_id: None,
             fail_training: false,
+            fail_next_language: false,
             language_constructions: 0,
             language_restores: 0,
+            language_forwards: 0,
+            peak_language_parameters: 0,
             language_meta: SpecialistMeta {
                 name: "language",
                 level: 3,
@@ -287,6 +293,23 @@ impl MaslowGate {
 
     pub fn language_constructions(&self) -> u64 {
         self.language_constructions
+    }
+
+    pub fn language_forwards(&self) -> u64 {
+        self.language_forwards
+    }
+
+    pub fn peak_language_parameters(&self) -> usize {
+        self.peak_language_parameters
+    }
+
+    pub fn peak_weight_bytes(&self) -> usize {
+        self.peak_language_parameters * std::mem::size_of::<f32>()
+    }
+
+    /// The next language attempt loads, then fails before the forward. `attempt` still unloads.
+    pub fn fail_next_language(&mut self) {
+        self.fail_next_language = true;
     }
 
     pub fn language_restores(&self) -> u64 {
@@ -911,9 +934,18 @@ impl MaslowGate {
                 ));
             }
             self.activate_language()?;
+            let live = self.active_language_parameters();
+            if live > self.peak_language_parameters {
+                self.peak_language_parameters = live;
+            }
+            if self.fail_next_language {
+                self.fail_next_language = false;
+                anyhow::bail!("language forward failed");
+            }
             self.charge(LOGIT_PROBE_COST, "language forward")?;
             if let Some(lang) = &self.language {
                 activated.push(lang.run(task)?);
+                self.language_forwards += 1;
             }
         }
 

@@ -110,6 +110,32 @@ struct Report {
     facts_stored_from_proposals: u32,
 }
 
+pub struct Structural {
+    pub decision: &'static str,
+    pub surface: String,
+    pub weights_loaded: bool,
+}
+
+/// A sentence the grammar can read. `None` means the sentence is out of grammar and no weights were touched.
+pub fn structural_recall(sentence: &str) -> Option<Structural> {
+    if parse(sentence).is_none() {
+        return None;
+    }
+    let ledger = seed_ledger();
+    let mut residual = ActiveResidual::new(0);
+    let step = serve(&LibrarianBrain, sentence, &ledger, &mut residual);
+    let decision = match step.decision {
+        Decision::Recognized => "recognized",
+        Decision::Reconstructed => "reconstructed",
+        Decision::Qualified => "qualified",
+        Decision::Missing => "missing",
+        Decision::Refused => "refused",
+        Decision::Proposal => "proposal",
+        Decision::BudgetRefusal => "budget",
+    };
+    Some(Structural { decision, surface: step.surface, weights_loaded: step.weights_loaded })
+}
+
 pub fn run(dir: &Path) -> Result<()> {
     let before = watched(dir);
     let authored = seed_ledger();

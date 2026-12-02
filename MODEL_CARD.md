@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.8 foundation harness. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.9 scarcity harness. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** v0.9.4.7 (`maslow local`), pointer weight 0.50. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
@@ -38,14 +38,14 @@ Research use only: study of a budget-aware gate, on-demand specialists, seeded g
 - It does not answer open-domain questions.
 - A retained color is not treated as a verified fact. Mixed evidence can mark a record `contradicted`; a query then misses rather than answering.
 - 99.4% was recorded in the scope files as a research target, not as a measured result. Do not treat any score in those files as a product claim.
-- The planning specialist and the Lawyer brain are stubs. Librarian and Doctor share the v0.10.8 skeleton ledger and do not load the leading reader for a recognized sentence. An unqualified query names each conflict with its context. An eligible part of a contradicted compound is said. A contradicted value is not.
+- The planning specialist and the Lawyer brain are stubs. Librarian and Doctor share the v0.10.8 skeleton ledger and do not load the leading reader for a recognized sentence. v0.10.9 loads the gate's own language specialist only for an out-of-grammar sentence, measures that live model, unloads it, and does not store the proposal. An undersized budget refuses before the load. The v0.9.4.7 reader stays unloaded.
 - Weights are not published yet.
 - The foundation command's peak of 70,235 parameters is a budget reservation, not a loaded model.
-- v0.10.8 checks that conflict reports stay contextual. It does not establish that this coverage is a better compositional score than v0.9.4.7. That comparison has not been measured, so no candidate is promoted.
+- v0.10.9 measures one live gate load. It does not establish that this specialist is a better reader than v0.9.4.7. That comparison has not been measured, so no candidate is promoted.
 
 ## Evaluation
 
-Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.8 passes when two independent denials stay two conflict notes, an eligible attribute is recovered from a contradicted compound, the 3,705 canonical sentences still match, and the locked reader file is unchanged. This card does not invent accuracy metrics.
+Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.9 passes when a familiar sentence loads nothing, an unfamiliar sentence loads a measured specialist and then unloads it, an undersized budget refuses before construction, a failed forward releases the weights, the proposal is not stored, and the locked reader file is unchanged. This card does not invent accuracy metrics.
 
 ## License
 

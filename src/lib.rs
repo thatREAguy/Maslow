@@ -11,5 +11,6 @@ pub mod compiler;
 pub mod acts;
 pub mod measure;
 pub mod foundation;
+pub mod scarcity;
 
 pub use gate::MaslowGate;
