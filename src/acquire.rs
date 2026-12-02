@@ -405,7 +405,7 @@ fn evidence_paths(dir: &Path) -> Vec<PathBuf> {
     paths
 }
 
-fn find_checkpoint(dir: &Path) -> Option<PathBuf> {
+pub(crate) fn find_checkpoint(dir: &Path) -> Option<PathBuf> {
     CANDIDATES.iter().map(|name| dir.join(name)).find(|path| path.is_file())
 }
 

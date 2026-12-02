@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.20 acquisition harness. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.21 scale harness. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** v0.9.4.7 (`maslow local`), pointer weight 0.50. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
@@ -38,14 +38,14 @@ Research use only: study of a budget-aware gate, on-demand specialists, seeded g
 - It does not answer open-domain questions.
 - A retained color is not treated as a verified fact. Mixed evidence can mark a record `contradicted`; a query then misses rather than answering.
 - 99.4% was recorded in the scope files as a research target, not as a measured result. Do not treat any score in those files as a product claim.
-- The planning specialist and the Lawyer brain are stubs. v0.10.20 keeps one ledger for one fact and requires a capability, not a copy of the document, to withdraw a claim. Recall is the answer to `what is sky at day`. Grammar facts and document facts share one family conflict rule. A torn save falls back to the last complete ledger. The trained v0.9.4.7 file is not replaced. 70,235 parameters.
+- The planning specialist and the Lawyer brain are stubs. v0.10.21 attempts ten facts: five through the locked 70,235-parameter reader and five written straight into the ledger. A ledger fact is not counted as a neural reading. The seven v0.10.20 measurements are reported again. Adjudication time is measured and not optimized. The trained v0.9.4.7 file is not replaced.
 - Weights are not published yet.
 - The foundation command's peak of 70,235 parameters is a budget reservation, not a loaded model.
-- v0.10.20 can recall one fact through the query after that fact has been contradicted and then withdrawn by its author. It does not establish that the loaded checkpoint is a better reader than v0.9.4.7. That comparison has not been measured, so no candidate is promoted.
+- v0.10.21 separates reader facts from ledger facts at a scale of ten. It does not establish that the loaded checkpoint is a better reader than v0.9.4.7. That comparison has not been measured, so no candidate is promoted.
 
 ## Evaluation
 
-Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.20 passes when a copied document cannot withdraw a claim, the query returns the fact only while it is consistent, and a torn ledger reloads the previous copy. This card does not invent accuracy metrics.
+Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.21 passes when five ledger facts are recalled without the reader, unverified and contradicted facts are not said, and a copied document cannot withdraw a claim. A neural match count is reported and is not a promotion. This card does not invent accuracy metrics.
 
 ## License
 

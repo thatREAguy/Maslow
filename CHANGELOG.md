@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.21 — 2026-12-02
+
+Ten facts. Five are offered to the locked reader and five are written to the ledger. Those counts stay separate. The seven baseline measurements are reported, and adjudication time is only measured. v0.9.4.7 is not replaced. This is not a 99.4% result.
+
 ## v0.10.20 — 2026-12-02
 
 A copy of a document cannot withdraw a claim. Recall is checked through the query. Grammar facts and document facts share one family conflict rule. A torn ledger falls back to the last complete copy. v0.9.4.7 is not replaced. This is not a 99.4% result.

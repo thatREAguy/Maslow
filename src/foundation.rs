@@ -134,6 +134,10 @@ impl Session {
         Self { ledger: seed_ledger(), asks: 0 }
     }
 
+    pub fn blank() -> Self {
+        Self { ledger: Ledger { records: Vec::new() }, asks: 0 }
+    }
+
     pub fn asks(&self) -> u64 {
         self.asks
     }
@@ -192,6 +196,34 @@ impl Session {
             });
         }
         restamp_slot(&mut self.ledger.records, &key);
+        adjudicate(&mut self.ledger.records);
+        true
+    }
+
+    /// A fact written straight into the ledger. The reader is not asked.
+    pub fn supply_structural(&mut self, sentence: &str) -> bool {
+        let Some(fact) = parse(sentence) else { return false };
+        if fact.relation == "query" {
+            return false;
+        }
+        let present = self.ledger.records.iter().any(|record| {
+            record.entity == fact.entity && record.context == fact.context && record.relation == fact.relation && record.outcome == fact.outcome
+        });
+        if present {
+            return false;
+        }
+        let claim = render(&fact);
+        self.ledger.records.push(Record {
+            entity: fact.entity,
+            context: fact.context,
+            relation: fact.relation,
+            outcome: fact.outcome,
+            standing: "consistent".into(),
+            evidence: vec![claim],
+            sources: vec!["structural".into()],
+            retractions: Vec::new(),
+            seals: Vec::new(),
+        });
         adjudicate(&mut self.ledger.records);
         true
     }
@@ -339,6 +371,15 @@ impl Session {
             .find(|record| record.entity == entity && record.context == context && record.relation == relation && record.outcome == outcome)
             .map(|record| record.evidence.clone())
             .unwrap_or_default()
+    }
+
+    pub fn neural_facts(&self) -> Vec<(String, String, String, String, String)> {
+        self.ledger
+            .records
+            .iter()
+            .filter(|record| record.sources.iter().any(|source| source == "neural"))
+            .map(|record| (record.entity.clone(), record.context.clone(), record.relation.clone(), record.outcome.clone(), record.standing.clone()))
+            .collect()
     }
 
     pub fn neural_state(&self) -> Option<(String, String)> {

@@ -804,6 +804,9 @@ fn main() -> anyhow::Result<()> {
         Some("acquire-reload") => maslow::acquire::reload(std::path::Path::new(".")),
         Some("acquire-cases") => maslow::acquire::cases(std::path::Path::new(".")),
         Some("acquire-life") => maslow::acquire::life(std::path::Path::new(".")),
+        Some("scale") => maslow::scale::run(std::path::Path::new(".")),
+        Some("scale-read") => maslow::scale::read(std::path::Path::new(".")),
+        Some("scale-reload") => maslow::scale::reload(std::path::Path::new(".")),
         Some("acquire-life-step") => {
             let step = std::env::args().nth(2).unwrap_or_default().parse::<u8>().unwrap_or(0);
             maslow::acquire::life_step(std::path::Path::new("."), step)
@@ -882,6 +885,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe acquire-reload");
             println!("  maslow.exe acquire-cases");
             println!("  maslow.exe acquire-life");
+            println!("  maslow.exe scale");
             println!("  maslow.exe serve");
             println!("  maslow.exe learn");
             println!("  maslow.exe learn \"coal appears black by sunset\"");
