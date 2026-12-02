@@ -1,6 +1,6 @@
-//! v0.10.18 acquisition.
-//! A newline is not a new source. Only the original document can withdraw a claim.
-//! Reload of the three cases is a separate process. An existing ledger is continued.
+//! v0.10.19 acquisition.
+//! One ledger carries one fact from the first reading through correction.
+//! Structural steps do not open the reader. A newline is not a new source.
 
 use crate::compiler::LocalModel;
 use crate::foundation::{self, LEADING_PARAMETERS, LEADING_READER};
@@ -12,6 +12,9 @@ use std::path::{Path, PathBuf};
 pub const LEDGER: &str = "maslow_v0118_ledger.json";
 const REPORT: &str = "maslow_v0118_acquire.json";
 const INDEPENDENT: &str = "maslow_independent.txt";
+pub const LIFE_LEDGER: &str = "maslow_v0119_ledger.json";
+const SUPPORT: &[u8] = b"sky is blue at day\n";
+const CONTRADICT: &[u8] = b"sky is green at day\n";
 const SENTENCE: &str = "day sky is blue";
 const CANDIDATES: [&str; 3] = [
     "maslow_v0947_00910001_val.safetensors",
@@ -213,6 +216,151 @@ pub fn cases(dir: &Path) -> Result<()> {
     }
     println!("PASS: three isolated acquisitions held. A reading is not a promotion.");
     println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+pub fn life(dir: &Path) -> Result<()> {
+    let Some(checkpoint) = find_checkpoint(dir) else {
+        anyhow::bail!("no local checkpoint");
+    };
+    let root = dir.join("maslow_v0119_life");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root)?;
+    let stored = root.join(checkpoint.file_name().unwrap());
+    std::fs::copy(&checkpoint, &stored)?;
+    std::fs::write(root.join("support.txt"), SUPPORT)?;
+    std::fs::write(root.join("contradict.txt"), CONTRADICT)?;
+    let exe = std::env::current_exe()?;
+    println!("=== LIFE v0.10.19 ===");
+    println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. One ledger. Seven processes.");
+    run_life(&exe, &root, 1, "unverified", false, "2", "true")?;
+    std::fs::remove_file(&stored)?;
+    if find_checkpoint(&root).is_some() {
+        anyhow::bail!("the checkpoint was still present after the reading");
+    }
+    run_life(&exe, &root, 2, "consistent", true, "0", "false")?;
+    run_life(&exe, &root, 3, "consistent", true, "0", "false")?;
+    run_life(&exe, &root, 4, "contradicted", false, "0", "false")?;
+    run_life(&exe, &root, 5, "contradicted", false, "0", "false")?;
+    run_life(&exe, &root, 6, "consistent", true, "0", "false")?;
+    run_life(&exe, &root, 7, "consistent", true, "0", "false")?;
+    println!("PASS: one fact moved unverified, consistent, contradicted, and consistent again.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+pub fn life_step(dir: &Path, step: u8) -> Result<()> {
+    match step {
+        1 => life_observe(dir),
+        2 => life_support(dir),
+        3 | 5 | 7 => life_recall(dir, step),
+        4 => life_contradict(dir),
+        6 => life_correct(dir),
+        _ => anyhow::bail!("unknown life step {step}"),
+    }
+}
+
+fn run_life(exe: &Path, root: &Path, step: u8, standing: &str, asserted: bool, forwards: &str, loaded: &str) -> Result<()> {
+    let child = std::process::Command::new(exe).arg("acquire-life-step").arg(step.to_string()).current_dir(root).output()?;
+    let text = String::from_utf8_lossy(&child.stdout);
+    println!("{text}");
+    if !child.status.success() {
+        anyhow::bail!("life step {step} failed: {text}{}", String::from_utf8_lossy(&child.stderr));
+    }
+    let wanted = format!("Checkpoint loaded: {loaded}. Forwards {forwards}.");
+    let state = format!("Neural standing: {standing}. Asserted: {asserted}.");
+    if !text.contains(&wanted) || !text.contains(&state) {
+        anyhow::bail!("life step {step}: expected {wanted} {state}");
+    }
+    if asserted && !text.contains("Said: sky is blue at day") {
+        anyhow::bail!("life step {step} did not recall the fact");
+    }
+    if !asserted && text.contains("Said: sky is blue at day") {
+        anyhow::bail!("life step {step} asserted a fact it should have withheld");
+    }
+    Ok(())
+}
+
+fn life_observe(dir: &Path) -> Result<()> {
+    let Some(path) = find_checkpoint(dir) else {
+        anyhow::bail!("no local checkpoint");
+    };
+    let mut gate = MaslowGate::new(100_000);
+    gate.authorize_local_reader()?;
+    gate.begin_reader(&path, LEADING_PARAMETERS)?;
+    gate.charge_reader_forward()?;
+    gate.charge_reader_forward()?;
+    let model = LocalModel::open(&path)?;
+    let reading = model.read(SENTENCE)?;
+    let forwards = reading.forwards;
+    let parameters = reading.parameters;
+    let sky = reading.mapped && reading.entity == "sky" && reading.context == "day" && reading.relation == "is" && reading.outcome == "blue";
+    drop(model);
+    gate.release_language();
+    if parameters != LEADING_PARAMETERS || forwards != 2 || gate.active_language_parameters() != 0 || !sky {
+        anyhow::bail!("the reader did not produce sky is blue at day");
+    }
+    let mut session = foundation::Session::open();
+    if !session.admit_neural("sky", "day", "is", "blue") {
+        anyhow::bail!("the neural observation was not stored");
+    }
+    session.save(&dir.join(LIFE_LEDGER))?;
+    finish_life(1, "unverified", false, forwards, true, "")
+}
+
+fn life_support(dir: &Path) -> Result<()> {
+    let mut session = foundation::Session::load(&dir.join(LIFE_LEDGER))?;
+    let support = std::fs::read(dir.join("support.txt"))?;
+    let admitted = session.note_external(&support);
+    let duplicate = session.note_external(b"sky is blue at day");
+    if !admitted || duplicate {
+        anyhow::bail!("supporting evidence was not deduplicated");
+    }
+    let (standing, surface) = session.neural_state().unwrap_or_else(|| ("absent".into(), String::new()));
+    session.save(&dir.join(LIFE_LEDGER))?;
+    println!("Duplicate document counted: {duplicate}.");
+    finish_life(2, &standing, !surface.is_empty(), 0, false, &surface)
+}
+
+fn life_contradict(dir: &Path) -> Result<()> {
+    let mut session = foundation::Session::load(&dir.join(LIFE_LEDGER))?;
+    if !session.note_external(&std::fs::read(dir.join("contradict.txt"))?) {
+        anyhow::bail!("contradicting evidence was not kept");
+    }
+    let (standing, surface) = session.neural_state().unwrap_or_else(|| ("absent".into(), String::new()));
+    session.save(&dir.join(LIFE_LEDGER))?;
+    finish_life(4, &standing, !surface.is_empty(), 0, false, &surface)
+}
+
+fn life_correct(dir: &Path) -> Result<()> {
+    let mut session = foundation::Session::load(&dir.join(LIFE_LEDGER))?;
+    let third_party = session.note_external(b"retract sky is green at day\n");
+    let withdrawn = session.withdraw(&std::fs::read(dir.join("contradict.txt"))?);
+    if third_party || !withdrawn {
+        anyhow::bail!("a third party retracted the claim, or the author could not withdraw it");
+    }
+    let (standing, surface) = session.neural_state().unwrap_or_else(|| ("absent".into(), String::new()));
+    session.save(&dir.join(LIFE_LEDGER))?;
+    finish_life(6, &standing, !surface.is_empty(), 0, false, &surface)
+}
+
+fn life_recall(dir: &Path, step: u8) -> Result<()> {
+    if step == 7 && find_checkpoint(dir).is_some() {
+        anyhow::bail!("the checkpoint was present at the final recall");
+    }
+    let mut session = foundation::Session::load(&dir.join(LIFE_LEDGER))?;
+    let _ = session.ask("what is sky at day");
+    let (standing, surface) = session.neural_state().unwrap_or_else(|| ("absent".into(), String::new()));
+    finish_life(step, &standing, !surface.is_empty(), 0, false, &surface)
+}
+
+fn finish_life(step: u8, standing: &str, asserted: bool, forwards: u64, loaded: bool, surface: &str) -> Result<()> {
+    println!("=== LIFE {step} v0.10.19 ===");
+    println!("Checkpoint loaded: {loaded}. Forwards {forwards}.");
+    println!("Neural standing: {standing}. Asserted: {asserted}.");
+    if !surface.is_empty() {
+        println!("Said: {surface}");
+    }
     Ok(())
 }
 

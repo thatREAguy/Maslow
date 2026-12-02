@@ -47,3 +47,37 @@ fn reload_refuses_an_unverified_neural_fact_and_says_a_verified_one() {
     let _ = std::fs::remove_dir_all(&verified);
     let _ = std::fs::remove_dir_all(&contradicted);
 }
+
+#[test]
+fn one_fact_changes_standing_across_separate_processes() {
+    let bin = env!("CARGO_BIN_EXE_maslow");
+    let dir = std::env::temp_dir().join(format!("maslow_v0119_life_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut session = maslow::foundation::Session::open();
+    assert!(session.admit_neural("sky", "day", "is", "blue"));
+    session.save(&dir.join(maslow::acquire::LIFE_LEDGER)).unwrap();
+    std::fs::write(dir.join("support.txt"), b"sky is blue at day\n").unwrap();
+    std::fs::write(dir.join("contradict.txt"), b"sky is green at day\n").unwrap();
+    let expect = [
+        ("2", "consistent", "Asserted: true", "0"),
+        ("3", "consistent", "Asserted: true", "0"),
+        ("4", "contradicted", "Asserted: false", "0"),
+        ("5", "contradicted", "Asserted: false", "0"),
+        ("6", "consistent", "Asserted: true", "0"),
+        ("7", "consistent", "Asserted: true", "0"),
+    ];
+    for (step, standing, asserted, forwards) in expect {
+        let child = Command::new(bin).args(["acquire-life-step", step]).current_dir(&dir).output().unwrap();
+        let text = String::from_utf8_lossy(&child.stdout);
+        assert!(child.status.success(), "{text}");
+        assert!(text.contains("Checkpoint loaded: false"), "{text}");
+        assert!(text.contains(&format!("Forwards {forwards}.")), "{text}");
+        assert!(text.contains(&format!("Neural standing: {standing}. {asserted}.")), "{text}");
+        if asserted.ends_with("true") {
+            assert!(text.contains("Said: sky is blue at day"), "{text}");
+        }
+    }
+    assert!(std::fs::read_dir(&dir).unwrap().flatten().all(|entry| entry.path().extension().and_then(|ext| ext.to_str()) != Some("safetensors")));
+    let _ = std::fs::remove_dir_all(&dir);
+}

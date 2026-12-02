@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.19 — 2026-12-02
+
+One ledger carries one fact from an unverified neural reading through support, contradiction, and an author withdrawal. Each stage is a separate process. Structural stages do not open the reader. v0.9.4.7 is not replaced. This is not a 99.4% result.
+
 ## v0.10.18 — 2026-12-02
 
 A trailing newline is not a second source. A different file cannot retract a claim; only the original document can withdraw it. Standing is judged by attribute family, not only by color. Acquire continues an existing ledger. The three case reloads are separate processes. v0.9.4.7 is not replaced. This is not a 99.4% result.

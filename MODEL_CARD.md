@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.18 acquisition harness. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.19 acquisition harness. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** v0.9.4.7 (`maslow local`), pointer weight 0.50. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
@@ -38,14 +38,14 @@ Research use only: study of a budget-aware gate, on-demand specialists, seeded g
 - It does not answer open-domain questions.
 - A retained color is not treated as a verified fact. Mixed evidence can mark a record `contradicted`; a query then misses rather than answering.
 - 99.4% was recorded in the scope files as a research target, not as a measured result. Do not treat any score in those files as a product claim.
-- The planning specialist and the Lawyer brain are stubs. v0.10.18 hashes a document after whitespace is normalized, so a trailing newline is not a new source. Only that same document can withdraw its claim. Conflicts are judged by attribute family. Acquire continues an existing ledger, and the three case reloads are separate processes. The trained v0.9.4.7 file is not replaced. 70,235 parameters.
+- The planning specialist and the Lawyer brain are stubs. v0.10.19 keeps one ledger for one fact: unverified, then consistent, then contradicted, then consistent again after the contradicting document withdraws itself. Restarts are separate processes and do not open the reader. The trained v0.9.4.7 file is not replaced. 70,235 parameters.
 - Weights are not published yet.
 - The foundation command's peak of 70,235 parameters is a budget reservation, not a loaded model.
-- v0.10.18 can recall one fact whose retained evidence still agrees, and it can withhold a fact whose retained evidence still conflicts. It does not establish that the loaded checkpoint is a better reader than v0.9.4.7. That comparison has not been measured, so no candidate is promoted.
+- v0.10.19 can recall one fact after that fact has been contradicted and then withdrawn by its own document. It does not establish that the loaded checkpoint is a better reader than v0.9.4.7. That comparison has not been measured, so no candidate is promoted.
 
 ## Evaluation
 
-Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.18 passes when a trailing newline adds no source, a third-party retraction is ignored, the original document can withdraw its own claim, and a second acquire keeps the existing ledger. This card does not invent accuracy metrics.
+Evaluation is the locked protocol in `cargo test` and the corresponding `SCOPE_v*.md` file. A command passes when that protocol holds. v0.10.19 passes when one fact is unverified, then said, then withheld, then said again, and the restarts do not open the reader. This card does not invent accuracy metrics.
 
 ## License
 
