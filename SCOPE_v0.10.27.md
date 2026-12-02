@@ -18,3 +18,22 @@ The facts are stored separately. `oak holds kettle blocks river` is not supplied
 - A witness then makes the labeled reading consistent. Reload says `sky is blue at day` with the checkpoint removed and forwards 0.
 
 This does not establish general paraphrase or an arbitrary number of hops. The walk stops at six, and only `holds`, `blocks`, and `follows` are links.
+
+## Measured
+
+Live run on the trained v0.9.4.7 checkpoint, after `f6354e9`. 111 library tests, 2 restart tests, 12 allocation tests, and the scale test passed. The reader file was not replaced.
+
+| Check | Result |
+|---|---|
+| Unseen `when dawn the oak feels hot` | stored 0, admitted false, mapped true |
+| Broken `river follows lamp` | steps 3 refused, steps 4 refused |
+| steps 2, 3, 4, 5 | `bell; river`, `lamp`, `bell`, missing |
+| steps hot 2, 3, 4 | refused, `lamp`, missing |
+| Structural forwards | 0 |
+| Neural forwards | 4 |
+| Tight budget | refused before the file was opened |
+| Labeled `day sky is blue` | mapped, then consistent, said `sky is blue at day` |
+| Reload | checkpoint not loaded, forwards 0, steps 4 still `bell` |
+
+`mapped true` on the unseen sentence means the classifier emitted an in-vocabulary skeleton. Those fields were not printed and were not scored. It is not evidence that the sentence was understood. The reading was not admitted.
+

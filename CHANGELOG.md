@@ -9,7 +9,7 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 ## v0.10.27 — 2026-12-02
 
-Separate facts can be walked two, three, and four steps. A broken link is refused instead of skipped. The reader opens only when the grammar does not apply, and an unseen paraphrase is not admitted. This is not a 99.4% result.
+Separate facts can be walked two, three, and four steps. A broken link is refused instead of skipped. The reader opens only when the grammar does not apply, and an unseen paraphrase is not admitted. The live run mapped that unseen sentence and still refused to store it. The fields were not scored. This is not a 99.4% result.
 
 ## v0.10.26 — 2026-12-02
 
