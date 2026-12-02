@@ -1,6 +1,6 @@
 # Changelog
 
-Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package version in `Cargo.toml` is `0.1.0`. That package version is separate from the research milestone versions listed below (v0.9.x and earlier). Dates below are the lock-commit dates in this repository.
+Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package version in `Cargo.toml` is `0.1.0`. That package version is separate from the research milestone versions listed below (v0.10.x, v0.9.x, and earlier). Dates below are the lock-commit dates in this repository.
 
 ## Unreleased
 
@@ -122,6 +122,146 @@ Deployment targets for active neural scarcity. Persistent reference (not an achi
 ## v0.10.0 — 2026-12-01
 
 Language Expansion Foundation. Synthetic compositional data, reconstructive skeletons, active-parameter tracking under the gate, BrainFramework routing, parallel candidate training, and an expanded evaluation protocol. v0.9.4.7 remains the sole leading neural reader. No candidate is promoted in this lock. This is not a frontier claim.
+
+## v0.9.12.4 — 2026-12-01
+
+Shift off a saturated field. `maslow shift` continues `maslow_v09122_reader.safetensors`. A field already at its baseline ceiling is not an objective; the objective is the sum of the fields that are still short. Authority requires that sum to rise and every field to hold. A step that improves the total while dropping a field is written to `maslow_v09124_lesson.safetensors`, which is not a checkpoint and has no authority. Same 70,235 parameters. No fact is stored. Earlier readers are not replaced.
+
+## v0.9.12.3 — 2026-12-01
+
+Questions, with the other operations kept. `maslow questions` continues `maslow_v09122_reader.safetensors`. Question words are the lesson; every batch also rehearses an assertion and its negation. A checkpoint is kept only when the validation question count rises and assert, negate, entity, context, and value do not fall. A step that raises the question count by giving up another field is written to `maslow_v09123_lesson.safetensors`, which is not a checkpoint and has no authority. No fact is stored.
+
+## v0.9.12.2 — 2026-12-01
+
+Contrast the operation. `maslow contrast` continues `maslow_v09121_reader.safetensors`. Each lesson pair is an assertion and a negation with the same entity, context, and value; only the operation cue changes. A failed lesson spends its steps and receives no checkpoint, and it does not forbid another lesson. The checkpoint is kept only when the validation operation count rises and entity, context, and value do not fall. No fact is stored.
+
+## v0.9.12.1 — 2026-12-01
+
+Local reader, existing operation cue. `maslow localcue` uses the v0.9.4.7 local configuration and writes only `maslow_v09121_*`. `loss_operation` trains the existing operation pointer on the template's literal cue. Validation wording chooses the seed. Field scores are measured after the chosen checkpoint is restored. A score is not a promotion.
+
+## v0.9.12 — 2026-12-01
+
+Broader role reading. The v0.9.11 reader stays in service. `maslow breadth` trains a separate candidate. Validation wording chooses the checkpoint. Held-out wording, including `coal appears not black by sunset`, does not. Sentences longer than 32 bytes are omitted, not truncated. A score is not a promotion.
+
+## v0.9.11.3 — 2026-12-01
+
+Account for the attempt. A reader training attempt spends the steps it actually ran. If the checkpoint is not accepted, the failure is written to the experience file and the weights are not kept. A sentence the grammar already parses uses the same admission as `serve`. An uncertain neural reading still cannot write. Same 70,235-parameter reader.
+
+## v0.9.11.2 — 2026-12-01
+
+Authorize, then read. A reader turn is refused until the gate can pay for one checkpoint load and one forward; that check does not open the file. Training is refused until the learning budget can cover the step cap. `learn SENTENCE` and `serve SENTENCE` use that path. `serve` does not train.
+
+## v0.9.11.1 — 2026-12-01
+
+Committed reader. A checkpoint is accepted only when its tensors load, its shapes match, and the gate's experience id matches the file. The final file is replaced only when that record is committed. Structural recall does not open the checkpoint. An assertion is the only reading that can be stored, and only after the existing record check. `learn` accepts a sentence; with no sentence it still demonstrates `coal appears black by sunset`.
+
+## v0.9.11 — 2026-12-01
+
+One trained reading. `coal appears black by sunset` is not a structural sentence; the command restores the existing 70,235-parameter role reader, accepts the reading only when the entity, context, and color are words in the sentence, and writes one ledger fact. `what sunset coal` is then answered from that fact without loading the reader. An entered fact is left in place when verification rebuilds seeded evidence.
+
+## v0.9.10.3 — 2026-12-01
+
+One memory reading. Current working-set samples and the process high-water mark both come from `src/measure.rs`. No new parameters and no new training.
+
+## v0.9.10.2 — 2026-12-01
+
+Restore, provenance, and a measured request. An unresolved sentence restores `maslow_language.safetensors` when that file is a checkpoint; a missing or unreadable file is a refusal. A retrieved answer says `entered`, `seeded`, or `verified` from the record's provenance. The serve report records elapsed time, completed requests, refusals, constructions, restores, and peak resident memory.
+
+## v0.9.10.1 — 2026-12-01
+
+Enter a fact, then ask in other words. Commands: `maslow serve` and `maslow serve "coal holds black night"`. An assertion of a new color is written to the same ledger, with provenance `entered`. A restart can retrieve it with another supported phrasing. An existing contradicted key is not overwritten.
+
+## v0.9.10 — 2026-12-01
+
+One request path. Command: `maslow serve`. A sentence is read by the structural binder; if that binder does not know it, the existing grammar is tried. A query that binds is retrieved from the ledger and spoken by the existing reconstruction. An assertion is not an answer. A sentence neither reader knows is given to the gate. The gate refuses, because no trained reader is registered, and it does not load weights.
+
+## v0.9.9.9 — 2026-12-01
+
+Structure before classification. The operator, entity, context, and color are read from the words before any classification. A sentence that binds is kept without loading weights. An unfamiliar or ambiguous cue is refused. The ledger is not read. Command: `maslow reader`.
+
+## v0.9.9.8 — 2026-12-01
+
+The operator must already mean something. The action comes from an established operator. Unfamiliar operators are refused even when the reader's operation head matches the label. Known-operator sentences choose the checkpoint. No larger corpus.
+
+## v0.9.9.7 — 2026-12-01
+
+One frame, a held-out cue. An assertion and a negation use `{entity} {cue} {value} {context}`. A query uses `{cue} {entity} {context}`. Training, validation, and the held-out split change the cue word and nothing else.
+
+## v0.9.9.6 — 2026-12-01
+
+A refusal does not read the label. A refusal uses only the sentence and the prediction, not the labeled operation. The report separates correct, refused, and kept but wrong.
+
+## v0.9.9.5 — 2026-12-01
+
+The value is not the intent. Intent chooses the action. Entity and context choose the key. A query keeps an absent value even when the value head names a color. A question read as an assertion is refused.
+
+## v0.9.9.4 — 2026-12-01
+
+The request is not the content. The operation head keeps the contextual register from v0.9.4.7; its attention is moved off positions already claimed by the entity, context, and value registers. Validation is scored every 10 optimizer steps.
+
+## v0.9.9.3 — 2026-12-01
+
+An equal vote for each operation. Each training batch rotates through assertion, query, and negation. The checkpoint is the best macro-average of the three complete-record rates.
+
+## v0.9.9.2 — 2026-12-01
+
+One unseen form for each operation. Validation wording is held out of training separately for an assertion, a negation, and a query. The final split does not choose the checkpoint.
+
+## v0.9.9.1 — 2026-12-01
+
+A validation label must be trained. v0.9.9 is a negative result, not a reader. Validation is now one unseen wording form. Day, night, clouds, and sunset all occur in training. An existing ledger must be unchanged, not absent.
+
+## v0.9.9 — 2026-12-01
+
+Stage-1 reader. Command: `maslow reader`. The same 70,235-parameter block, at pointer weight 0.50, reads unfamiliar wording. It does not replace v0.9.4.7. A score on a new corpus is not a promotion.
+
+## v0.9.8.1 — 2026-12-01
+
+Join accounting. The successful pair is read once. A walk with no authorized pair can still hold; its report says nothing was joined.
+
+## v0.9.8 — 2026-12-01
+
+Join two authorized records. A color and an action are joined only when each record is already authorized for the same subject and context. The joined sentence is printed, not written back into either ledger. No weights are loaded.
+
+## v0.9.7.2 — 2026-12-01
+
+A malformed action is refused on reload. The action file contains two records that look admissible but do not match their keys. The restarted load refuses both before checking a template.
+
+## v0.9.7.1 — 2026-12-01
+
+Action path, measured. The action command does not open the color ledger. A retained action is spoken only when its stored subject, context, and relation match the lookup key. Parses, lookups, validations, forwards, and each refusal kind are counted when that operation happens.
+
+## v0.9.7 — 2026-12-01
+
+One action, still not a composition. An action is a separate record: one subject, the relation `performs`, one context, one verb. Two records are never joined into one sentence. The color ledger is not read or written.
+
+## v0.9.6.1 — 2026-12-01
+
+Surface protocol, no second reconstruction path. `reply` and `maslow reconstruct` are removed. `request` remains the only sentence pipeline. `surfaces` prints PASS only when the ledger is unchanged, every record is counted once, a refused record adds no sentence, and the validation count came from the existing templates.
+
+## v0.9.6 — 2026-12-01
+
+Broader reconstruction from the existing grammar. `surfaces` speaks one retained value through the assert templates the grammar already owns. Inconsistent evidence is refused as stale. A consistent value none of the templates can say is refused as unspoken.
+
+## v0.9.5.7 — 2026-12-01
+
+Series lock. The v0.9.5 request path ends here. Reload uses the saved key. A record that is no longer consistent is stale. A consistent value the grammar cannot say is unspoken. Those are not the same refusal.
+
+## v0.9.5.6 — 2026-12-01
+
+Authorized is not reconstructed. A historically eligible key is authorized when the current ledger record is still `consistent`. Authorization is not an answer. The fresh sentence is returned only when that record passes the same clause contract used at admission.
+
+## v0.9.5.5 — 2026-12-01
+
+A saved admission is not current evidence. `request load` opens the ledger once and looks up each historically eligible key. The admission authorizes an answer only while that record is still `consistent`.
+
+## v0.9.5.4 — 2026-12-01
+
+One read. `admit` reads the ledger once and keeps the validated value on the record. The reply is filled from that record. `request` admits the batch from one snapshot.
+
+## v0.9.5.3 — 2026-12-01
+
+One request path. `request`, `reconstruct`, and `recall` call one function, `admit`. The reconstructed sentence is not stored. The reader stays dormant. No checkpoint is opened.
 
 ## v0.9.5.2 — 2026-12-01
 
