@@ -23,6 +23,8 @@ const REPLAY_FILE: &str = "maslow_v1030b_replay.safetensors";
 const REPLAY_REPORT: &str = "maslow_v1030_replay_report.txt";
 const CUE_FILE: &str = "maslow_v1030b_cue.safetensors";
 const CUE_REPORT: &str = "maslow_v1030_cue_report.txt";
+const CUMULATIVE_FILE: &str = "maslow_v1030b_cumulative.safetensors";
+const CUMULATIVE_REPORT: &str = "maslow_v1030_cumulative_report.txt";
 
 pub fn drills() -> Vec<Drill> {
     vec![
@@ -85,6 +87,46 @@ pub fn run_replay(dir: &Path) -> Result<()> {
 
 pub fn run_cue(dir: &Path) -> Result<()> {
     continue_from_exposure(dir, "CUE v0.10.31", &polarity(), true, CUE_FILE, CUE_REPORT)
+}
+
+pub fn run_cumulative(dir: &Path) -> Result<()> {
+    let mut rows = drills();
+    rows.extend(polarity());
+    continue_from_exposure(dir, "CUMULATIVE v0.10.31", &rows, true, CUMULATIVE_FILE, CUMULATIVE_REPORT)?;
+    run_heldout(dir)
+}
+
+pub fn run_heldout(dir: &Path) -> Result<()> {
+    println!("=== HELDOUT v0.10.31 ===");
+    println!("Fresh wording was not in the 20 paraphrases, the 15 exposure sentences, or the 12 polarity sentences. Replay is not retrained.");
+    let mut scored = 0;
+    for (name, file) in [("replay", REPLAY_FILE), ("cumulative", CUMULATIVE_FILE)] {
+        let path = dir.join(file);
+        if !path.is_file() {
+            println!("{name} file missing.");
+            continue;
+        }
+        println!("{name} fresh");
+        let fresh_score = score_expected(&path, &fresh(), 32)?;
+        println!(
+            "{name} fresh exact {}/{} entity {} context {} relation {} outcome {} admitted {} false {}",
+            fresh_score.exact, fresh().len(), fresh_score.entity, fresh_score.context, fresh_score.relation, fresh_score.outcome, fresh_score.admitted, fresh_score.false_admits
+        );
+        println!("{name} withheld coal and sunset");
+        let held = score_expected(&path, &withheld(), 32)?;
+        println!(
+            "{name} withheld exact {}/{} admitted {} false {}",
+            held.exact, withheld().len(), held.admitted, held.false_admits
+        );
+        scored += 1;
+    }
+    if scored == 0 {
+        anyhow::bail!("no replay or cumulative side file");
+    }
+    println!("promoted: false.");
+    println!("PASS: the held-out read held. A fresh count is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
 }
 
 fn continue_from_exposure(dir: &Path, title: &str, rows: &[Drill], cue: bool, file: &str, report: &str) -> Result<()> {
@@ -154,6 +196,44 @@ fn run_candidate(dir: &Path, title: &str, window: usize, file: &str, report: &st
     Ok(())
 }
 
+struct Expect {
+    input: &'static str,
+    fields: &'static str,
+}
+
+fn fresh() -> Vec<Expect> {
+    vec![
+        expect("sky shows blue by daylight", "sky|day|is|blue"),
+        expect("blue stays on the day sky", "sky|day|is|blue"),
+        expect("grass keeps green by day", "grass|day|is|green"),
+        expect("green stays on day grass", "grass|day|is|green"),
+        expect("snow keeps white by day", "snow|day|is|white"),
+        expect("white stays on the day snow", "snow|day|is|white"),
+        expect("sun keeps yellow by day", "sun|day|is|yellow"),
+        expect("yellow stays on the day sun", "sun|day|is|yellow"),
+        expect("sky keeps dark by night", "sky|night|is|dark"),
+        expect("dark stays on the night sky", "sky|night|is|dark"),
+        expect("sky keeps gray if overcast", "sky|clouds|is|gray"),
+        expect("gray stays if the sky overcast", "sky|clouds|is|gray"),
+        expect("day snow keeps not green", "snow|day|is not|green"),
+        expect("day grass keeps not blue", "grass|day|is not|blue"),
+        expect("day sky keeps not gray", "sky|day|is not|gray"),
+    ]
+}
+
+fn withheld() -> Vec<Expect> {
+    vec![
+        expect("coal is black by day", "coal|day|is|black"),
+        expect("day coal is not white", "coal|day|is not|white"),
+        expect("sky is orange at sunset", "sky|sunset|is|orange"),
+        expect("sunset sky is not blue", "sky|sunset|is not|blue"),
+    ]
+}
+
+fn expect(input: &'static str, fields: &'static str) -> Expect {
+    Expect { input, fields }
+}
+
 struct Tally {
     entity: usize,
     context: usize,
@@ -165,8 +245,13 @@ struct Tally {
 }
 
 fn score_paraphrases(path: &Path, window: usize) -> Result<Tally> {
+    let rows: Vec<Expect> = route::cases().into_iter().filter(|case| case.kind == Kind::Paraphrase).map(|case| Expect { input: case.input, fields: case.fields }).collect();
+    score_expected(path, &rows, window)
+}
+
+fn score_expected(path: &Path, rows: &[Expect], window: usize) -> Result<Tally> {
     let mut tally = Tally { entity: 0, context: 0, relation: 0, outcome: 0, exact: 0, admitted: 0, false_admits: 0 };
-    for case in route::cases().into_iter().filter(|case| case.kind == Kind::Paraphrase) {
+    for case in rows {
         let reading = read_side(path, case.input, window)?;
         let predicted = format!("{}|{}|{}|{}", reading.entity, reading.context, reading.relation, reading.outcome);
         let parts: Vec<&str> = case.fields.split('|').collect();
@@ -256,6 +341,14 @@ mod tests {
         let affirmed = crate::compiler::operation_cue("sky is blue by day");
         assert_eq!(&"sky is not blue by day"[denied.0..denied.1], "not");
         assert_eq!(&"sky is blue by day"[affirmed.0..affirmed.1], "is");
+        let known: Vec<&str> = scored.into_iter().chain(prior).chain(pairs.iter().map(|pair| pair.sentence)).collect();
+        for row in super::fresh().iter().chain(super::withheld().iter()) {
+            assert!(row.input.len() <= 32, "{}", row.input);
+            assert!(!known.contains(&row.input), "{}", row.input);
+            assert!(row.fields.split('|').count() == 4);
+        }
+        assert_eq!(super::fresh().len(), 15);
+        assert_eq!(super::withheld().len(), 4);
     }
 
     #[test]

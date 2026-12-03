@@ -70,5 +70,14 @@ The false admission is `the sky looks blue while the day lasts`, predicted `[sky
 
 Cue used the same 12 polarity sentences as the polarity run and pointed role 0 at `not`, or at `is` when `not` is absent. Relation stayed at 7/20. Exact stayed at 4/20. Assertions were still read as `is not`. Pointing at the operation word, without replaying the exposure sentences, did not correct the negation bias. A wrong reading at 0.970 was withheld because its outcome was `none`.
 
+Replay is the strongest side file so far. It is not the leading reader.
+
+## Next, not scored
+
+`cumulative` starts from the same exposure file, uses the same 15 exposure sentences and 12 polarity sentences as replay, and adds the operation cue. Steps stay at 20. Parameters stay at 70,235. The window stays at 32.
+
+`heldout` does not train. It scores the replay file and, once it exists, the cumulative file on 15 fresh wordings. Those sentences are not the 20 paraphrases and not the training sentences. Four coal and sunset sentences are reported separately because those facts were never in the original training list. A count on either set is not a promotion.
+
+
 
 

@@ -825,6 +825,8 @@ fn main() -> anyhow::Result<()> {
         Some("polarity") => maslow::ladder::run_polarity(std::path::Path::new(".")),
         Some("replay") => maslow::ladder::run_replay(std::path::Path::new(".")),
         Some("cue") => maslow::ladder::run_cue(std::path::Path::new(".")),
+        Some("cumulative") => maslow::ladder::run_cumulative(std::path::Path::new(".")),
+        Some("heldout") => maslow::ladder::run_heldout(std::path::Path::new(".")),
         Some("acquire-life-step") => {
             let step = std::env::args().nth(2).unwrap_or_default().parse::<u8>().unwrap_or(0);
             maslow::acquire::life_step(std::path::Path::new("."), step)
