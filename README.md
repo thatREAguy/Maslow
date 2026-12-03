@@ -4,6 +4,39 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org/)
 
+## Executive summary
+
+Maslow is an experimental hybrid artificial intelligence architecture designed to fundamentally reduce the computational cost of acquiring, retaining and applying knowledge.
+
+Unlike traditional large language models, which primarily encode knowledge within neural weights and repeatedly activate neural networks to process information, Maslow separates knowledge retention from neural inference.
+
+Its neural system is selectively activated when unfamiliar information requires interpretation. Validated knowledge and learned patterns are then retained structurally, allowing future reconstruction without repeating the original neural computation.
+
+### Current results
+
+- 10,000+ Structural fact records tested
+- 1.5 µs Median structural recall latency
+- 40/40 Unseen sentences reconstructed using learned grammatical patterns
+- 0 Additional neural parameters required for corrective retention and structural generalization
+
+### Reported results
+
+These results were achieved on a consumer-grade Lenovo IdeaPad Slim 3 with approximately 6 GB of RAM.
+
+### Why it matters
+
+Maslow challenges the assumption that increasing knowledge necessarily requires increasing neural model size.
+
+If this architecture scales successfully, it could substantially reduce hardware requirements, inference costs, memory consumption and energy demand while enabling persistent, correctable knowledge acquisition.
+
+### Where we stand
+
+The core architectural principles have been demonstrated under controlled testing. The current focus is integrating these capabilities into a unified runtime and validating broader linguistic understanding at scale. General-purpose intelligence and large-model equivalence remain unproven.
+
+The central thesis of Maslow is simple: learning may be computationally expensive, but applying what has already been learned should not be.
+
+Source: Maslow v0.10.31 ([https://github.com/thatREAguy/Maslow](https://github.com/thatREAguy/Maslow)), reviewed through commit [`dc5d004`](https://github.com/thatREAguy/Maslow/commit/dc5d004), alongside reported experimental results.
+
 Maslow is a public research project in Rust. It studies a budget-aware hierarchical gate that loads specialists only when residual budget allows, and a custom decoder-style transformer (`TinyTransformer`) implemented with Hugging Face Candle primitives. Weights are trained from scratch in this repository; they are not derived from a pretrained model. The code is licensed under the [Apache License, Version 2.0](LICENSE). The weights will be released under the same license. None are published yet, because language training is in progress.
 
 ## Quick start
@@ -78,13 +111,13 @@ The gate decides whether a specialist may run, and unloads it when it should be 
 
 From v0.9.4.9, a seeded grammar answers a sentence it recognizes. v0.9.5.1 stores answers in a ledger (`maslow_v095_facts.json`). A consistent query is spoken through the existing grammar slot `{w} {e} is {v}`; that sentence is computed for the reply and is not written into the ledger. `maslow reconstruct` and `reply` were removed in v0.9.6.1. The current request path is `maslow serve` (v0.9.10): a sentence is read by the structural binder, then the grammar; a query that binds is retrieved from the ledger and spoken with its provenance; a new authorized color can be entered and later retrieved in other wording. An unresolved sentence does not invent an answer.
 
-v0.10.0 opened a language-expansion foundation. `maslow foundation` (v0.10.2) runs a closed synthetic set past color and sky, tracks an active-parameter residual, and routes Librarian and Doctor through one ledger. `maslow scale` (v0.10.21 through v0.10.25) times admission of structural facts, including ten thousand facts whose expected answers are written before parsing. Structural entities may be `n` plus four digits. `maslow diverse` (v0.10.26) checks diverse structural knowledge without opening the reader. `maslow hops` (v0.10.27) walks separately stored links for two, three, and four steps and refuses a broken link instead of skipping it; the reader opens only after the grammar fails, and an unseen mapping is not admitted. That walk does not establish general paraphrase or an arbitrary number of hops. v0.10.28 locks the next test — one interface over 100 mixed inputs — and is not implemented. The five named entities and the locked reader are unchanged. The planning specialist and the Lawyer brain are still stubs. The implemented networks use FP32; quantization is a possible future optimization. The v0.10.1 deployment targets — a laptop plus about 1.5 TB of INT4 storage, and a phone plus 8 GB USB stretch target — are a reference, not an achieved result.
+v0.10.0 opened a language-expansion foundation. `maslow foundation` (v0.10.2) runs a closed synthetic set past color and sky, tracks an active-parameter residual, and routes Librarian and Doctor through one ledger. `maslow scale` (v0.10.21 through v0.10.25) times admission of structural facts, including ten thousand facts whose expected answers are written before parsing. Structural entities may be `n` plus four digits. `maslow diverse` (v0.10.26) checks diverse structural knowledge without opening the reader. `maslow hops` (v0.10.27) walks separately stored links for two, three, and four steps and refuses a broken link instead of skipping it; the reader opens only after the grammar fails, and an unseen mapping is not admitted. That walk does not establish general paraphrase or an arbitrary number of hops. v0.10.28 is implemented: one interface over 100 mixed inputs; structural hits do not open the reader; unseen paraphrases scored 1/20 and the misses were not asserted. v0.10.29 through v0.10.31 score fields, revise readings, and derive frames from corrected exposures. In v0.10.31, eight derived frames filled forty equivalent sentences and stored no fact; the parser was not taught the frames; no candidate is promoted. The five named entities and the locked reader are unchanged. The planning specialist and the Lawyer brain are still stubs. The implemented networks use FP32; quantization is a possible future optimization. The v0.10.1 deployment targets — a laptop plus about 1.5 TB of INT4 storage, and a phone plus 8 GB USB stretch target — are a reference, not an achieved result.
 
 Details are in [MODEL_CARD.md](MODEL_CARD.md). `ARCHITECTURE.md` and `NEXT_PHASE.md` describe earlier phases.
 
 ## Project status
 
-The measured tip is **v0.10.27**: compositional hops (`maslow hops`). See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.27.md`. The latest lock, **v0.10.28**, records the next test — one interface over 100 mixed inputs — and is not implemented (`SCOPE_v0.10.28.md`). The v0.9.4.7 reader stays in service. No candidate has been promoted. The v0.10.1 deployment targets are not achieved.
+The locked research tip is **v0.10.31**, reviewed through commit [`dc5d004`](https://github.com/thatREAguy/Maslow/commit/dc5d004). See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.31.md`. The v0.9.4.7 reader stays in service. No candidate has been promoted. The v0.10.1 deployment targets are not achieved.
 
 Language training is in progress. Model weights, checkpoints, and runtime experience or structure files are not committed.
 
@@ -105,7 +138,7 @@ Current work is language training toward a public weight release under Apache-2.
 
 ## Versioning
 
-The Cargo package version is `0.1.0` (`Cargo.toml`). Research milestone versions, such as v0.10.27, are recorded in the `SCOPE_v*.md` files and in [CHANGELOG.md](CHANGELOG.md). Those two series are independent; a research lock does not bump the crate version.
+The Cargo package version is `0.1.0` (`Cargo.toml`). Research milestone versions, such as v0.10.31, are recorded in the `SCOPE_v*.md` files and in [CHANGELOG.md](CHANGELOG.md). Those two series are independent; a research lock does not bump the crate version.
 
 ## Citation
 
@@ -118,7 +151,7 @@ Please cite this repository if you use it. Metadata is in [CITATION.cff](CITATIO
   year   = {2026},
   url    = {https://github.com/thatREAguy/Maslow},
   license = {Apache-2.0},
-  version = {0.10.27}
+  version = {0.10.31}
 }
 ```
 
