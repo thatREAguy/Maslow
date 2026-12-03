@@ -50,15 +50,25 @@ The exposure file was unchanged. The leading checkpoint was not opened.
 
 The extra exact reading is a negation. The assertion that had been exact, `grass looks green during the day`, became `is not`. Relation went down. Context and entity each lost a point. One wrong reading reached 0.935 and was still withheld, because its outcome was `none` and an empty outcome is not a mapped fact. The pairs taught negation strongly enough to damage the exposure result. This is not a promotion.
 
-## Next, not scored
+## Replay and cue, measured
 
-Two continuations start from the exposure file. They do not open the leading checkpoint, and they do not include each other's change.
+Both started from the exposure file. Neither opened the leading checkpoint. The exposure file was unchanged. 70,235 parameters. Window 32. 20 steps.
 
-| Command | The only change |
-|---|---|
-| `replay` | The 15 exposure sentences are trained again with the 12 polarity sentences. The operation pointer is not added. |
-| `cue` | The same 12 polarity sentences as the polarity run. Role 0 is pointed at `not`, or at `is` when `not` is absent. The 15 exposure sentences are not added. |
+| Check | Exposure | Polarity | Replay | Cue |
+|---|---|---|---|---|
+| Entity | 19/20 | 17/20 | 17/20 | 18/20 |
+| Context | 20/20 | 19/20 | 18/20 | 19/20 |
+| Relation | 8/20 | 7/20 | 13/20 | 7/20 |
+| Outcome | 11/20 | 11/20 | 13/20 | 11/20 |
+| Exact | 3/20 | 4/20 | 7/20 | 4/20 |
+| Admitted | 0 | 0 | 3 | 0 |
+| False admissions | 0 | 0 | 1 | 0 |
 
-`pointer_nll` still supervises entity, context, and outcome only. `pointer_cue` is the existing operation pointer, and the polarity run did not call it. Both commands stay at 70,235 parameters and 32 bytes.
+Replay is the change that moved relation and outcome. It trained the 15 exposure sentences again with the 12 polarity sentences and did not add the operation pointer. Six of the seven exact readings are assertions. One negation was exact. Context fell from 20/20 to 18/20.
+
+The false admission is `the sky looks blue while the day lasts`, predicted `[sky|day|is|white]` at 0.918. Entity, context, and relation were right. The color was wrong, and the 0.90 rule stored it. Two other admissions were exact. A higher relation count with one false admission is not a promotion.
+
+Cue used the same 12 polarity sentences as the polarity run and pointed role 0 at `not`, or at `is` when `not` is absent. Relation stayed at 7/20. Exact stayed at 4/20. Assertions were still read as `is not`. Pointing at the operation word, without replaying the exposure sentences, did not correct the negation bias. A wrong reading at 0.970 was withheld because its outcome was `none`.
+
 
 
