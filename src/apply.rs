@@ -1,0 +1,495 @@
+//! v0.10.36 shared applicator.
+//! Two supplied rules use one binder. The binder does not name the materials.
+//! A conclusion is not stored. The reader is not opened.
+
+use crate::foundation::{canonical_document, BoundClaim, Session, LEADING_PARAMETERS, LEADING_READER};
+use anyhow::{bail, Result};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+const RULES: &str = "maslow_v0136_rules.json";
+const BEFORE: &str = "maslow_v0136_before.json";
+const AFTER: &str = "maslow_v0136_after.json";
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Bundle {
+    patterns: Vec<Pattern>,
+    rules: Vec<Rule>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Pattern {
+    form: Vec<String>,
+    relation: String,
+    entity: String,
+    outcome: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Rule {
+    name: String,
+    supplied: bool,
+    when: Vec<Clause>,
+    permit: usize,
+    block: Clause,
+    subject: String,
+    emit: String,
+    then_emit: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Clause {
+    relation: String,
+    entity: Pat,
+    outcome: Pat,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+enum Pat {
+    Lit(String),
+    Var(String),
+    Pair(String, String),
+}
+
+struct Fact {
+    entity: String,
+    relation: String,
+    outcome: String,
+    live: usize,
+}
+
+#[derive(Clone, Debug)]
+struct Outcome {
+    rule: String,
+    paths: Vec<String>,
+    then: Vec<String>,
+    refused: Vec<String>,
+    undetermined: Vec<String>,
+}
+
+pub fn run(dir: &Path) -> Result<()> {
+    let root = dir.join("maslow_v0136_apply");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root)?;
+    let exe = std::env::current_exe()?;
+    println!("=== APPLY v0.10.36 ===");
+    println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. This command does not open that reader.");
+    let read = spawn(&exe, &root, "apply-read")?;
+    println!("{read}");
+    if !read.contains("PASS: the apply read held.") {
+        bail!("apply read did not hold");
+    }
+    let reload = spawn(&exe, &root, "apply-reload")?;
+    println!("{reload}");
+    if !reload.contains("PASS: the apply reload held.") || !reload.contains("Checkpoint loaded: false. Forwards 0.") {
+        bail!("apply reload did not hold");
+    }
+    println!("PASS: the apply protocol held. A shared binder is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+pub fn read(dir: &Path) -> Result<()> {
+    let bundle = supplied_bundle();
+    save_bundle(&dir.join(RULES), &bundle)?;
+    let mut session = Session::blank();
+    if session.note_external(b"copper conducts electricity").is_some() || session.note_external(b"iron holds heat").is_some() || session.record_count() != 0 {
+        bail!("the grammar acquired a bound sentence");
+    }
+    let copper = drive(&mut session, &bundle.patterns)?;
+    let full = evaluate(&session, &bundle.rules)?;
+    if !same(&full, "conductivity", &[PATH_A], &[CIRCUIT_A], &["object-d"], &["object-e"]) || !same(&full, "heat", &[PATH_F], &[THEN_F], &["object-g"], &[]) || cross_fire(&full) || stored(&session, &full) {
+        bail!("the shared binder did not keep the two rules apart: {}", show(&full));
+    }
+    session.save(&dir.join(BEFORE))?;
+    if !session.withdraw(COPPER_2, &copper) {
+        bail!("the copper witness was not withdrawn");
+    }
+    let standing = session.standing("copper", "", "conducts", "electricity").unwrap_or("absent");
+    let after = evaluate(&session, &bundle.rules)?;
+    if session.live_witnesses("copper", "", "conducts", "electricity") != 1 || !same(&after, "conductivity", &[], &[], &["object-d"], &["object-a", "object-e"]) || !same(&after, "heat", &[PATH_F], &[THEN_F], &["object-g"], &[]) || stored(&session, &after) {
+        bail!("copper withdrawal crossed into the other rule: {}", show(&after));
+    }
+    let records = session.record_count();
+    session.save(&dir.join(AFTER))?;
+    println!("rules supplied true. induced false. applicator shared true.");
+    println!("parser acquired conducts false. duplicate document false. copied withdrawal false.");
+    println!("properties alone derived false.");
+    println!("conductive path object-a true. thermal path object-f true. cross fire false.");
+    println!("rubber refused true. mica undetermined true. cork refused true. stored false.");
+    println!("copper witness withdrawn. foundation standing {standing}. live 1. conductive path false. thermal path kept true.");
+    println!("records {records}. neural opens 0. forwards 0. parameters {LEADING_PARAMETERS}.");
+    println!("PASS: the apply read held.");
+    Ok(())
+}
+
+pub fn reload(dir: &Path) -> Result<()> {
+    let bundle = load_bundle(&dir.join(RULES))?;
+    let text = std::fs::read_to_string(dir.join(RULES))?;
+    if bundle.rules.len() != 2 || bundle.rules.iter().any(|rule| !rule.supplied) || text.contains("copper") || text.contains("iron") || text.contains("rubber") {
+        bail!("reload used a rule that names a material or is not supplied");
+    }
+    let before = Session::load(&dir.join(BEFORE))?;
+    let after = Session::load(&dir.join(AFTER))?;
+    let full = evaluate(&before, &bundle.rules)?;
+    let dropped = evaluate(&after, &bundle.rules)?;
+    if !same(&full, "conductivity", &[PATH_A], &[CIRCUIT_A], &["object-d"], &["object-e"]) || !same(&full, "heat", &[PATH_F], &[THEN_F], &["object-g"], &[]) || stored(&before, &full) {
+        bail!("reload did not apply the stored rules");
+    }
+    if !same(&dropped, "conductivity", &[], &[], &["object-d"], &["object-a", "object-e"]) || !same(&dropped, "heat", &[PATH_F], &[THEN_F], &["object-g"], &[]) || stored(&after, &dropped) {
+        bail!("reload kept the conductive path or dropped the thermal path");
+    }
+    println!("=== APPLY RELOAD v0.10.36 ===");
+    println!("Checkpoint loaded: false. Forwards 0.");
+    println!("rules loaded from the file true. material names in the rule file false.");
+    println!("before withdrawal conductive true thermal true. after one copper witness conductive false thermal true. stored false. parameters {LEADING_PARAMETERS}.");
+    println!("PASS: the apply reload held.");
+    Ok(())
+}
+
+const PATH_A: &str = "object-a provides a conductive path between terminal-a1 and terminal-a2";
+const CIRCUIT_A: &str = "the circuit between terminal-a1 and terminal-a2 is closed";
+const PATH_F: &str = "object-f provides a thermal path to plate";
+const THEN_F: &str = "plate is warmed";
+const COPPER_2: &[u8] = b"copper conducts electricity\nwitness";
+
+fn drive(session: &mut Session, patterns: &[Pattern]) -> Result<String> {
+    let copper = note(session, patterns, b"copper conducts electricity")?;
+    let copper_2 = note(session, patterns, COPPER_2)?;
+    let _ = note(session, patterns, b"iron holds heat")?;
+    let _ = note(session, patterns, b"iron holds heat\nwitness")?;
+    if !evaluate(session, &supplied_bundle().rules)?.iter().all(|item| item.paths.is_empty()) || session.record_count() != 2 {
+        bail!("properties alone formed a conclusion");
+    }
+    if noted(session, patterns, b"copper conducts electricity").is_some() || noted(session, patterns, b"copper   conducts   electricity").is_some() || session.live_witnesses("copper", "", "conducts", "electricity") != 2 {
+        bail!("a repeated document counted as a new witness");
+    }
+    if session.withdraw(COPPER_2, "copied-document") {
+        bail!("a copied capability withdrew the claim");
+    }
+    for bytes in [
+        &b"object-a is made of copper"[..],
+        b"object-a is made of copper\nwitness",
+        b"object-a connects terminal-a1 and terminal-a2",
+        b"object-a connects terminal-a1 and terminal-a2\nwitness",
+        b"rubber does not conduct electricity",
+        b"rubber does not conduct electricity\nwitness",
+        b"object-d is made of rubber",
+        b"object-d is made of rubber\nwitness",
+        b"object-d connects terminal-d1 and terminal-d2",
+        b"object-d connects terminal-d1 and terminal-d2\nwitness",
+        b"mica conducts electricity",
+        b"object-e is made of mica",
+        b"object-e is made of mica\nwitness",
+        b"object-e connects terminal-e1 and terminal-e2",
+        b"object-e connects terminal-e1 and terminal-e2\nwitness",
+        b"object-f is made of iron",
+        b"object-f is made of iron\nwitness",
+        b"object-f touches plate",
+        b"object-f touches plate\nwitness",
+        b"cork sheds heat",
+        b"cork sheds heat\nwitness",
+        b"object-g is made of cork",
+        b"object-g is made of cork\nwitness",
+        b"object-g touches board",
+        b"object-g touches board\nwitness",
+    ] {
+        let _ = note(session, patterns, bytes)?;
+    }
+    if session.live_witnesses("mica", "", "conducts", "electricity") != 1 || session.record_count() != 15 {
+        bail!("the ledger did not keep fifteen claims");
+    }
+    let _ = copper;
+    Ok(copper_2)
+}
+
+fn evaluate(session: &Session, rules: &[Rule]) -> Result<Vec<Outcome>> {
+    if rules.iter().any(|rule| !rule.supplied) {
+        bail!("a rule was marked as induced");
+    }
+    let facts = facts_of(session);
+    Ok(rules.iter().map(|rule| evaluate_rule(&facts, session, rule)).collect())
+}
+
+fn evaluate_rule(facts: &[Fact], session: &Session, rule: &Rule) -> Outcome {
+    let mut paths = Vec::new();
+    let mut then = Vec::new();
+    let mut refused = Vec::new();
+    let mut undetermined = Vec::new();
+    let partial: Vec<&Clause> = rule.when.iter().enumerate().filter(|(index, _)| *index != rule.permit).map(|(_, clause)| clause).collect();
+    for binding in satisfy(facts, &partial) {
+        let Some(subject) = binding.get(&rule.subject).cloned() else { continue };
+        let permit = rule.when.get(rule.permit);
+        let permit_live = permit.and_then(|clause| live_of(session, clause, &binding)).unwrap_or(0);
+        let block_live = live_of(session, &rule.block, &binding).unwrap_or(0);
+        if permit_live >= 2 && block_live < 2 {
+            let path = fill(&rule.emit, &binding);
+            let next = fill(&rule.then_emit, &binding);
+            if !path.contains('{') && !next.contains('{') {
+                paths.push(path);
+                then.push(next);
+            }
+        } else if block_live >= 2 && permit_live < 2 {
+            refused.push(subject);
+        } else {
+            undetermined.push(subject);
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    then.sort();
+    then.dedup();
+    refused.sort();
+    refused.dedup();
+    undetermined.sort();
+    undetermined.dedup();
+    Outcome { rule: rule.name.clone(), paths, then, refused, undetermined }
+}
+
+fn satisfy(facts: &[Fact], clauses: &[&Clause]) -> Vec<BTreeMap<String, String>> {
+    let mut bindings = vec![BTreeMap::new()];
+    for clause in clauses {
+        let mut next = Vec::new();
+        for binding in &bindings {
+            for fact in facts.iter().filter(|fact| fact.relation == clause.relation && fact.live >= 2) {
+                if let Some(bound) = unify_clause(binding, clause, fact) {
+                    next.push(bound);
+                }
+            }
+        }
+        bindings = next;
+    }
+    bindings.sort_by(|one, other| one.iter().cmp(other.iter()));
+    bindings.dedup();
+    bindings
+}
+
+fn unify_clause(binding: &BTreeMap<String, String>, clause: &Clause, fact: &Fact) -> Option<BTreeMap<String, String>> {
+    let bound = unify(binding, &clause.entity, &fact.entity)?;
+    unify(&bound, &clause.outcome, &fact.outcome)
+}
+
+fn unify(binding: &BTreeMap<String, String>, pat: &Pat, value: &str) -> Option<BTreeMap<String, String>> {
+    let mut next = binding.clone();
+    match pat {
+        Pat::Lit(lit) if lit == value => Some(next),
+        Pat::Lit(_) => None,
+        Pat::Var(name) => match next.get(name) {
+            Some(found) if found == value => Some(next),
+            Some(_) => None,
+            None => {
+                next.insert(name.clone(), value.to_string());
+                Some(next)
+            }
+        },
+        Pat::Pair(left, right) => {
+            let (first, second) = value.split_once('/')?;
+            if first.is_empty() || second.is_empty() || first == second {
+                return None;
+            }
+            let next = unify(&next, &Pat::Var(left.clone()), first)?;
+            unify(&next, &Pat::Var(right.clone()), second)
+        }
+    }
+}
+
+fn live_of(session: &Session, clause: &Clause, binding: &BTreeMap<String, String>) -> Option<usize> {
+    let entity = concrete(&clause.entity, binding)?;
+    let outcome = concrete(&clause.outcome, binding)?;
+    Some(session.live_witnesses(&entity, "", &clause.relation, &outcome))
+}
+
+fn concrete(pat: &Pat, binding: &BTreeMap<String, String>) -> Option<String> {
+    match pat {
+        Pat::Lit(lit) => Some(lit.clone()),
+        Pat::Var(name) => binding.get(name).cloned(),
+        Pat::Pair(left, right) => Some(format!("{}/{}", binding.get(left)?, binding.get(right)?)),
+    }
+}
+
+fn fill(template: &str, binding: &BTreeMap<String, String>) -> String {
+    let mut text = template.to_string();
+    for (key, value) in binding {
+        text = text.replace(&format!("{{{key}}}"), value);
+    }
+    text
+}
+
+fn facts_of(session: &Session) -> Vec<Fact> {
+    session
+        .facts()
+        .into_iter()
+        .map(|fact| Fact { live: session.live_witnesses(&fact.0, &fact.1, &fact.2, &fact.3), entity: fact.0, relation: fact.2, outcome: fact.3 })
+        .collect()
+}
+
+fn same(found: &[Outcome], rule: &str, paths: &[&str], then: &[&str], refused: &[&str], undetermined: &[&str]) -> bool {
+    let Some(item) = found.iter().find(|item| item.rule == rule) else { return false };
+    item.paths == paths.iter().map(|line| (*line).to_string()).collect::<Vec<_>>()
+        && item.then == then.iter().map(|line| (*line).to_string()).collect::<Vec<_>>()
+        && item.refused == refused.iter().map(|line| (*line).to_string()).collect::<Vec<_>>()
+        && item.undetermined == undetermined.iter().map(|line| (*line).to_string()).collect::<Vec<_>>()
+}
+
+fn cross_fire(found: &[Outcome]) -> bool {
+    found.iter().any(|item| {
+        (item.rule == "conductivity" && item.paths.iter().any(|line| line.contains("object-f") || line.contains("thermal")))
+            || (item.rule == "heat" && item.paths.iter().any(|line| line.contains("object-a") || line.contains("conductive")))
+    })
+}
+
+fn stored(session: &Session, found: &[Outcome]) -> bool {
+    let lines: Vec<&str> = found.iter().flat_map(|item| item.paths.iter().chain(item.then.iter())).map(String::as_str).collect();
+    session.facts().iter().any(|fact| {
+        let rendered = format!("{} {} {}", fact.0, fact.2, fact.3);
+        lines.iter().any(|line| *line == rendered) || session.kept_evidence(&fact.0, &fact.1, &fact.2, &fact.3).iter().any(|item| lines.contains(&item.as_str()))
+    })
+}
+
+fn show(found: &[Outcome]) -> String {
+    found.iter().map(|item| format!("{} paths {:?} refused {:?} open {:?}", item.rule, item.paths, item.refused, item.undetermined)).collect::<Vec<_>>().join("; ")
+}
+
+fn note(session: &mut Session, patterns: &[Pattern], bytes: &[u8]) -> Result<String> {
+    noted(session, patterns, bytes).ok_or_else(|| anyhow::anyhow!("document was not new evidence: {}", String::from_utf8_lossy(bytes)))
+}
+
+fn noted(session: &mut Session, patterns: &[Pattern], bytes: &[u8]) -> Option<String> {
+    session.note_bound(bytes, &claims_from(bytes, patterns))
+}
+
+fn claims_from(bytes: &[u8], patterns: &[Pattern]) -> Vec<BoundClaim> {
+    let Some(text) = canonical_document(bytes) else { return Vec::new() };
+    text.lines().filter_map(|line| claim_line(line, patterns)).collect()
+}
+
+fn claim_line(line: &str, patterns: &[Pattern]) -> Option<BoundClaim> {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    for pattern in patterns {
+        if pattern.form.len() != words.len() {
+            continue;
+        }
+        let mut bound = BTreeMap::new();
+        let mut matched = true;
+        for (slot, word) in pattern.form.iter().zip(words.iter()) {
+            if let Some(name) = slot.strip_prefix('?') {
+                if !token(word) || bound.get(name).is_some_and(|found| found != word) {
+                    matched = false;
+                    break;
+                }
+                bound.insert(name.to_string(), (*word).to_string());
+            } else if slot != word {
+                matched = false;
+                break;
+            }
+        }
+        if !matched {
+            continue;
+        }
+        let entity = fill(&pattern.entity, &bound);
+        let outcome = fill(&pattern.outcome, &bound);
+        if entity.contains('{') || outcome.contains('{') || entity.is_empty() || outcome.is_empty() {
+            continue;
+        }
+        return Some(BoundClaim { entity, context: String::new(), relation: pattern.relation.clone(), outcome });
+    }
+    None
+}
+
+fn token(word: &str) -> bool {
+    !word.is_empty() && word.chars().all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-')
+}
+
+fn supplied_bundle() -> Bundle {
+    Bundle {
+        patterns: vec![
+            pattern(&["?object", "is", "made", "of", "?material"], "made-of", "{object}", "{material}"),
+            pattern(&["?material", "conducts", "electricity"], "conducts", "{material}", "electricity"),
+            pattern(&["?material", "does", "not", "conduct", "electricity"], "does-not-conduct", "{material}", "electricity"),
+            pattern(&["?object", "connects", "?left", "and", "?right"], "connects", "{object}", "{left}/{right}"),
+            pattern(&["?material", "holds", "heat"], "holds-heat", "{material}", "heat"),
+            pattern(&["?material", "sheds", "heat"], "sheds-heat", "{material}", "heat"),
+            pattern(&["?object", "touches", "?surface"], "touches", "{object}", "{surface}"),
+        ],
+        rules: vec![
+            Rule {
+                name: "conductivity".into(),
+                supplied: true,
+                when: vec![
+                    clause("made-of", Pat::Var("object".into()), Pat::Var("material".into())),
+                    clause("conducts", Pat::Var("material".into()), Pat::Lit("electricity".into())),
+                    clause("connects", Pat::Var("object".into()), Pat::Pair("left".into(), "right".into())),
+                ],
+                permit: 1,
+                block: clause("does-not-conduct", Pat::Var("material".into()), Pat::Lit("electricity".into())),
+                subject: "object".into(),
+                emit: "{object} provides a conductive path between {left} and {right}".into(),
+                then_emit: "the circuit between {left} and {right} is closed".into(),
+            },
+            Rule {
+                name: "heat".into(),
+                supplied: true,
+                when: vec![
+                    clause("made-of", Pat::Var("object".into()), Pat::Var("material".into())),
+                    clause("holds-heat", Pat::Var("material".into()), Pat::Lit("heat".into())),
+                    clause("touches", Pat::Var("object".into()), Pat::Var("surface".into())),
+                ],
+                permit: 1,
+                block: clause("sheds-heat", Pat::Var("material".into()), Pat::Lit("heat".into())),
+                subject: "object".into(),
+                emit: "{object} provides a thermal path to {surface}".into(),
+                then_emit: "{surface} is warmed".into(),
+            },
+        ],
+    }
+}
+
+fn pattern(form: &[&str], relation: &str, entity: &str, outcome: &str) -> Pattern {
+    Pattern { form: form.iter().map(|slot| (*slot).to_string()).collect(), relation: relation.into(), entity: entity.into(), outcome: outcome.into() }
+}
+
+fn clause(relation: &str, entity: Pat, outcome: Pat) -> Clause {
+    Clause { relation: relation.into(), entity, outcome }
+}
+
+fn save_bundle(path: &Path, bundle: &Bundle) -> Result<()> {
+    std::fs::write(path, serde_json::to_string_pretty(bundle)?)?;
+    Ok(())
+}
+
+fn load_bundle(path: &Path) -> Result<Bundle> {
+    Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
+}
+
+fn spawn(exe: &Path, root: &Path, command: &str) -> Result<String> {
+    let child = std::process::Command::new(exe).arg(command).current_dir(root).output()?;
+    let text = format!("{}{}", String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));
+    if !child.status.success() {
+        bail!("{command} failed: {text}");
+    }
+    Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{evaluate, read, reload, Rule};
+    use crate::foundation::Session;
+
+    #[test]
+    fn two_supplied_rules_share_one_binder_and_reload_from_the_file() {
+        let root = std::env::temp_dir().join(format!("maslow_v0136_apply_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        read(&root).unwrap();
+        reload(&root).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_induced_flag_is_refused() {
+        let session = Session::blank();
+        let rule = Rule { name: "made".into(), supplied: false, when: Vec::new(), permit: 0, block: super::clause("none", super::Pat::Lit("x".into()), super::Pat::Lit("y".into())), subject: "object".into(), emit: String::new(), then_emit: String::new() };
+        assert!(evaluate(&session, &[rule]).is_err());
+    }
+}
