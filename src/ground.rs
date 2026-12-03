@@ -262,6 +262,10 @@ impl Ground {
         if reading.standing == "consistent" {
             return "already consistent";
         }
+        let changed = reading.mode != mode || reading.polarity != polarity || reading.entity != entity || reading.context != context || reading.relation != relation || reading.outcome != outcome;
+        if changed {
+            reading.sources.clear();
+        }
         reading.mode = mode.into();
         reading.polarity = polarity.into();
         reading.entity = entity.into();
@@ -270,6 +274,24 @@ impl Ground {
         reading.outcome = outcome.into();
         reading.standing = "unverified".into();
         "corrected"
+    }
+
+    pub fn revoke_reading(&mut self, sentence: &str, source: &str) -> &'static str {
+        let source = source.trim();
+        if source.is_empty() || source == "reader" {
+            return "refused";
+        }
+        let Some(reading) = self.readings.get_mut(sentence) else {
+            return "not proposed";
+        };
+        if !reading.sources.remove(source) {
+            return "refused";
+        }
+        let witnesses = reading.sources.iter().filter(|source| source.as_str() != "reader").count();
+        if witnesses < 2 {
+            reading.standing = "unverified".into();
+        }
+        "revoked"
     }
 
     pub fn validate_reading(&mut self, sentence: &str, mode: &str, polarity: &str, entity: &str, context: &str, relation: &str, outcome: &str, source: &str) -> &'static str {

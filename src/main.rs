@@ -811,6 +811,8 @@ fn main() -> anyhow::Result<()> {
         Some("revise-reload") => maslow::revise::reload(std::path::Path::new(".")),
         Some("consolidate") => maslow::consolidate::run(std::path::Path::new(".")),
         Some("consolidate-reload") => maslow::consolidate::reload(std::path::Path::new(".")),
+        Some("unify") => maslow::unify::run(std::path::Path::new(".")),
+        Some("unify-reload") => maslow::unify::reload(std::path::Path::new(".")),
         Some("scarcity") => maslow::scarcity::run(std::path::Path::new(".")),
         Some("session") => maslow::session::run(std::path::Path::new(".")),
         Some("acquire") => maslow::acquire::run(std::path::Path::new(".")),

@@ -381,6 +381,37 @@ fn unique_index(tokens: &[&str], word: &str) -> Option<usize> {
     found
 }
 
+pub(crate) struct Derived {
+    pub mode: String,
+    pub polarity: String,
+    pub entity: String,
+    pub context: String,
+    pub relation: String,
+    pub outcome: String,
+}
+
+pub(crate) enum DerivedApply {
+    One(Derived),
+    None,
+    Many,
+}
+
+pub(crate) fn derived(ground: &Ground, sentence: &str) -> DerivedApply {
+    let patterns = induce(&ground.consistent_exposures());
+    match apply(ground, &patterns, sentence) {
+        Apply::One(frame) => DerivedApply::One(Derived {
+            mode: frame.mode,
+            polarity: frame.polarity,
+            entity: frame.entity,
+            context: frame.context,
+            relation: frame.relation,
+            outcome: frame.outcome,
+        }),
+        Apply::None => DerivedApply::None,
+        Apply::Many => DerivedApply::Many,
+    }
+}
+
 fn show(pattern: &Pattern) -> String {
     let surface = pattern
         .parts
