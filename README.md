@@ -12,12 +12,17 @@ Unlike traditional large language models, which primarily encode knowledge withi
 
 Its neural system is selectively activated when unfamiliar information requires interpretation. Validated knowledge and learned patterns are then retained structurally, allowing future reconstruction without repeating the original neural computation.
 
+Answers come from a fact ledger. A stored fact is marked `consistent`, `contradicted`, `unverified`, or `invalid`. A missing key is `absent`. When evidence conflicts, the fact is `contradicted` and the query is refused rather than answered with one of the values. A neural reading is a proposal. It does not become an answer until the ledger marks it `consistent`.
+
 ### Current results
 
-- 10,000+ Structural fact records tested
-- 1.5 µs Median structural recall latency
-- 40/40 Unseen sentences reconstructed using learned grammatical patterns
-- 0 Additional neural parameters required for corrective retention and structural generalization
+These measurements are not interchangeable. The first is a scored paraphrase check. The second is a structural fill of equivalent sentences from derived frames.
+
+- **1/20** unseen paraphrase semantic score, from a live `maslow route` run recorded in v0.10.28. The run used 100 mixed inputs, including 20 unseen semantic paraphrases. Each paraphrase was scored against expected fields that were written before the sentence was parsed. One of those 20 matched the expected fields. The other 19 were not stored and were not asserted. The matching sentence was not printed, so the run does not identify which sentence matched. One correct mapping is not paraphrase comprehension. On the same run, routing was 100/100, structural semantic was 60/60, and false assertions were 0.
+- **40/40** equivalent sentences filled as structural, from `maslow consolidate` in v0.10.31. Eight frames were derived from 100 corrected exposures. The names were already registered. No reconstructed assertion was stored in the ledger. The reused labels included 55 corrections supplied by the harness, not discovered by the reader. This is not a new grammatical discovery, and it is not the same measurement as the 1/20 score above.
+- **10,000+** structural fact records tested
+- **1.5 µs** median structural recall latency
+- **0** additional neural parameters required for corrective retention and structural generalization
 
 These results were achieved on a consumer-grade Lenovo IdeaPad Slim 3 (15AMN8, model 82XQ) with approximately 6 GB of RAM (5.8 GB usable).
 
@@ -32,6 +37,10 @@ If this architecture scales successfully, it could substantially reduce hardware
 The core architectural principles have been demonstrated under controlled testing. The current focus is integrating these capabilities into a unified runtime and validating broader linguistic understanding at scale. General-purpose intelligence and large-model equivalence remain unproven.
 
 The central thesis of Maslow is simple: learning may be computationally expensive, but applying what has already been learned should not be.
+
+### Known limitations
+
+The reader's role pointers can miss the word they are meant to read. On `blue stays on the day sky`, the entity role attended to `stays` rather than `sky` (0.813 on the replay file, 0.453 on the leading reader). On `blue by day is the sky`, both selected `sky`. On `day snow keeps not green`, the operation role selected `green`, not `not`. After further position training, the entity mass on that first sentence rose to 0.849 on `stays`, and the operation role still did not select `not`. See `SCOPE_v0.10.31.md`, lines 111 and 115. Planned work is to test whether this is a capacity limit of the 70,235-parameter reader and the 32-byte window, before trying more training recipes. That test has not been run.
 
 Source: Maslow v0.10.36 ([https://github.com/thatREAguy/Maslow](https://github.com/thatREAguy/Maslow)), alongside reported experimental results. The training machine ran `apply` with the reader closed.
 
