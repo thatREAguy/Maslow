@@ -19,6 +19,10 @@ const EXPOSURE_REPORT: &str = "maslow_v1030_exposure_report.txt";
 const WINDOW_REPORT: &str = "maslow_v1030_window_report.txt";
 const POLARITY_FILE: &str = "maslow_v1030b_polarity.safetensors";
 const POLARITY_REPORT: &str = "maslow_v1030_polarity_report.txt";
+const REPLAY_FILE: &str = "maslow_v1030b_replay.safetensors";
+const REPLAY_REPORT: &str = "maslow_v1030_replay_report.txt";
+const CUE_FILE: &str = "maslow_v1030b_cue.safetensors";
+const CUE_REPORT: &str = "maslow_v1030_cue_report.txt";
 
 pub fn drills() -> Vec<Drill> {
     vec![
@@ -56,7 +60,7 @@ pub fn run_polarity(dir: &Path) -> Result<()> {
     println!("=== POLARITY v0.10.31 ===");
     println!("Continues from the exposure side file. Window 32. Steps {STEPS}. The leading file is not opened.");
     let dest = dir.join(POLARITY_FILE);
-    let note = train_side(&source, &dest, &polarity(), STEPS, 32)?;
+    let note = train_side(&source, &dest, &polarity(), STEPS, 32, false)?;
     if note.parameters != LEADING_PARAMETERS || !note.source_unchanged || note.window != 32 {
         anyhow::bail!("the polarity run changed the exposure file or the parameter count");
     }
@@ -69,6 +73,41 @@ pub fn run_polarity(dir: &Path) -> Result<()> {
     println!("{line}");
     println!("exposure file unchanged: true. promoted: false.");
     println!("PASS: the polarity suite held. A score is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+pub fn run_replay(dir: &Path) -> Result<()> {
+    let mut rows = drills();
+    rows.extend(polarity());
+    continue_from_exposure(dir, "REPLAY v0.10.31", &rows, false, REPLAY_FILE, REPLAY_REPORT)
+}
+
+pub fn run_cue(dir: &Path) -> Result<()> {
+    continue_from_exposure(dir, "CUE v0.10.31", &polarity(), true, CUE_FILE, CUE_REPORT)
+}
+
+fn continue_from_exposure(dir: &Path, title: &str, rows: &[Drill], cue: bool, file: &str, report: &str) -> Result<()> {
+    let source = dir.join(EXPOSURE_FILE);
+    if !source.is_file() {
+        anyhow::bail!("the exposure side file is missing; run exposure first");
+    }
+    println!("=== {title} ===");
+    println!("Continues from the exposure side file. Window 32. Steps {STEPS}. Operation cue {cue}. The leading file is not opened.");
+    let dest = dir.join(file);
+    let note = train_side(&source, &dest, rows, STEPS, 32, cue)?;
+    if note.parameters != LEADING_PARAMETERS || !note.source_unchanged || note.window != 32 {
+        anyhow::bail!("the continuation changed the exposure file or the parameter count");
+    }
+    let score = score_paraphrases(&dest, 32)?;
+    let line = format!(
+        "exact {}/20 entity {}/20 context {}/20 relation {}/20 outcome {}/20 admitted {} false {} parameters {} window 32 cue {cue}",
+        score.exact, score.entity, score.context, score.relation, score.outcome, score.admitted, score.false_admits, note.parameters
+    );
+    std::fs::write(dir.join(report), &line)?;
+    println!("{line}");
+    println!("exposure file unchanged: true. promoted: false.");
+    println!("PASS: the continuation held. A score is not a promotion.");
     println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
     Ok(())
 }
@@ -98,7 +137,7 @@ fn run_candidate(dir: &Path, title: &str, window: usize, file: &str, report: &st
     println!("=== {title} ===");
     println!("Control parameters {LEADING_PARAMETERS}. Window {window}. Steps {STEPS}. The leading file is not replaced.");
     let dest = dir.join(file);
-    let note = train_side(&source, &dest, &drills(), STEPS, window)?;
+    let note = train_side(&source, &dest, &drills(), STEPS, window, false)?;
     if note.parameters != LEADING_PARAMETERS || !note.source_unchanged || note.window != window {
         anyhow::bail!("the side run changed the control or the parameter count");
     }
@@ -211,6 +250,12 @@ mod tests {
             assert!(!scored.contains(&pair.sentence), "{}", pair.sentence);
             assert!(!prior.contains(&pair.sentence), "{}", pair.sentence);
         }
+        let replay = added.len() + pairs.len();
+        assert_eq!(replay, 27);
+        let denied = crate::compiler::operation_cue("sky is not blue by day");
+        let affirmed = crate::compiler::operation_cue("sky is blue by day");
+        assert_eq!(&"sky is not blue by day"[denied.0..denied.1], "not");
+        assert_eq!(&"sky is blue by day"[affirmed.0..affirmed.1], "is");
     }
 
     #[test]
@@ -222,13 +267,17 @@ mod tests {
         let dest = dir.join("maslow_v1030b_exposure.safetensors");
         assert_eq!(write_untrained_local(&source).unwrap(), LEADING_PARAMETERS);
         let before = std::fs::read(&source).unwrap();
-        let note = train_side(&source, &dest, &drills(), 1, 32).unwrap();
+        let note = train_side(&source, &dest, &drills(), 1, 32, false).unwrap();
         assert_eq!(note.parameters, LEADING_PARAMETERS);
         assert!(note.source_unchanged);
         assert_eq!(std::fs::read(&source).unwrap(), before);
         assert!(dest.is_file());
         let wide = dir.join("maslow_v1030c_window.safetensors");
-        let note = train_side(&source, &wide, &drills(), 1, WINDOW).unwrap();
+        let note = train_side(&source, &wide, &drills(), 1, WINDOW, false).unwrap();
+        assert_eq!(note.parameters, LEADING_PARAMETERS);
+        assert!(note.source_unchanged);
+        let cue = dir.join("maslow_v1030b_cue.safetensors");
+        let note = train_side(&source, &cue, &super::polarity(), 1, 32, true).unwrap();
         assert_eq!(note.parameters, LEADING_PARAMETERS);
         assert!(note.source_unchanged);
         let _ = std::fs::remove_dir_all(&dir);

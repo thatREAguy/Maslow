@@ -50,3 +50,15 @@ The exposure file was unchanged. The leading checkpoint was not opened.
 
 The extra exact reading is a negation. The assertion that had been exact, `grass looks green during the day`, became `is not`. Relation went down. Context and entity each lost a point. One wrong reading reached 0.935 and was still withheld, because its outcome was `none` and an empty outcome is not a mapped fact. The pairs taught negation strongly enough to damage the exposure result. This is not a promotion.
 
+## Next, not scored
+
+Two continuations start from the exposure file. They do not open the leading checkpoint, and they do not include each other's change.
+
+| Command | The only change |
+|---|---|
+| `replay` | The 15 exposure sentences are trained again with the 12 polarity sentences. The operation pointer is not added. |
+| `cue` | The same 12 polarity sentences as the polarity run. Role 0 is pointed at `not`, or at `is` when `not` is absent. The 15 exposure sentences are not added. |
+
+`pointer_nll` still supervises entity, context, and outcome only. `pointer_cue` is the existing operation pointer, and the polarity run did not call it. Both commands stay at 70,235 parameters and 32 bytes.
+
+

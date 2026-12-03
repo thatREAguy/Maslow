@@ -1002,7 +1002,7 @@ pub struct SideNote {
     pub source_unchanged: bool,
 }
 
-pub fn train_side(source: &Path, dest: &Path, drills: &[Drill], steps: u32, window: usize) -> Result<SideNote> {
+pub fn train_side(source: &Path, dest: &Path, drills: &[Drill], steps: u32, window: usize, cue: bool) -> Result<SideNote> {
     if source == dest {
         anyhow::bail!("the side file must not be the leading checkpoint");
     }
@@ -1033,7 +1033,13 @@ pub fn train_side(source: &Path, dest: &Path, drills: &[Drill], steps: u32, wind
             targets.push(row.1);
             spans.push([row.2, row.3, row.4]);
         }
-        let loss = if window > model.max_seq {
+        let loss = if cue {
+            let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![operation_cue(sentence)]).collect();
+            if window > model.max_seq {
+                anyhow::bail!("operation cue supervision stays inside the 32 byte window");
+            }
+            model.loss_operation(&sentences, &targets, &spans, &cues, 0.50)?
+        } else if window > model.max_seq {
             model.loss_pointed_fit(&sentences, &targets, &spans, 0.50, window)?
         } else {
             model.loss_pointed(&sentences, &targets, &spans, 0.50)?
@@ -1133,6 +1139,15 @@ fn marked(sentence: &str, word: &str) -> (usize, usize) {
         from = start + 1;
     }
     (0, 0)
+}
+
+pub fn operation_cue(sentence: &str) -> (usize, usize) {
+    let denied = marked(sentence, "not");
+    if denied.1 > denied.0 {
+        denied
+    } else {
+        marked(sentence, "is")
+    }
 }
 
 pub fn read_local_checkpoint(path: &Path, sentence: &str) -> Result<LocalReading> {

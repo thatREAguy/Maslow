@@ -54,6 +54,7 @@ pub use typed::LocalReading;
 pub use typed::field_confidence;
 pub use typed::train_side;
 pub use typed::read_side;
+pub use typed::operation_cue;
 pub use typed::Drill;
 
 #[path = "typed.rs"]
