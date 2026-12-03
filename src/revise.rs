@@ -13,14 +13,14 @@ use std::path::{Path, PathBuf};
 const FILE: &str = "maslow_revise_lexicon.txt";
 const OPEN_COST: u64 = 4_000;
 
-struct Probe {
-    sentence: String,
-    mode: &'static str,
-    polarity: &'static str,
-    entity: String,
-    context: String,
-    relation: &'static str,
-    outcome: String,
+pub(crate) struct Probe {
+    pub(crate) sentence: String,
+    pub(crate) mode: &'static str,
+    pub(crate) polarity: &'static str,
+    pub(crate) entity: String,
+    pub(crate) context: String,
+    pub(crate) relation: &'static str,
+    pub(crate) outcome: String,
 }
 
 pub fn run(dir: &Path) -> Result<()> {
@@ -197,7 +197,7 @@ fn prepared() -> Ground {
     ground
 }
 
-fn split_probes() -> (Vec<Probe>, Vec<Probe>) {
+pub(crate) fn split_probes() -> (Vec<Probe>, Vec<Probe>) {
     let paid = fill(&["sun", "sky", "coal", "snow"], &["dawn", "night"], 25);
     let transfer = fill(&["pine", "lamp", "bell", "river"], &["frost", "storm"], 10);
     (paid, transfer)

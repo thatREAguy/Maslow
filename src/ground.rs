@@ -71,6 +71,16 @@ pub struct Held {
     pub proposed_polarity: String,
 }
 
+pub struct Exposure {
+    pub sentence: String,
+    pub mode: String,
+    pub polarity: String,
+    pub entity: String,
+    pub context: String,
+    pub relation: String,
+    pub outcome: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lexical {
     pub entity: String,
@@ -307,6 +317,34 @@ impl Ground {
 
     pub fn standing(&self, entity: &str, context: &str, relation: &str, outcome: &str) -> Option<&str> {
         self.facts.get(&format!("{entity}|{context}|{relation}|{outcome}")).map(|fact| fact.standing.as_str())
+    }
+
+    pub fn consistent_exposures(&self) -> Vec<Exposure> {
+        self.readings
+            .values()
+            .filter(|reading| reading.standing == "consistent")
+            .map(|reading| Exposure {
+                sentence: reading.sentence.clone(),
+                mode: reading.mode.clone(),
+                polarity: reading.polarity.clone(),
+                entity: reading.entity.clone(),
+                context: reading.context.clone(),
+                relation: reading.relation.clone(),
+                outcome: reading.outcome.clone(),
+            })
+            .collect()
+    }
+
+    pub fn word_kind(&self, word: &str) -> &'static str {
+        if self.entity.contains(word) {
+            "entity"
+        } else if self.attribute.contains(word) {
+            "attribute"
+        } else if self.context.contains(word) {
+            "context"
+        } else {
+            ""
+        }
     }
 
     pub fn lexical(&self, sentence: &str) -> Lexical {

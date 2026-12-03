@@ -388,6 +388,15 @@ Reload without the checkpoint replayed 100/100, kept the 55 revisions, refused t
 
 The 45/100 score is the readout's mode and polarity together with words that were looked up. The 55 misses were replaced by the probe label, not by another reading. Replay then says that label. It does not say that the reader changed its mind. The 40 equivalents did not inherit the correction, so the cost drop is for those exact sentences. Nothing is promoted.
 
+## Consolidate, not yet scored on the training machine
+
+`consolidate` does not open the reader and does not add a parser rule. It loads the 100 corrected exposures and keeps a frame only when the same alignment of entity, outcome, and context repeats at least three times, with at least two different fillers in each open slot. One exposure is not a frame. Two are not a frame. A column that is not stably one role is not a frame.
+
+The frame is applied to the 40 equivalent sentences without giving them a correction. A word fills a slot only when it is already registered as that kind of word. The resulting interpretation is not written into the ledger. Negation moved to another position, a second entity in the outcome slot, and an attribute in the entity slot are not given the frame.
+
+An in-process check of those corrected labels reconstructed `is the lamp not red` as a negative question and covered the 40 equivalents. The parser still sends that sentence to the reader. The patterns are not stored in the lexicon; reload derives them again. The training machine has not run this command yet. Nothing is promoted.
+
+
 
 
 

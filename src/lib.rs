@@ -18,6 +18,7 @@ pub mod scale;
 pub mod diverse;
 pub mod hops;
 pub mod revise;
+pub mod consolidate;
 pub mod route;
 pub mod fieldscore;
 pub mod ladder;
