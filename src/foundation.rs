@@ -526,6 +526,7 @@ fn adjudicate(records: &mut [Record]) {
         restamp_members(records, key, &slot_members);
     }
     judge_claims(records, &members);
+    mark_retracted(records, &members);
 }
 
 fn adjudicate_keys(ledger: &mut Ledger, keys: &BTreeSet<String>) {
@@ -538,6 +539,15 @@ fn adjudicate_keys(ledger: &mut Ledger, keys: &BTreeSet<String>) {
         restamp_members(&mut ledger.records, key, slot_members);
     }
     judge_claims(&mut ledger.records, &members);
+    mark_retracted(&mut ledger.records, &members);
+}
+
+fn mark_retracted(records: &mut [Record], members: &[usize]) {
+    for index in members {
+        if retracted(&records[*index]) {
+            records[*index].standing = "retracted".into();
+        }
+    }
 }
 
 fn judge_claims(records: &mut [Record], members: &[usize]) {

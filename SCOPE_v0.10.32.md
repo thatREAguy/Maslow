@@ -1,0 +1,41 @@
+# Maslow v0.10.32 — Cross-domain synthesis
+
+**Status:** implemented. The sandbox command passed with the reader closed. The training machine has not pasted this run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. No candidate is promoted. This is not a 99.4% result.
+
+`synthesis` asks whether an old fact and a newly acquired fact, from two domains, can form a conclusion that was never supplied, and whether that conclusion disappears when its support is withdrawn. The reader is not opened.
+
+## Protocol
+
+The custody domain is admitted first, with two witnesses:
+
+- `oak holds lamp at dawn`
+- `oak holds bell at dawn`
+
+No conclusion is available from custody alone.
+
+The temperature domain is acquired afterward:
+
+- One witness of `lamp is hot at dawn` leaves that fact unverified. The conclusion stays absent.
+- The second witness makes it consistent. The conclusion is `oak holds a hot lamp at dawn`.
+
+That sentence is not written into the ledger and is not evidence for any record. The wording is a harness template, `{holder} holds a {attribute} {thing} at {context}`, applied only where a consistent `holds` fact and a consistent `hot` or `cold` fact share the thing and the context. It is not a discovered rule.
+
+Controls that must not enter the conclusion:
+
+- `bell is open at dawn` is another attribute family. Openness does not cross.
+- `lamp is hot at frost` is the same attribute in another context. Frost does not answer for dawn.
+- `oak is hot at dawn` is not stored. Holding a hot lamp does not make the holder hot.
+
+## Withdrawal
+
+A parsed fact stays consistent while one file witness remains. Withdrawing only the second temperature witness leaves `lamp is hot at dawn` consistent, so the conclusion stays. Withdrawing both temperature witnesses retracts that fact. The conclusion disappears. `oak holds lamp at dawn` stays consistent.
+
+The same is true in the other direction. Withdrawing both custody witnesses retracts `oak holds lamp at dawn`. The conclusion disappears. `lamp is hot at dawn` stays consistent.
+
+Relation records previously ignored full retraction, because only `is` and `is not` were restamped as retracted. A record whose every source is retracted is now retracted for every relation. That is a standing rule. It is not a new inference.
+
+Reload uses the ledger only. The before file still derives the sentence. The after file does not. The record count stays 5 either way. The checkpoint is not loaded. Neural opens stay 0.
+
+## Boundary
+
+This is one supplied template over two stored facts. v0.10.26 already named the held entity for a hot query and did not store a third fact. It did not withdraw the support. This command does not use that query. It does not show that the reader reasoned, and it does not show general cross-domain inference. Nothing is promoted.
