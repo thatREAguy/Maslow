@@ -315,9 +315,20 @@ The previous complete reconstruction, which required the neural heads to name ev
 
 The 31/32 figure is three seeds at 8/8 and one seed at 7/8. It is an integration result. It is not general grammatical understanding, and the names were registered by the harness.
 
-## Vocab, not yet scored
+## Vocab, measured
 
-`vocab` does not open the reader and does not discover words. The harness registers 100, then 1,000, then 10,000 entities. Expected sentences are written before the parser runs. Two entities, or two attributes, are ambiguous and are not assigned. Hot and open stay compatible. Hot and cold at the same dawn are contradicted inside this lexicon, then refused after reload. Unseen named entities are recognized and not recalled. Questions are not sent to the reader, so a neural-open count of zero does not include them. Nothing is promoted yet.
+`vocab` did not open the reader. The harness registered the names. Maslow did not discover them. Neural parameters added: 0. Questions were not sent to the reader, so the zero neural count does not include questions.
+
+| Entities | Grammar | Recalled | Unseen | Ambiguous | Neural opens | Ask | Median | p95 | Lexicon |
+|---|---|---|---|---|---|---|---|---|---|
+| 100 | 100/100 | 89/89 | 10/10 | 2/2 | 0 | 165 us | 1400 ns | 1400 ns | 5,951 bytes |
+| 1,000 | 1,000/1,000 | 989/989 | 10/10 | 2/2 | 0 | 1,859 us | 1400 ns | 1700 ns | 61,301 bytes |
+| 10,000 | 10,000/10,000 | 9,989/9,989 | 10/10 | 2/2 | 0 | 17,938 us | 1400 ns | 1800 ns | 614,801 bytes |
+
+Peak RSS was 27,631,616 bytes. That is the process high-water mark. Reload without the checkpoint said `v00001 is open at dawn` and refused `v00000` as contradicted. The name count was 10,005, which is the original five entities plus the 10,000 registered names.
+
+The recalled count is the admitted facts except the contradicted entity. Hot and open stayed compatible. Hot and cold at the same dawn were contradicted in this lexicon. The grammar score is the existing sentence pattern applied to new names. It is not a new grammar. The unseen set is ten sentences at every stage, and the ambiguous set is two sentences at every stage. Nothing is promoted.
+
 
 
 
