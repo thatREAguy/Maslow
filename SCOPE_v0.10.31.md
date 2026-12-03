@@ -133,9 +133,23 @@ The entity role selected `sky` at 0.843 on `the sky is blue`, at 0.619 on `in th
 
 On the irregular probe, `blue stays on the day sky` was read as sky rather than sun, at 0.625. `grass keeps green by day` was admitted as blue at 0.964. That one false admission keeps this file from replacing the replay file as a clean candidate. It is the best familiar score so far. It is not the leading reader.
 
-## Next, not scored
+## Operation register, measured
 
-`opread` continues from the ordinary file for 20 steps. The operation head reads the lexical word under its pointer, and that pointer is trained onto `is` and `not`. The sentences are the same ordinary sentences. The window stays 32. The parameter count stays 70,235. No weights are added. The irregular 15 are printed separately. The ordinary file is not replaced. A false admission is not a promotion.
+`opread` continued from the ordinary file for 20 steps. The operation head read the lexical word under its pointer. The cue marked `not` when it was present and `is` otherwise. The parameter count stayed 70,235. The ordinary file was unchanged.
+
+| Check | Ordinary, familiar 20 | Opread, familiar 20 | Ordinary, natural 12 | Opread, natural 12 |
+|---|---|---|---|---|
+| Entity | 20/20 | 18/20 | 11/12 | 11/12 |
+| Context | 19/20 | 20/20 | 12/12 | 11/12 |
+| Relation | 13/20 | 15/20 | 6/12 | 9/12 |
+| Outcome | 15/20 | 15/20 | 10/12 | 9/12 |
+| Exact | 9/20 | 10/20 | 5/12 | 4/12 |
+| False admissions | 0 | 3 | 0 | 0 |
+
+The three false admissions are dropped negations at high confidence. `snow is not green during daylight` was admitted as `is` at 0.993. `grass is not blue during the day` was admitted as `is` at 0.967. `daylight grass is not blue` was admitted as `is` at 0.965. The natural set admitted three exact assertions and no false fact. The irregular probe fell from 9/15 to 7/15 and admitted `green stays on day grass` as sky at 0.960.
+
+The pointer did not move. After training, role 0 still peaked on `blue` at 0.297, on `blue` at 0.185, and on `night` at 0.188. It did not peak on `is` or `not`. The head was therefore classifying the color word, or the time word, as the operation. That is why a dropped negation became more confident rather than less. Relation rose, and the false admissions rose with it. This file does not replace the ordinary file. Extra parameters are not justified by a pointer that never reached the function word.
+
 
 
 
