@@ -93,13 +93,25 @@ Coal and sunset were 0/4 for both. Coal was read as grass or sky. Sunset was rea
 
 The fresh 7/15 shows that the earlier 7/20 was not limited to those twenty strings. It does not clear the false admissions. Replay remains the reference side file because the cue did not improve it. Neither file replaces the leading reader.
 
-## Next, not scored
+## Control, attention, and position, measured
 
-`control` scores the locked reader on the same 15 fresh sentences and the four coal and sunset sentences. It does not train.
+The locked reader was scored and not trained. Attention was read and not trained. `positions` continued from the replay file for 20 steps and did not replace that file. 70,235 parameters. Window 32.
 
-`attend` prints the word selected by role 0 and role 1. Role 0 is the operation. Role 1 is the entity. It reads the leading file, the replay file, and a position file if one exists. It does not train.
+| Check | Leading, fresh 15 | Replay, fresh 15 | Positions, fresh 15 | Positions, familiar 20 |
+|---|---|---|---|---|
+| Entity | 14/15 | 11/15 | 12/15 | 19/20 |
+| Context | 14/15 | 15/15 | 15/15 | 20/20 |
+| Relation | 3/15 | 12/15 | 12/15 | 12/20 |
+| Outcome | 10/15 | 14/15 | 13/15 | 15/20 |
+| Exact | 3/15 | 7/15 | 8/15 | 7/20 |
+| False admissions | 4 | 2 | 1 | 1 |
 
-`positions` continues from the replay file for 20 steps. The new sentences say the same fact with the entity first and with the entity last. The exposure and polarity sentences are rehearsed so they are not dropped. The operation cue stays off. The replay file is not replaced. Replay is not promoted.
+The locked reader's three exact readings are the three negations. On the assertions it predicted `is not`, and four of those crossed 0.90. Coal and sunset stayed 0/4. Sunset was read as night.
+
+Role 1 does not explain the sun label by looking at a sun word. On `blue stays on the day sky` the replay entity role put 0.813 on `stays`. The leading entity role put 0.453 on `stays`. Neither selected `sky`. On `blue by day is the sky`, both selected `sky`. On `day snow keeps not green`, the operation role selected `green`, not `not`. The replay entity role did select `snow` on that sentence. The sun prediction is a label from a pointer that missed the subject, not attention to the word sun.
+
+The position sentences raised fresh exact from 7/15 to 8/15 and familiar entity from 17/20 to 19/20. Context on the familiar 20 reached 20/20. They also stored two wrong facts. `during daylight the sky is blue` was admitted as gray at 0.915. `day grass keeps not blue` was admitted as `is` at 0.947. The color-first sun error remained below 0.90. This is not a promotion. Replay remains the reference side file. The fresh sentences are still irregular order, so the 8/15 is not a natural-language result.
+
 
 
 
