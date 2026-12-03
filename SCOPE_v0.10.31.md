@@ -425,15 +425,32 @@ The 8 frames are the templates already present in the corrected set: question an
 
 The parser count is zero because those equivalents say `at frost the pine is hot`. The handwritten parser expects `at frost pine is hot` and misses the `the`. The derived frame kept it. The 40 are still the same arrangements with different registered words. Nothing is promoted.
 
-## Pace, not yet scored on the training machine
+## Pace, measured
 
-`pace` keeps the derived frames in an index. An exposure updates its own signature. A query does not derive the frames again. Revoking a witness removes that exposure from the index.
+`pace` keeps the derived frames in an index. An exposure updates its own signature. A query does not derive the frames again. The 70,235-parameter reader opens only after the gate allows it, and the reading is not stored.
 
-The ledger now separates four answers. A consistent positive fact is affirmative. A consistent negative fact is negative. No record is missing. A record marked contradicted is refused. Asking the opposite of one verified fact returns that fact. It is not called a contradiction.
+| Exposures | Patterns | Index matched a full rebuild | Insert | Full rebuild | Queries | Median | p95 |
+|---|---|---|---|---|---|---|---|
+| 100 | 4 | yes | 1,084 µs | 585 µs | 320 | 2,600 ns | 3,000 ns |
+| 1,000 | 4 | yes | 22,226 µs | 19,430 µs | 320 | 2,700 ns | 3,100 ns |
+| 10,000 | 4 | yes | 2,502,861 µs | 2,060,502 µs | 320 | 2,800 ns | 3,100 ns |
 
-A sentence that still has no frame is a neural route. The gate authorizes the existing 70,235-parameter reader before the checkpoint is opened. The reading is not stored. When the budget is gone, the next route is refused before the load. `choose()` is still not this path.
+The insert time is only the new exposures at that step: 100, then 900, then 9,000. Query time barely moved. Pattern count stayed at 4 because the 10,000 sentences use 4 templates. The full rebuild did not stay flat. At 10,000 exposures it took 2.1 seconds, and inserting those 9,000 exposures took 2.5 seconds. The query is cheap. Building the index is not.
 
-The command plants 100, then 1,000, then 10,000 corrected exposures and reports build time, a full-rebuild check, and query median and p95. The reload answers from the lexicon and does not open the reader. Nothing is promoted.
+| Check | Result |
+|---|---|
+| Affirmative | `v00002 is not hot at dawn` returned `v00002 is hot at dawn` |
+| Negative | `lamp is shut at dawn` returned `lamp is not shut at dawn` |
+| Missing | `what is v00002 at frost` stayed missing |
+| Contradicted | `what is v00000 at dawn` was refused |
+| Revocation | Dropping one witness dropped the frame |
+| Neural | `the lamp hot is` opened 3 times, 6 forwards, and said assertion/negative. That reading was not scored and was not stored |
+| Budget | The fourth open was refused before the checkpoint was loaded. Active parameters returned to 0 |
+| Memory | Peak RSS 32,632,832 bytes. That is the process high-water mark, not the index |
+| Reload | The same four answers. `is the p00000 not hot` was the retained reading and the fact was still missing. Neural opens 0 |
+
+Nothing is promoted.
+
 
 
 
