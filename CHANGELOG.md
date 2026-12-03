@@ -9,7 +9,7 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 ## v0.10.33 — 2026-12-03
 
-`across` is stage 3. Structural ids join through `holds`, `blocks`, and `follows`. The schema is still supplied. `touches` was not stored, and no relation was added to the parser. Openness, a different context, and an unlinked hot entity do not cross. A conclusion needs two live witnesses. One remaining witness leaves the foundation fact consistent and removes only that join. The measured `synthesis` command is unchanged. The reader was not opened. Nothing is promoted. This is not a 99.4% result.
+`across` is stage 3. Structural ids join through `holds`, `blocks`, and `follows`. The schema is still supplied. `touches` was not stored, and no relation was added to the parser. Openness, a different context, and an unlinked hot entity do not cross. A conclusion needs two live witnesses. One remaining witness leaves the foundation fact consistent and removes only that join. The training machine printed that same pass. Neural opens were 0. The measured `synthesis` command is unchanged. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.32 — 2026-12-03
 

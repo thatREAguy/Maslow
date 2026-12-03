@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.33, not promoted and not yet run on the training machine. `across` joins structural ids through `holds`, `blocks`, and `follows`. The schema is supplied. `touches` was not stored. A conclusion needs two live witnesses, so one remaining witness removes that join even while the foundation fact stays consistent. Openness does not cross. The reader was not opened. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.33, not promoted. The training machine ran `across` with the reader closed. Structural ids joined through `holds`, `blocks`, and `follows`. The schema was supplied. `touches` was not stored. One remaining witness left the fact consistent and removed only that join. Openness did not cross. Neural opens were 0. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:

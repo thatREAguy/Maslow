@@ -1,6 +1,6 @@
 # Maslow v0.10.33 — Stage 3, unfamiliar entities and known relations
 
-**Status:** implemented. The sandbox command passed with the reader closed. The training machine has not pasted this run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. No candidate is promoted. This is not a 99.4% result.
+**Status:** measured on the training machine. The printed checks match the sandbox run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. No candidate is promoted. This is not a 99.4% result.
 
 `across` is stage 3. It does not replace the measured `synthesis` command. The reader is not opened.
 
@@ -31,3 +31,24 @@ Reload uses the ledger only. The before file derives 3 sentences. The after file
 ## Boundary
 
 This is the same programmed temperature join, with the relation slot filled from `holds`, `blocks`, or `follows`, and with entities outside the five-name cast. It is not a new relationship type. It is not three knowledge domains. It is not an induced rule. It is not a scale result. Nothing is promoted.
+
+## Training machine
+
+Release build finished in 51.76 seconds. `across` then printed:
+
+| Check | Result |
+|---|---|
+| Unknown relation | `touches` stored false. No parser relation added |
+| Named cast | oak, kettle, river, bell, and lamp were not used |
+| One relation witness | Derived false |
+| Relations alone | Derived false |
+| One temperature witness | Derived false. Live witnesses 1 |
+| Three joins | `n0007 blocks a hot n0008 at market`. `n0010 follows a cold n0011 at storm`. `n0012 holds a hot n0013 at dawn`. Stored false |
+| Controls | Openness crossed false. Other context crossed false. Unlinked entity crossed false |
+| One hot witness withdrawn | Standing stayed consistent. Live witnesses 1. Blocks conclusion dropped. Follows and holds stayed |
+| One blocks witness withdrawn | Standing stayed consistent. Live witnesses 1. Blocks conclusion dropped. Follows and holds stayed |
+| Ledger | 10 records |
+| Reader | Opens 0. Forwards 0. Parameters 70,235 |
+| Reload | Before withdrawal derived 3. After one witness derived 2. Stored false. Checkpoint loaded false |
+
+This run did not include the test suite. Nothing is promoted.
