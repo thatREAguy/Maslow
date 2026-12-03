@@ -50,6 +50,13 @@ pub struct Lexical {
     pub ambiguous: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathChoice {
+    Structural,
+    Neural,
+    Refuse,
+}
+
 impl Ground {
     pub fn new() -> Self {
         Self {
@@ -116,6 +123,19 @@ impl Ground {
 
     pub fn named_entities(&self) -> usize {
         self.entity.len()
+    }
+
+    pub fn choose(&self, sentence: &str) -> PathChoice {
+        let read = self.lexical(sentence);
+        if read.ambiguous {
+            return PathChoice::Refuse;
+        }
+        match self.parse(sentence) {
+            Parsed::Sentence(_) => PathChoice::Structural,
+            Parsed::UnknownWord(_) | Parsed::UnknownAttribute(_) | Parsed::UnknownContext(_) => PathChoice::Refuse,
+            Parsed::NotASentence if read.complete && !read.entity.is_empty() && !read.outcome.is_empty() => PathChoice::Neural,
+            Parsed::NotASentence => PathChoice::Refuse,
+        }
     }
 
     pub fn known_fields(&self, sentence: &str) -> Option<(String, String, String, String)> {

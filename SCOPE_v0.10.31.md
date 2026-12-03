@@ -329,6 +329,11 @@ Peak RSS was 27,631,616 bytes. That is the process high-water mark. Reload witho
 
 The recalled count is the admitted facts except the contradicted entity. Hot and open stayed compatible. Hot and cold at the same dawn were contradicted in this lexicon. The grammar score is the existing sentence pattern applied to new names. It is not a new grammar. The unseen set is ten sentences at every stage, and the ambiguous set is two sentences at every stage. Nothing is promoted.
 
+## Mixed, not yet scored
+
+`mixed` keeps a known construction structural. A question whose words are already registered may open the existing hierarchical readout for mode and polarity only. An unknown word, an unknown attribute, and an ambiguous sentence are refused without opening it. A contradicted fact and a missing fact stay in this lexicon. Acquisition, recall, persistence, and neural opens are printed apart at 100, 1,000, and 10,000 names. A neural reading is not stored. Nothing is promoted yet.
+
+
 
 
 
