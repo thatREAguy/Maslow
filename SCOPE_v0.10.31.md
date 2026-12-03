@@ -150,9 +150,26 @@ The three false admissions are dropped negations at high confidence. `snow is no
 
 The pointer did not move. After training, role 0 still peaked on `blue` at 0.297, on `blue` at 0.185, and on `night` at 0.188. It did not peak on `is` or `not`. The head was therefore classifying the color word, or the time word, as the operation. That is why a dropped negation became more confident rather than less. Relation rose, and the false admissions rose with it. This file does not replace the ordinary file. Extra parameters are not justified by a pointer that never reached the function word.
 
-## Next, not scored
+## Isolation, measured
 
-`isolate` does not add a learning mechanism. It repeats the ordinary sentences for 20 steps in four cells from the ordinary file: continuation, cue only, lexical register only, and both. The sentence order is the same in every cell. `force` places the operation pointer on `is`, on `not`, and on the whole `is not` span without training. Temporal composition waits until those two reads exist. The ordinary file is not replaced.
+`isolate` trained four cells from the ordinary file for 20 steps. The sentences and their order matched. No parameters were added. The ordinary file was unchanged. The earlier operation file was not reused.
+
+The forced read ran first, with no training. On the ordinary file the operation register stayed contextual. Placing role 0 on `not` predicted `query` at 0.998, not `is not`. Placing it on `is not` did the same. The free reading of `grass is not blue during the day` was already `is not` at 0.695, so forcing the pointer onto the function words removed a negation the mixture had been carrying.
+
+On the earlier lexical file, the free reading of that sentence was `is` at 0.974. Placing role 0 on `not` predicted `is not` at 1.000. Placing it on `is not` predicted `is not` at 0.969. Placing it on `is` predicted `query` at 0.813. The lexical head can read the word `not`. It does not see that word unless the pointer is moved there by hand.
+
+| Cell | Lexical | Cue | Familiar exact | Familiar relation | Familiar false | Natural exact | Natural relation | Natural false |
+|---|---|---|---|---|---|---|---|---|
+| Ordinary, no extra steps | No | No | 9/20 | 13/20 | 0 | 5/12 | 6/12 | 0 |
+| Continue | No | No | 11/20 | 14/20 | 0 | 4/12 | 6/12 | 0 |
+| Cue only | No | Yes | 12/20 | 14/20 | 0 | 4/12 | 6/12 | 1 |
+| Lexical only | Yes | No | 10/20 | 15/20 | 3 | 3/12 | 7/12 | 0 |
+| Both | Yes | Yes | 10/20 | 15/20 | 3 | 4/12 | 9/12 | 0 |
+
+The familiar exact gain to 11/20 is the extra 20 steps. The cue does not move relation. It adds one natural false admission: `by day the grass is not blue` stored as sun at 0.921. The lexical register is what raises relation, and it is also what stores the three dropped negations, at 0.996, 0.972, and 0.973. Adding the cue on top of that register raises natural relation from 7/12 to 9/12 and leaves those three false admissions in place. Every cell still peaks on `blue` or `night`, not on `is` or `not`.
+
+`both` repeats the earlier operation-file scores. Nothing here replaces the ordinary file. The contextual head does not know `not` when it is shown the word. The lexical head does, and its pointer does not go there.
+
 
 
 
