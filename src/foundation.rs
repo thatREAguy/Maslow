@@ -436,6 +436,15 @@ impl Session {
         self.ledger.by_identity.get(&format!("{entity}|{context}|{relation}|{outcome}")).map(|index| self.ledger.records[*index].standing.as_str())
     }
 
+    /// File witnesses that have not been retracted. A structural source is not counted.
+    pub fn live_witnesses(&self, entity: &str, context: &str, relation: &str, outcome: &str) -> usize {
+        let Some(index) = self.ledger.by_identity.get(&format!("{entity}|{context}|{relation}|{outcome}")) else {
+            return 0;
+        };
+        let record = &self.ledger.records[*index];
+        record.sources.iter().filter(|source| source.starts_with("file:") && !record.retractions.contains(source)).count()
+    }
+
     pub fn kept_evidence(&self, entity: &str, context: &str, relation: &str, outcome: &str) -> Vec<String> {
         self.ledger
             .records

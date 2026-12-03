@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.33 — 2026-12-03
+
+`across` is stage 3. Structural ids join through `holds`, `blocks`, and `follows`. The schema is still supplied. `touches` was not stored, and no relation was added to the parser. Openness, a different context, and an unlinked hot entity do not cross. A conclusion needs two live witnesses. One remaining witness leaves the foundation fact consistent and removes only that join. The measured `synthesis` command is unchanged. The reader was not opened. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.32 — 2026-12-03
 
 `synthesis` keeps the reader closed. Old custody facts stand before any temperature fact, and no conclusion is available from them. One witness of `lamp is hot at dawn` is not enough. Two witnesses form `oak holds a hot lamp at dawn`. That sentence is a harness template, not a stored fact and not a discovered rule. Openness does not cross. A hot fact at frost does not answer for dawn. The holder is not marked hot. One remaining temperature witness leaves the conclusion in place. Withdrawing both witnesses retracts the fact and the conclusion disappears, while the other domain stays. A fully retracted record is now retracted for every relation, not only for `is`. Reload derives the sentence from the before ledger and not from the after ledger, with the checkpoint unloaded. The training machine printed that same pass. Neural opens were 0. The rule is programmed, the join scanned five foundation records, and that ledger is not the adaptive acquisition runtime. A reading needs two live witnesses. A parsed foundation fact stays consistent while one file witness remains. Those are not one implementation. Stages 3 through 6 are not started. Nothing is promoted. This is not a 99.4% result.

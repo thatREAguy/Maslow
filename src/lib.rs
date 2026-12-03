@@ -25,6 +25,7 @@ pub mod tally;
 pub mod cycle;
 pub mod shape;
 pub mod synthesis;
+pub mod across;
 pub mod route;
 pub mod fieldscore;
 pub mod ladder;

@@ -83,7 +83,7 @@ These are not one implementation. The declared rule is two live witnesses. The f
 |---|---|---|
 | 1 | Combine an old fact and a newly acquired fact across two domains | Demonstrated. The sentence was not stored. The rule was supplied. |
 | 2 | Remove the conclusion when its support is withdrawn | Demonstrated only for full retraction of a parsed foundation fact. One remaining witness did not remove it. |
-| 3 | Generalize across unfamiliar entities and relationship types | Next. Not started. |
+| 3 | Generalize across unfamiliar entities and relationship types | Implemented as v0.10.33 `across`. The sandbox passed. The training machine has not pasted it. |
 | 4 | Combine three or more domains | Pending. |
 | 5 | Induce a new inference rule from validated experience | Pending. Not a programmed template. |
 | 6 | Scale the join past 10,000 facts | Pending. |
