@@ -272,7 +272,12 @@ Evidence false admissions were 0 in every seed. The only admitted fact was snow,
 
 The control never saw a negative question. It still scored 2/2 on `is the sky not gray` and `is the grass not blue`, and 2/3 or 3/3 on sun, snow, and coal questions. Those grammar hits are mode plus polarity. They are not evidence that the four sky and grass lessons transferred. Minimal did not raise the transfer count. Coal stayed sky, and black stayed green, in every condition. Ember stayed sun, and red stayed white. Dusk grass stayed sun, and its polarity stayed unresolved except when hierarchical called it positive or negative. The unfamiliar counts are grammar matches on the wrong words.
 
-Strict reconstruction was 0/8 or 1/8. The one hit was the snow sentence. Questions with no stated context invented day or clouds, so they were not complete facts. Positive questions stayed unresolved in the control and the minimal run. Hierarchical finished `is the sun yellow` as positive on all four seeds, and on two seeds it also called the white snow sentence negative. Equal exposure made the wrong content more confident. Nothing is promoted.
+Strict reconstruction was 0/8 or 1/8. The one hit was the snow sentence. Questions with no stated context invented day or clouds, so they were not complete facts. Positive questions stayed unresolved in the control and the minimal run. Hierarchical finished `is the sun yellow` as positive on all four seeds, and on two seeds it also called the white snow sentence negative. Equal exposure made the wrong content more confident. The balanced and hierarchical files stay. Nothing is promoted.
+
+## Ground, not yet scored
+
+`ground` does not train and does not open the reader. A word becomes an entity, an attribute, or a context only when it is named. Naming writes no fact. `pine is warm` is recognized and stays unstored. `pine` remains the entity when `at dawn` arrives. A known context with no fact is missing. An unenrolled context is unknown, not missing and not another place. One witness stays unverified. A second witness is required before the sentence is said. `pine is not warm at frost` uses the existing negation pattern. Neural parameters added: 0.
+
 
 
 

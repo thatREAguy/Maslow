@@ -798,6 +798,7 @@ fn main() -> anyhow::Result<()> {
         Some("questions") => maslow::compiler::run_questions(std::path::Path::new(".")),
         Some("shift") => maslow::compiler::run_shift(std::path::Path::new(".")),
         Some("foundation") => maslow::foundation::run(std::path::Path::new(".")),
+        Some("ground") => maslow::ground::run(std::path::Path::new(".")),
         Some("scarcity") => maslow::scarcity::run(std::path::Path::new(".")),
         Some("session") => maslow::session::run(std::path::Path::new(".")),
         Some("acquire") => maslow::acquire::run(std::path::Path::new(".")),
