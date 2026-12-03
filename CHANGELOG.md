@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.34 — 2026-12-03
+
+`domains` is stage 4. Composition, an electrical property, and connectivity are separate claims. Two of them do not form a path. The path and the later circuit sentence are not stored. The circuit is computed from the path, so one withdrawn witness of any of the three claims removes both. Rubber does not conduct. The foundation parser did not acquire the sentences. The reader was not opened. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.33 — 2026-12-03
 
 `across` is stage 3. Structural ids join through `holds`, `blocks`, and `follows`. The schema is still supplied. `touches` was not stored, and no relation was added to the parser. Openness, a different context, and an unlinked hot entity do not cross. A conclusion needs two live witnesses. One remaining witness leaves the foundation fact consistent and removes only that join. The training machine printed that same pass. Neural opens were 0. The measured `synthesis` command is unchanged. Nothing is promoted. This is not a 99.4% result.
