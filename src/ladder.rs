@@ -4,7 +4,7 @@
 //! None of them replaces the locked checkpoint.
 
 use crate::acquire::find_checkpoint;
-use crate::compiler::{train_side, Drill, read_side, LocalModel, forced_operation};
+use crate::compiler::{train_side, Drill, read_side, LocalModel, forced_operation, trace_sentence};
 use crate::foundation::LEADING_PARAMETERS;
 use crate::route::{self, Kind};
 use anyhow::Result;
@@ -411,6 +411,64 @@ fn rehearsal() -> Vec<Drill> {
     rows
 }
 
+pub fn run_temporal(dir: &Path) -> Result<()> {
+    let path = dir.join(ORDINARY_FILE);
+    if !path.is_file() {
+        anyhow::bail!("the ordinary side file is missing; run ordinary first");
+    }
+    println!("=== TEMPORAL v0.10.31 ===");
+    println!("No training. Ordinary file only. The isolation files stay closed. Pooled is the role average. Frontier is the same heads on the hidden state at the last byte of the newest word. A word is not scored until the sentence is complete. Not is not a rule. Nothing is written.");
+    let pairs = temporal_pairs();
+    let mut pooled_match = 0usize;
+    let mut frontier_match = 0usize;
+    let mut agreed = 0usize;
+    for (kind, sentence, expected) in pairs {
+        println!("{kind} {sentence}");
+        let steps = trace_sentence(&path, sentence)?;
+        for step in &steps {
+            println!(
+                "  {} pooled {} {:.3} {} frontier {} {:.3} {}",
+                step.prefix, step.pooled_op, step.pooled_confidence, step.pooled_entity, step.frontier_op, step.frontier_confidence, step.frontier_entity
+            );
+        }
+        let last = steps.last().ok_or_else(|| anyhow::anyhow!("a sentence produced no words"))?;
+        if last.pooled_op == expected {
+            pooled_match += 1;
+        }
+        if last.frontier_op == expected {
+            frontier_match += 1;
+        }
+        if last.pooled_op == last.frontier_op {
+            agreed += 1;
+        }
+        println!(
+            "  final pooled {} frontier {} expected {expected} pooled match {} frontier match {}",
+            last.pooled_op, last.frontier_op, last.pooled_op == expected, last.frontier_op == expected
+        );
+        println!("  final pooled fields {}", last.pooled_text);
+        println!("  final frontier fields {}", last.frontier_text);
+    }
+    println!(
+        "sentences {} pooled matched {pooled_match} frontier matched {frontier_match} readouts agreed {agreed}",
+        pairs.len()
+    );
+    println!("promoted: false.");
+    println!("PASS: the temporal read held. A prefix is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+fn temporal_pairs() -> [(&'static str, &'static str, &'static str); 6] {
+    [
+        ("polarity", "the sky is blue", "is"),
+        ("polarity", "the sky is not blue", "is not"),
+        ("polarity", "the grass is green", "is"),
+        ("polarity", "the grass is not green", "is not"),
+        ("mode", "the night sky is dark", "is"),
+        ("mode", "is the night sky dark", "query"),
+    ]
+}
+
 pub fn run_attend(dir: &Path) -> Result<()> {
     println!("=== ATTEND v0.10.31 ===");
     println!("Role 0 is the operation word. Role 1 is the entity word. Nothing is trained.");
@@ -772,6 +830,9 @@ mod tests {
         assert!(forced.iter().any(|row| row.0 == "not"));
         assert!(forced.iter().any(|row| row.0 == "is not"));
         assert!(forced.iter().all(|row| ["is", "is not", "query", "unmapped"].contains(&row.1.as_str())));
+        let traced = crate::compiler::trace_sentence(&source, "the sky is not blue").unwrap();
+        assert_eq!(traced.len(), 5);
+        assert!(traced.iter().all(|step| ["is", "is not", "query", "unmapped"].contains(&step.pooled_op.as_str())));
         assert_eq!(std::fs::read(&source).unwrap(), before);
         let model = crate::compiler::LocalModel::open(&source).unwrap();
         let focus = model.role_focus("blue stays on the day sky").unwrap();

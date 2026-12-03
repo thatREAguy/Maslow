@@ -56,6 +56,7 @@ pub use typed::train_side;
 pub use typed::read_side;
 pub use typed::operation_cue;
 pub use typed::forced_operation;
+pub use typed::trace_sentence;
 pub use typed::RoleFocus;
 pub use typed::Drill;
 

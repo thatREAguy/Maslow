@@ -170,6 +170,11 @@ The familiar exact gain to 11/20 is the extra 20 steps. The cue does not move re
 
 `both` repeats the earlier operation-file scores. Nothing here replaces the ordinary file. The contextual head does not know `not` when it is shown the word. The lexical head does, and its pointer does not go there.
 
+## Next, not scored
+
+The pointer cells are closed. `temporal` does not train and does not open the isolation files. It reads the ordinary file one completed word at a time. Pooled is the current role average. Frontier is the same heads on the hidden state at the last byte of the newest word. Polarity pairs differ only by `not`. The mode pair is `the night sky is dark` against `is the night sky dark`. A prefix is not scored. `not` is not a rule. The parameter count stays 70,235.
+
+
 
 
 

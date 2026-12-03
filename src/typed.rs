@@ -540,6 +540,49 @@ impl TypedTransformer {
         Ok((name.to_string(), peak))
     }
 
+    fn trace_prefix(&self, prefix: &str) -> candle_core::Result<WordRead> {
+        let (ids, lengths) = batch_token_ids(&[prefix], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let registers = self.role_registers(&ids, &hidden, &lengths)?;
+        let pooled = self.head_choice(&self.heads_from_registers(&registers)?)?;
+        let frontier_hidden = last_positions(&hidden, &lengths)?;
+        let frontier_columns = self.heads_on(&frontier_hidden)?;
+        let frontier = self.head_choice(&frontier_columns)?;
+        Ok(WordRead {
+            prefix: prefix.to_string(),
+            pooled_op: operation_name(pooled.0[0]),
+            frontier_op: operation_name(frontier.0[0]),
+            pooled_entity: named(pooled.0[1], &["sky", "grass", "snow", "coal", "sun"]),
+            frontier_entity: named(frontier.0[1], &["sky", "grass", "snow", "coal", "sun"]),
+            pooled_confidence: pooled.1[0],
+            frontier_confidence: frontier.1[0],
+            pooled_text: field_text(pooled.0),
+            frontier_text: field_text(frontier.0),
+        })
+    }
+
+    fn heads_on(&self, hidden: &Tensor) -> candle_core::Result<Vec<Tensor>> {
+        Ok(vec![
+            self.head_op.forward(hidden)?,
+            self.head_entity.forward(hidden)?,
+            self.head_relation.forward(hidden)?,
+            self.head_context.forward(hidden)?,
+            self.head_value.forward(hidden)?,
+        ])
+    }
+
+    fn head_choice(&self, columns: &[Tensor]) -> candle_core::Result<([u32; 5], [f32; 5])> {
+        let mut ids = [0u32; 5];
+        let mut peaks = [0.0f32; 5];
+        for (field, logits) in columns.iter().enumerate() {
+            let choice = logits.i((0,))?;
+            ids[field] = choice.argmax(D::Minus1)?.to_scalar::<u32>()?;
+            let probs = ops::softmax(&choice.unsqueeze(0)?, D::Minus1)?;
+            peaks[field] = probs.i((0, ids[field] as usize))?.to_scalar::<f32>()?;
+        }
+        Ok((ids, peaks))
+    }
+
     fn registers_from(&self, token_ids: &Tensor, hidden: &Tensor, lengths: &[usize], weights: &Tensor) -> candle_core::Result<Tensor> {
         let contextual = weights.matmul(hidden)?;
         if self.word_store {
@@ -1218,6 +1261,16 @@ fn value_word(value: Option<Value>) -> &'static str {
     }
 }
 
+fn operation_name(id: u32) -> String {
+    match id {
+        0 => "is",
+        1 => "query",
+        2 => "is not",
+        _ => "unmapped",
+    }
+    .to_string()
+}
+
 fn replace_role(weights: &Tensor, role: usize, start: usize, end: usize) -> candle_core::Result<Tensor> {
     let weights = weights.contiguous()?;
     let (batch, roles, seq) = weights.dims3()?;
@@ -1280,6 +1333,40 @@ pub fn forced_operation(path: &Path, sentence: &str, lexical: bool) -> Result<Ve
     let after = std::fs::read(path)?;
     if before != after {
         anyhow::bail!("the checkpoint changed during the forced reading");
+    }
+    Ok(reads)
+}
+
+pub struct WordRead {
+    pub prefix: String,
+    pub pooled_op: String,
+    pub frontier_op: String,
+    pub pooled_entity: String,
+    pub frontier_entity: String,
+    pub pooled_confidence: f32,
+    pub frontier_confidence: f32,
+    pub pooled_text: String,
+    pub frontier_text: String,
+}
+
+pub fn trace_sentence(path: &Path, sentence: &str) -> Result<Vec<WordRead>> {
+    let before = std::fs::read(path)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    let mut reads = Vec::new();
+    for end in 1..=words.len() {
+        let prefix = words[..end].join(" ");
+        if prefix.len() > model.max_seq {
+            break;
+        }
+        let step = model.trace_prefix(&prefix).map_err(|error| anyhow::anyhow!("{error}"))?;
+        reads.push(step);
+    }
+    drop(model);
+    let after = std::fs::read(path)?;
+    if before != after {
+        anyhow::bail!("the checkpoint changed during the temporal reading");
     }
     Ok(reads)
 }
