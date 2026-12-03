@@ -329,9 +329,20 @@ Peak RSS was 27,631,616 bytes. That is the process high-water mark. Reload witho
 
 The recalled count is the admitted facts except the contradicted entity. Hot and open stayed compatible. Hot and cold at the same dawn were contradicted in this lexicon. The grammar score is the existing sentence pattern applied to new names. It is not a new grammar. The unseen set is ten sentences at every stage, and the ambiguous set is two sentences at every stage. Nothing is promoted.
 
-## Mixed, not yet scored
+## Mixed, measured
 
-`mixed` keeps a known construction structural. A question whose words are already registered may open the existing hierarchical readout for mode and polarity only. An unknown word, an unknown attribute, and an ambiguous sentence are refused without opening it. A contradicted fact and a missing fact stay in this lexicon. Acquisition, recall, persistence, and neural opens are printed apart at 100, 1,000, and 10,000 names. A neural reading is not stored. Nothing is promoted yet.
+`mixed` did not add neural parameters and did not store a neural reading. The harness registered the names. Seed 9101 was the only readout opened. A tight budget refused before any open.
+
+| Names | Consistent recall | Missing | Familiar stayed structural | Question routed to the reader | Unknown refused | Ambiguous refused | Neural grammar | Opens | Forwards | Facts stored |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 100 | 88/88 | 10/10 | 88 | 2 | 2 | 1 | 2/2 | 2 | 4 | 0 |
+| 1,000 | 988/988 | 10/10 | 988 | 2 | 2 | 1 | 2/2 | 2 | 4 | 0 |
+| 10,000 | 9,988/9,988 | 10/10 | 9,988 | 2 | 2 | 1 | 2/2 | 2 | 4 | 0 |
+
+One fact stayed unverified and was withheld. Hot and cold at the same dawn stayed contradicted. Reload without the checkpoint said `v00002 is hot at dawn`, refused `v00000`, and withheld `v00001`. The question was still routed to the reader after reload. The fact did not need it.
+
+The two neural sentences were `is the v00002 hot` and `is the v00002 not hot`, repeated at every scale. Both were question/positive and question/negative. The words `v00002` and `hot` came from the name list, not from the neural entity head. Unknown, ambiguous, and familiar counts are those fixed probes. They did not grow with the lexicon. Neural opens stayed at 2 while the familiar set grew to 9,988. Nothing is promoted.
+
 
 
 
