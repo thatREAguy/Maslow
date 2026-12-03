@@ -274,9 +274,21 @@ The control never saw a negative question. It still scored 2/2 on `is the sky no
 
 Strict reconstruction was 0/8 or 1/8. The one hit was the snow sentence. Questions with no stated context invented day or clouds, so they were not complete facts. Positive questions stayed unresolved in the control and the minimal run. Hierarchical finished `is the sun yellow` as positive on all four seeds, and on two seeds it also called the white snow sentence negative. Equal exposure made the wrong content more confident. The balanced and hierarchical files stay. Nothing is promoted.
 
-## Ground, not yet scored
+## Ground, measured
 
-`ground` does not train and does not open the reader. A word becomes an entity, an attribute, or a context only when it is named. Naming writes no fact. `pine is warm` is recognized and stays unstored. `pine` remains the entity when `at dawn` arrives. A known context with no fact is missing. An unenrolled context is unknown, not missing and not another place. One witness stays unverified. A second witness is required before the sentence is said. `pine is not warm at frost` uses the existing negation pattern. Neural parameters added: 0.
+`ground` did not train and did not open the reader. Neural parameters added: 0. The balanced and hierarchical files were unchanged.
+
+| Check | Result |
+|---|---|
+| Named without a fact | true. Facts after naming: 0 |
+| Entity held when `at dawn` arrived | true |
+| Absent context is not dawn | true |
+| Known context with no fact is missing, not an unknown word | true |
+| Existing negation pattern on `pine` | true |
+| Facts after two witnesses | 2 |
+
+`pine is warm` was recognized and not stored. One witness stayed withheld. The second witness was required before the sentence was said. The entity stayed `pine` because the sentence still began with `pine`, not because a neural state survived. Nothing is promoted.
+
 
 
 
