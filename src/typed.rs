@@ -1053,12 +1053,13 @@ pub struct SideNote {
     pub source_unchanged: bool,
 }
 
-pub fn train_side(source: &Path, dest: &Path, drills: &[Drill], steps: u32, window: usize, cue: bool) -> Result<SideNote> {
+pub fn train_side(source: &Path, dest: &Path, drills: &[Drill], steps: u32, window: usize, cue: bool, lexical_operation: bool) -> Result<SideNote> {
     if source == dest {
         anyhow::bail!("the side file must not be the leading checkpoint");
     }
     let before = std::fs::read(source)?;
     let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.op_local = lexical_operation;
     model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
     let parameters = model.parameter_count();
     let mut rows = training_rows();
@@ -1103,8 +1104,9 @@ pub fn train_side(source: &Path, dest: &Path, drills: &[Drill], steps: u32, wind
     Ok(SideNote { parameters, steps, window, source_unchanged: before == after })
 }
 
-pub fn read_side(path: &Path, sentence: &str, window: usize) -> Result<LocalReading> {
+pub fn read_side(path: &Path, sentence: &str, window: usize, lexical_operation: bool) -> Result<LocalReading> {
     let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.op_local = lexical_operation;
     model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
     let rows = if window > model.max_seq {
         model.classify_window(&[sentence], window)?

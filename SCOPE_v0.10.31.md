@@ -133,6 +133,11 @@ The entity role selected `sky` at 0.843 on `the sky is blue`, at 0.619 on `in th
 
 On the irregular probe, `blue stays on the day sky` was read as sky rather than sun, at 0.625. `grass keeps green by day` was admitted as blue at 0.964. That one false admission keeps this file from replacing the replay file as a clean candidate. It is the best familiar score so far. It is not the leading reader.
 
+## Next, not scored
+
+`opread` continues from the ordinary file for 20 steps. The operation head reads the lexical word under its pointer, and that pointer is trained onto `is` and `not`. The sentences are the same ordinary sentences. The window stays 32. The parameter count stays 70,235. No weights are added. The irregular 15 are printed separately. The ordinary file is not replaced. A false admission is not a promotion.
+
+
 
 
 

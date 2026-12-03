@@ -29,6 +29,8 @@ const POSITIONS_FILE: &str = "maslow_v1030b_positions.safetensors";
 const POSITIONS_REPORT: &str = "maslow_v1030_positions_report.txt";
 const ORDINARY_FILE: &str = "maslow_v1030b_ordinary.safetensors";
 const ORDINARY_REPORT: &str = "maslow_v1030_ordinary_report.txt";
+const OPERATION_FILE: &str = "maslow_v1030b_operation.safetensors";
+const OPERATION_REPORT: &str = "maslow_v1030_operation_report.txt";
 
 pub fn drills() -> Vec<Drill> {
     vec![
@@ -66,11 +68,11 @@ pub fn run_polarity(dir: &Path) -> Result<()> {
     println!("=== POLARITY v0.10.31 ===");
     println!("Continues from the exposure side file. Window 32. Steps {STEPS}. The leading file is not opened.");
     let dest = dir.join(POLARITY_FILE);
-    let note = train_side(&source, &dest, &polarity(), STEPS, 32, false)?;
+    let note = train_side(&source, &dest, &polarity(), STEPS, 32, false, false)?;
     if note.parameters != LEADING_PARAMETERS || !note.source_unchanged || note.window != 32 {
         anyhow::bail!("the polarity run changed the exposure file or the parameter count");
     }
-    let score = score_paraphrases(&dest, 32)?;
+    let score = score_paraphrases(&dest, 32, false)?;
     let line = format!(
         "exact {}/20 entity {}/20 context {}/20 relation {}/20 outcome {}/20 admitted {} false {} parameters {} window 32",
         score.exact, score.entity, score.context, score.relation, score.outcome, score.admitted, score.false_admits, note.parameters
@@ -111,13 +113,13 @@ pub fn run_heldout(dir: &Path) -> Result<()> {
             continue;
         }
         println!("{name} fresh");
-        let fresh_score = score_expected(&path, &fresh(), 32)?;
+        let fresh_score = score_expected(&path, &fresh(), 32, false)?;
         println!(
             "{name} fresh exact {}/{} entity {} context {} relation {} outcome {} admitted {} false {}",
             fresh_score.exact, fresh().len(), fresh_score.entity, fresh_score.context, fresh_score.relation, fresh_score.outcome, fresh_score.admitted, fresh_score.false_admits
         );
         println!("{name} withheld coal and sunset");
-        let held = score_expected(&path, &withheld(), 32)?;
+        let held = score_expected(&path, &withheld(), 32, false)?;
         println!(
             "{name} withheld exact {}/{} admitted {} false {}",
             held.exact, withheld().len(), held.admitted, held.false_admits
@@ -141,11 +143,11 @@ fn continue_from_exposure(dir: &Path, title: &str, rows: &[Drill], cue: bool, fi
     println!("=== {title} ===");
     println!("Continues from the exposure side file. Window 32. Steps {STEPS}. Operation cue {cue}. The leading file is not opened.");
     let dest = dir.join(file);
-    let note = train_side(&source, &dest, rows, STEPS, 32, cue)?;
+    let note = train_side(&source, &dest, rows, STEPS, 32, cue, false)?;
     if note.parameters != LEADING_PARAMETERS || !note.source_unchanged || note.window != 32 {
         anyhow::bail!("the continuation changed the exposure file or the parameter count");
     }
-    let score = score_paraphrases(&dest, 32)?;
+    let score = score_paraphrases(&dest, 32, false)?;
     let line = format!(
         "exact {}/20 entity {}/20 context {}/20 relation {}/20 outcome {}/20 admitted {} false {} parameters {} window 32 cue {cue}",
         score.exact, score.entity, score.context, score.relation, score.outcome, score.admitted, score.false_admits, note.parameters
@@ -166,13 +168,13 @@ pub fn run_control(dir: &Path) -> Result<()> {
     println!("The leading reader is scored on the fresh sentences. It is not trained and it is not replaced.");
     let before = std::fs::read(&source)?;
     println!("leading fresh");
-    let fresh_score = score_expected(&source, &fresh(), 32)?;
+    let fresh_score = score_expected(&source, &fresh(), 32, false)?;
     println!(
         "leading fresh exact {}/{} entity {} context {} relation {} outcome {} admitted {} false {}",
         fresh_score.exact, fresh().len(), fresh_score.entity, fresh_score.context, fresh_score.relation, fresh_score.outcome, fresh_score.admitted, fresh_score.false_admits
     );
     println!("leading withheld coal and sunset");
-    let held = score_expected(&source, &withheld(), 32)?;
+    let held = score_expected(&source, &withheld(), 32, false)?;
     println!(
         "leading withheld exact {}/{} admitted {} false {}",
         held.exact, withheld().len(), held.admitted, held.false_admits
@@ -197,11 +199,11 @@ pub fn run_positions(dir: &Path) -> Result<()> {
     let mut rows = drills();
     rows.extend(polarity());
     rows.extend(positions());
-    let note = train_side(&source, &dest, &rows, STEPS, 32, false)?;
+    let note = train_side(&source, &dest, &rows, STEPS, 32, false, false)?;
     if note.parameters != LEADING_PARAMETERS || !note.source_unchanged || note.window != 32 {
         anyhow::bail!("the position run changed the replay file or the parameter count");
     }
-    let score = score_paraphrases(&dest, 32)?;
+    let score = score_paraphrases(&dest, 32, false)?;
     let line = format!(
         "exact {}/20 entity {}/20 context {}/20 relation {}/20 outcome {}/20 admitted {} false {} parameters {} window 32 cue false",
         score.exact, score.entity, score.context, score.relation, score.outcome, score.admitted, score.false_admits, note.parameters
@@ -209,7 +211,7 @@ pub fn run_positions(dir: &Path) -> Result<()> {
     std::fs::write(dir.join(POSITIONS_REPORT), &line)?;
     println!("{line}");
     println!("positions fresh");
-    let fresh_score = score_expected(&dest, &fresh(), 32)?;
+    let fresh_score = score_expected(&dest, &fresh(), 32, false)?;
     println!(
         "positions fresh exact {}/{} entity {} context {} relation {} outcome {} admitted {} false {}",
         fresh_score.exact, fresh().len(), fresh_score.entity, fresh_score.context, fresh_score.relation, fresh_score.outcome, fresh_score.admitted, fresh_score.false_admits
@@ -231,11 +233,11 @@ pub fn run_ordinary(dir: &Path) -> Result<()> {
     let mut rows = drills();
     rows.extend(polarity());
     rows.extend(ordinary());
-    let note = train_side(&source, &dest, &rows, STEPS, 32, false)?;
+    let note = train_side(&source, &dest, &rows, STEPS, 32, false, false)?;
     if note.parameters != LEADING_PARAMETERS || !note.source_unchanged || note.window != 32 {
         anyhow::bail!("the ordinary run changed the replay file or the parameter count");
     }
-    let score = score_paraphrases(&dest, 32)?;
+    let score = score_paraphrases(&dest, 32, false)?;
     let line = format!(
         "exact {}/20 entity {}/20 context {}/20 relation {}/20 outcome {}/20 admitted {} false {} parameters {} window 32 cue false",
         score.exact, score.entity, score.context, score.relation, score.outcome, score.admitted, score.false_admits, note.parameters
@@ -243,13 +245,13 @@ pub fn run_ordinary(dir: &Path) -> Result<()> {
     std::fs::write(dir.join(ORDINARY_REPORT), &line)?;
     println!("{line}");
     println!("ordinary natural");
-    let natural_score = score_expected(&dest, &natural(), 32)?;
+    let natural_score = score_expected(&dest, &natural(), 32, false)?;
     println!(
         "ordinary natural exact {}/{} entity {} context {} relation {} outcome {} admitted {} false {}",
         natural_score.exact, natural().len(), natural_score.entity, natural_score.context, natural_score.relation, natural_score.outcome, natural_score.admitted, natural_score.false_admits
     );
     println!("ordinary irregular probe, not the language score");
-    let irregular = score_expected(&dest, &fresh(), 32)?;
+    let irregular = score_expected(&dest, &fresh(), 32, false)?;
     println!(
         "ordinary irregular exact {}/{} admitted {} false {}",
         irregular.exact, fresh().len(), irregular.admitted, irregular.false_admits
@@ -266,6 +268,56 @@ pub fn run_ordinary(dir: &Path) -> Result<()> {
     drop(model);
     println!("replay file unchanged: true. promoted: false.");
     println!("PASS: the ordinary suite held. A score is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+pub fn run_operation(dir: &Path) -> Result<()> {
+    let source = dir.join(ORDINARY_FILE);
+    if !source.is_file() {
+        anyhow::bail!("the ordinary side file is missing; run ordinary first");
+    }
+    println!("=== OPREAD v0.10.31 ===");
+    println!("Continues from the ordinary side file. The operation head reads the word under its pointer. The pointer is trained onto is and not. Window 32. Steps {STEPS}. Parameters stay {LEADING_PARAMETERS}. The ordinary file is not replaced.");
+    let dest = dir.join(OPERATION_FILE);
+    let mut rows = drills();
+    rows.extend(polarity());
+    rows.extend(ordinary());
+    let note = train_side(&source, &dest, &rows, STEPS, 32, true, true)?;
+    if note.parameters != LEADING_PARAMETERS || !note.source_unchanged || note.window != 32 {
+        anyhow::bail!("the operation run changed the ordinary file or the parameter count");
+    }
+    let score = score_paraphrases(&dest, 32, true)?;
+    let line = format!(
+        "exact {}/20 entity {}/20 context {}/20 relation {}/20 outcome {}/20 admitted {} false {} parameters {} window 32 cue true lexical true",
+        score.exact, score.entity, score.context, score.relation, score.outcome, score.admitted, score.false_admits, note.parameters
+    );
+    std::fs::write(dir.join(OPERATION_REPORT), &line)?;
+    println!("{line}");
+    println!("operation natural");
+    let natural_score = score_expected(&dest, &natural(), 32, true)?;
+    println!(
+        "operation natural exact {}/{} entity {} context {} relation {} outcome {} admitted {} false {}",
+        natural_score.exact, natural().len(), natural_score.entity, natural_score.context, natural_score.relation, natural_score.outcome, natural_score.admitted, natural_score.false_admits
+    );
+    println!("operation irregular probe, not the language score");
+    let irregular = score_expected(&dest, &fresh(), 32, true)?;
+    println!(
+        "operation irregular exact {}/{} admitted {} false {}",
+        irregular.exact, fresh().len(), irregular.admitted, irregular.false_admits
+    );
+    let model = LocalModel::open(&dest)?;
+    println!("operation attention");
+    for sentence in ["the sky is blue", "in the day the sky is blue", "the sky is not blue at night"] {
+        let focus = model.role_focus(sentence)?;
+        println!(
+            "  {sentence} operation {} {:.3} entity {} {:.3}",
+            focus.operation, focus.operation_mass, focus.entity, focus.entity_mass
+        );
+    }
+    drop(model);
+    println!("ordinary file unchanged: true. promoted: false.");
+    println!("PASS: the operation suite held. A score is not a promotion.");
     println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
     Ok(())
 }
@@ -336,11 +388,11 @@ fn run_candidate(dir: &Path, title: &str, window: usize, file: &str, report: &st
     println!("=== {title} ===");
     println!("Control parameters {LEADING_PARAMETERS}. Window {window}. Steps {STEPS}. The leading file is not replaced.");
     let dest = dir.join(file);
-    let note = train_side(&source, &dest, &drills(), STEPS, window, false)?;
+    let note = train_side(&source, &dest, &drills(), STEPS, window, false, false)?;
     if note.parameters != LEADING_PARAMETERS || !note.source_unchanged || note.window != window {
         anyhow::bail!("the side run changed the control or the parameter count");
     }
-    let score = score_paraphrases(&dest, window)?;
+    let score = score_paraphrases(&dest, window, false)?;
     let line = format!(
         "exact {}/20 entity {}/20 context {}/20 relation {}/20 outcome {}/20 admitted {} false {} parameters {} window {window}",
         score.exact, score.entity, score.context, score.relation, score.outcome, score.admitted, score.false_admits, note.parameters
@@ -469,15 +521,15 @@ struct Tally {
     false_admits: usize,
 }
 
-fn score_paraphrases(path: &Path, window: usize) -> Result<Tally> {
+fn score_paraphrases(path: &Path, window: usize, lexical: bool) -> Result<Tally> {
     let rows: Vec<Expect> = route::cases().into_iter().filter(|case| case.kind == Kind::Paraphrase).map(|case| Expect { input: case.input, fields: case.fields }).collect();
-    score_expected(path, &rows, window)
+    score_expected(path, &rows, window, lexical)
 }
 
-fn score_expected(path: &Path, rows: &[Expect], window: usize) -> Result<Tally> {
+fn score_expected(path: &Path, rows: &[Expect], window: usize, lexical: bool) -> Result<Tally> {
     let mut tally = Tally { entity: 0, context: 0, relation: 0, outcome: 0, exact: 0, admitted: 0, false_admits: 0 };
     for case in rows {
-        let reading = read_side(path, case.input, window)?;
+        let reading = read_side(path, case.input, window, lexical)?;
         let predicted = format!("{}|{}|{}|{}", reading.entity, reading.context, reading.relation, reading.outcome);
         let parts: Vec<&str> = case.fields.split('|').collect();
         if reading.entity == parts.first().copied().unwrap_or("") {
@@ -610,17 +662,21 @@ mod tests {
         let dest = dir.join("maslow_v1030b_exposure.safetensors");
         assert_eq!(write_untrained_local(&source).unwrap(), LEADING_PARAMETERS);
         let before = std::fs::read(&source).unwrap();
-        let note = train_side(&source, &dest, &drills(), 1, 32, false).unwrap();
+        let note = train_side(&source, &dest, &drills(), 1, 32, false, false).unwrap();
         assert_eq!(note.parameters, LEADING_PARAMETERS);
         assert!(note.source_unchanged);
         assert_eq!(std::fs::read(&source).unwrap(), before);
         assert!(dest.is_file());
         let wide = dir.join("maslow_v1030c_window.safetensors");
-        let note = train_side(&source, &wide, &drills(), 1, WINDOW, false).unwrap();
+        let note = train_side(&source, &wide, &drills(), 1, WINDOW, false, false).unwrap();
         assert_eq!(note.parameters, LEADING_PARAMETERS);
         assert!(note.source_unchanged);
         let cue = dir.join("maslow_v1030b_cue.safetensors");
-        let note = train_side(&source, &cue, &super::polarity(), 1, 32, true).unwrap();
+        let note = train_side(&source, &cue, &super::polarity(), 1, 32, true, false).unwrap();
+        assert_eq!(note.parameters, LEADING_PARAMETERS);
+        assert!(note.source_unchanged);
+        let lexical = dir.join("maslow_v1030b_operation.safetensors");
+        let note = train_side(&source, &lexical, &super::ordinary(), 1, 32, true, true).unwrap();
         assert_eq!(note.parameters, LEADING_PARAMETERS);
         assert!(note.source_unchanged);
         let model = crate::compiler::LocalModel::open(&source).unwrap();
