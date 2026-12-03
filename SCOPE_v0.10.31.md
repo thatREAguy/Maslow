@@ -471,6 +471,25 @@ The row check compared the one signature and its support with a full rebuild. Wi
 
 The reader stayed closed. `open_reader` is still outside this command. A flat time on one pattern is not evidence that many different patterns stay cheap. Nothing is promoted.
 
+## Cycle, not yet measured on the training machine
+
+`tally` did not open the reader, and `pace` opened it beside the structural loop. `cycle` is one turn. A known sentence stays structural. A miss opens the existing reader only after the gate allows it. The neural fields are not stored. A correction is supplied by the harness, witnessed twice, and the same sentence is asked again without another open. Three supplied corrections of one shape fill a fourth sentence that was not corrected. A later miss is refused before the checkpoint is loaded.
+
+`apply` still walks every derived pattern. This command does not add patterns beyond that one shape, so it does not measure pattern-count growth. The leading reader is not replaced.
+
+| Check | What it holds |
+|---|---|
+| Known fact | `what is lamp at dawn` is structural and does not open the reader |
+| Contradiction | `what is v00000 at dawn` is refused and does not open the reader |
+| Missing | `what is lamp at frost` stays missing |
+| Three misses | Each opens the reader. Nothing is stored before the supplied correction |
+| Replay | Those three sentences are readings. Opens stay at 3 |
+| Uncorrected equivalent | `is the coal not black` is a frame. It was not one of the three corrections |
+| Budget | `the lamp hot is` is refused before the load |
+| Reload | The same answers, checkpoint unloaded, neural opens 0 |
+| Patterns | `apply` walks the pattern list. Diversity is not this command |
+
+
 
 
 

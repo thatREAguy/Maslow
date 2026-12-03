@@ -22,6 +22,7 @@ pub mod consolidate;
 pub mod unify;
 pub mod pace;
 pub mod tally;
+pub mod cycle;
 pub mod route;
 pub mod fieldscore;
 pub mod ladder;
