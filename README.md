@@ -19,9 +19,7 @@ Its neural system is selectively activated when unfamiliar information requires 
 - 40/40 Unseen sentences reconstructed using learned grammatical patterns
 - 0 Additional neural parameters required for corrective retention and structural generalization
 
-### Reported results
-
-These results were achieved on a consumer-grade Lenovo IdeaPad Slim 3 with approximately 6 GB of RAM.
+These results were achieved on a consumer-grade Lenovo IdeaPad Slim 3 (15AMN8, model 82XQ) with approximately 6 GB of RAM (5.8 GB usable).
 
 ### Why it matters
 
@@ -47,7 +45,7 @@ Rust 1.85 or later is required (the minimum supported version, tested in CI). Fr
 cargo test --release -- --test-threads=1
 ```
 
-`--test-threads=1` is recommended because several tests write per-process files and spawn the same binary as a child.
+`--test-threads=1` is recommended because several tests write per-process files and spawn the same binary as a child. The current-results figures were measured on a Lenovo IdeaPad Slim 3 (15AMN8, model 82XQ) with approximately 6 GB of RAM (5.8 GB usable).
 
 To try verification and the current request path without retraining, copy the example retained-fact table (this is not a weight file) and run the binary:
 
