@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.34, not promoted and not yet run on the training machine. `domains` derives an unstored conductive path from composition, an electrical property, and connectivity. A supplied circuit rule uses that path and does not store it. One live witness of any of the three claims removes both sentences. Rubber does not conduct. The foundation parser did not acquire the sentences. The reader was not opened. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.34, not promoted. The training machine ran `domains` with the reader closed. Composition, an electrical property, and connectivity formed an unstored path. A supplied circuit rule used that path and did not store it. One live witness of any of the three claims removed both sentences. Rubber did not conduct. The foundation parser did not acquire the sentences. Neural opens were 0. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:

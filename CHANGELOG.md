@@ -9,7 +9,7 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 ## v0.10.34 — 2026-12-03
 
-`domains` is stage 4. Composition, an electrical property, and connectivity are separate claims. Two of them do not form a path. The path and the later circuit sentence are not stored. The circuit is computed from the path, so one withdrawn witness of any of the three claims removes both. Rubber does not conduct. The foundation parser did not acquire the sentences. The reader was not opened. Nothing is promoted. This is not a 99.4% result.
+`domains` is stage 4. Composition, an electrical property, and connectivity are separate claims. Two of them do not form a path. The path and the later circuit sentence are not stored. The circuit is computed from the path, so one withdrawn witness of any of the three claims removes both. Rubber does not conduct. The foundation parser did not acquire the sentences. The training machine printed that same pass. Neural opens were 0. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.33 — 2026-12-03
 
