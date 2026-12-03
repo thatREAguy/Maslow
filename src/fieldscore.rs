@@ -290,5 +290,9 @@ mod tests {
             assert_eq!(found.conflict, case.conflict, "{}", case.input);
         }
         assert!((ADMIT_AT - 0.90).abs() < f32::EPSILON);
+        let negation_is_the_weak_field = [0.40, 0.99, 0.99, 0.99, 0.99];
+        let confidence = crate::compiler::field_confidence(negation_is_the_weak_field);
+        assert!((confidence - 0.40).abs() < 1e-5);
+        assert!(confidence < ADMIT_AT);
     }
 }

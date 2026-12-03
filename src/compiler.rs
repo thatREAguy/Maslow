@@ -51,6 +51,7 @@ pub use typed::read_local_checkpoint;
 pub use typed::write_untrained_local;
 pub use typed::LocalModel;
 pub use typed::LocalReading;
+pub use typed::field_confidence;
 
 #[path = "typed.rs"]
 mod typed;

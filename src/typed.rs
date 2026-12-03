@@ -902,6 +902,10 @@ pub struct LocalReading {
     pub text: String,
 }
 
+pub fn field_confidence(peaks: [f32; 5]) -> f32 {
+    peaks.into_iter().reduce(f32::min).unwrap_or(0.0)
+}
+
 pub struct LocalModel {
     model: TypedTransformer,
 }
@@ -921,7 +925,7 @@ impl LocalModel {
         let rows = self.model.classify_scored(&[sentence]).map_err(|error| anyhow::anyhow!("{error}"))?;
         let (fields, peaks) = rows.first().copied().unwrap_or(([0; 5], [0.0; 5]));
         let skeleton = skeleton_from_fields(fields);
-        let confidence = peaks[1].min(peaks[2]).min(peaks[3]).min(peaks[4]);
+        let confidence = field_confidence(peaks);
         Ok(LocalReading {
             parameters: self.parameters(),
             forwards: self.model.forward_count(),

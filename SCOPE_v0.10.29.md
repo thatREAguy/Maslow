@@ -15,7 +15,7 @@ The same 100 inputs are used. Their order is shuffled with seed `91028`, so a st
 - An admitted reading stays unverified. It is not said.
 - Reload must find every admitted reading and must not find a paraphrase that was not admitted. The checkpoint is absent. Forwards are 0.
 
-Confidence is the lowest softmax peak among entity, relation, context, and outcome. It is not a witness. A document hash is still not an independent witness. A count is not a promotion.
+Confidence is the lowest softmax peak among operation, entity, relation, context, and outcome. Operation is the field that chooses assertion, question, or negation. It is not a witness. A document hash is still not an independent witness. A count is not a promotion.
 
 ## Measured
 
@@ -51,4 +51,9 @@ The four admissions were all wrong. Each was confident and mapped:
 The repeated miss is context: day was read as night or clouds. A positive sentence was also read as `is not`. High confidence did not mean a correct field. The threshold admitted errors and withheld the correct reading.
 
 The ledger was written before that failure was checked, so those four wrong readings exist as unverified records in the field-score directory. They were not reloaded and they were not promoted.
+
+## Correction
+
+The measured confidence above did not include the operation peak. That peak is the one that distinguishes an assertion from a negation or a question. The minimum now includes it. A unit test holds a 0.40 operation peak against four 0.99 field peaks and checks that the confidence is 0.40, below the 0.90 admission line. This has not been run against the trained reader. It does not explain the context misses.
+
 
