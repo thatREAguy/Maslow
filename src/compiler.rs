@@ -50,6 +50,7 @@ pub use typed::run_shift;
 pub use typed::read_local_checkpoint;
 pub use typed::write_untrained_local;
 pub use typed::LocalModel;
+pub use typed::LocalReading;
 
 #[path = "typed.rs"]
 mod typed;

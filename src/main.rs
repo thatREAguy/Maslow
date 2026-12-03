@@ -816,6 +816,9 @@ fn main() -> anyhow::Result<()> {
         Some("route") => maslow::route::run(std::path::Path::new(".")),
         Some("route-read") => maslow::route::read(std::path::Path::new(".")),
         Some("route-reload") => maslow::route::reload(std::path::Path::new(".")),
+        Some("fieldscore") => maslow::fieldscore::run(std::path::Path::new(".")),
+        Some("fieldscore-read") => maslow::fieldscore::read(std::path::Path::new(".")),
+        Some("fieldscore-reload") => maslow::fieldscore::reload(std::path::Path::new(".")),
         Some("acquire-life-step") => {
             let step = std::env::args().nth(2).unwrap_or_default().parse::<u8>().unwrap_or(0);
             maslow::acquire::life_step(std::path::Path::new("."), step)

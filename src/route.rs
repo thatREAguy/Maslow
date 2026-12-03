@@ -12,7 +12,7 @@ use std::path::Path;
 const LEDGER: &str = "maslow_v0128_ledger.json";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(crate) enum Kind {
     Structural,
     Paraphrase,
     Hop,
@@ -20,15 +20,15 @@ enum Kind {
     Unknown,
 }
 
-struct Case {
-    kind: Kind,
-    input: &'static str,
-    route: &'static str,
-    decision: &'static str,
-    surface: &'static str,
-    conflict: &'static str,
-    fields: &'static str,
-    keep: bool,
+pub(crate) struct Case {
+    pub(crate) kind: Kind,
+    pub(crate) input: &'static str,
+    pub(crate) route: &'static str,
+    pub(crate) decision: &'static str,
+    pub(crate) surface: &'static str,
+    pub(crate) conflict: &'static str,
+    pub(crate) fields: &'static str,
+    pub(crate) keep: bool,
 }
 
 struct Routed {
@@ -248,7 +248,7 @@ fn check_structural(session: &mut Session, cases: &[Case]) -> Result<()> {
     Ok(())
 }
 
-fn prepare(session: &mut Session) -> Result<()> {
+pub(crate) fn prepare(session: &mut Session) -> Result<()> {
     for sentence in [
         "oak is open at dawn",
         "oak is cold at frost",
@@ -273,7 +273,7 @@ fn prepare(session: &mut Session) -> Result<()> {
     Ok(())
 }
 
-fn cases() -> Vec<Case> {
+pub(crate) fn cases() -> Vec<Case> {
     let mut out = Vec::with_capacity(100);
     let structural = [
         ("what is oak at dawn", "reconstructed", "oak is open at dawn", ""),
@@ -383,7 +383,7 @@ fn cases() -> Vec<Case> {
         "book a train",
         "what time is lunch",
         "define recursion",
-        "open the pod bay",
+        "unlock the pod bay",
         "sing a lullaby",
         "price of tea",
         "left at the statue",

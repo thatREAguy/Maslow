@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.29 — 2026-12-03
+
+Field scores are printed for every paraphrase. Admission uses a fixed 0.90 confidence and does not see the expected answer. Unknown inputs do not open the reader. Structural and neural inputs are interleaved. This is not a 99.4% result.
+
 ## v0.10.28 — 2026-12-03
 
 One interface routes 100 inputs. Structural hits do not open the reader. A blocked branch is disclosed. The live run scored unseen paraphrases at 1/20 and did not assert the misses. The matching sentence was not printed. A document hash is still not an independent witness. This is not a 99.4% result.

@@ -299,26 +299,36 @@ impl TypedTransformer {
     }
 
     fn classify(&self, sentences: &[&str]) -> candle_core::Result<Vec<[u32; 5]>> {
-        if self.role_q.is_some() {
-            return self.classify_registers(sentences);
-        }
+        Ok(self.classify_scored(sentences)?.into_iter().map(|(ids, _)| ids).collect())
+    }
+
+    fn classify_scored(&self, sentences: &[&str]) -> candle_core::Result<Vec<([u32; 5], [f32; 5])>> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
-        let last = last_positions(&hidden, &lengths)?;
-        let columns = [
-            self.head_op.forward(&last)?,
-            self.head_entity.forward(&last)?,
-            self.head_relation.forward(&last)?,
-            self.head_context.forward(&last)?,
-            self.head_value.forward(&last)?,
-        ];
+        let columns = if self.role_q.is_some() {
+            let registers = self.role_registers(&ids, &hidden, &lengths)?;
+            self.heads_from_registers(&registers)?
+        } else {
+            let last = last_positions(&hidden, &lengths)?;
+            vec![
+                self.head_op.forward(&last)?,
+                self.head_entity.forward(&last)?,
+                self.head_relation.forward(&last)?,
+                self.head_context.forward(&last)?,
+                self.head_value.forward(&last)?,
+            ]
+        };
         let mut rows = Vec::with_capacity(sentences.len());
         for row in 0..sentences.len() {
             let mut ids = [0u32; 5];
+            let mut peaks = [0.0f32; 5];
             for (field, logits) in columns.iter().enumerate() {
-                ids[field] = logits.i((row,))?.argmax(D::Minus1)?.to_scalar::<u32>()?;
+                let choice = logits.i((row,))?;
+                ids[field] = choice.argmax(D::Minus1)?.to_scalar::<u32>()?;
+                let probs = ops::softmax(&choice.unsqueeze(0)?, D::Minus1)?;
+                peaks[field] = probs.i((0, ids[field] as usize))?.to_scalar::<f32>()?;
             }
-            rows.push(ids);
+            rows.push((ids, peaks));
         }
         Ok(rows)
     }
@@ -381,6 +391,7 @@ impl TypedTransformer {
         total.ok_or_else(|| candle_core::Error::Msg("empty typed loss".into()))
     }
 
+    #[allow(dead_code)]
     fn classify_registers(&self, sentences: &[&str]) -> candle_core::Result<Vec<[u32; 5]>> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
@@ -887,6 +898,7 @@ pub struct LocalReading {
     pub relation: String,
     pub outcome: String,
     pub mapped: bool,
+    pub confidence: f32,
     pub text: String,
 }
 
@@ -906,9 +918,10 @@ impl LocalModel {
     }
 
     pub fn read(&self, sentence: &str) -> Result<LocalReading> {
-        let rows = self.model.classify(&[sentence]).map_err(|error| anyhow::anyhow!("{error}"))?;
-        let fields = rows.first().copied().unwrap_or([0; 5]);
+        let rows = self.model.classify_scored(&[sentence]).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let (fields, peaks) = rows.first().copied().unwrap_or(([0; 5], [0.0; 5]));
         let skeleton = skeleton_from_fields(fields);
+        let confidence = peaks[1].min(peaks[2]).min(peaks[3]).min(peaks[4]);
         Ok(LocalReading {
             parameters: self.parameters(),
             forwards: self.model.forward_count(),
@@ -918,6 +931,7 @@ impl LocalModel {
             relation: skeleton.2,
             outcome: skeleton.3,
             mapped: skeleton.4,
+            confidence,
             text: field_text(fields),
         })
     }

@@ -18,5 +18,6 @@ pub mod scale;
 pub mod diverse;
 pub mod hops;
 pub mod route;
+pub mod fieldscore;
 
 pub use gate::MaslowGate;
