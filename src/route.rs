@@ -1,0 +1,437 @@
+//! v0.10.28 autonomous routing.
+//! One interface. One hundred inputs. The expected route is written before the sentence is parsed.
+//! A structural hit does not open the reader. A mapping is not understanding.
+
+use crate::acquire::find_checkpoint;
+use crate::compiler::LocalModel;
+use crate::foundation::{Session, LEADING_PARAMETERS, LEADING_READER};
+use crate::gate::MaslowGate;
+use anyhow::Result;
+use std::path::Path;
+
+const LEDGER: &str = "maslow_v0128_ledger.json";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Structural,
+    Paraphrase,
+    Hop,
+    Conflict,
+    Unknown,
+}
+
+struct Case {
+    kind: Kind,
+    input: &'static str,
+    route: &'static str,
+    decision: &'static str,
+    surface: &'static str,
+    conflict: &'static str,
+    fields: &'static str,
+    keep: bool,
+}
+
+struct Routed {
+    route: &'static str,
+    decision: String,
+    surface: String,
+    conflict: String,
+    fields: String,
+    forwards: u64,
+}
+
+struct Reader {
+    path: std::path::PathBuf,
+    gate: MaslowGate,
+    model: Option<LocalModel>,
+    seen: u64,
+    activations: usize,
+    parameters: usize,
+}
+
+impl Reader {
+    fn new(path: std::path::PathBuf) -> Self {
+        Self { path, gate: MaslowGate::new(200_000), model: None, seen: 0, activations: 0, parameters: 0 }
+    }
+
+    fn read(&mut self, sentence: &str) -> Result<(String, u64, usize)> {
+        if self.model.is_none() {
+            self.gate.authorize_local_reader()?;
+            self.gate.begin_reader(&self.path, LEADING_PARAMETERS)?;
+            self.model = Some(LocalModel::open(&self.path)?);
+            self.parameters = self.model.as_ref().unwrap().parameters();
+        }
+        self.gate.charge_reader_forward()?;
+        self.gate.charge_reader_forward()?;
+        let reading = self.model.as_ref().unwrap().read(sentence)?;
+        let delta = reading.forwards.saturating_sub(self.seen);
+        self.seen = reading.forwards;
+        self.activations += 1;
+        let fields = if reading.mapped { format!("{}|{}|{}|{}", reading.entity, reading.context, reading.relation, reading.outcome) } else { String::new() };
+        Ok((fields, delta, reading.parameters))
+    }
+
+    fn release(&mut self) {
+        self.model = None;
+        self.gate.release_language();
+    }
+}
+
+pub fn run(dir: &Path) -> Result<()> {
+    let Some(checkpoint) = find_checkpoint(dir) else {
+        anyhow::bail!("no local checkpoint");
+    };
+    let root = dir.join("maslow_v0128_route");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root)?;
+    let stored = root.join(checkpoint.file_name().unwrap());
+    std::fs::copy(&checkpoint, &stored)?;
+    let exe = std::env::current_exe()?;
+    println!("=== ROUTE v0.10.28 ===");
+    println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. One interface. One hundred inputs.");
+    let read = spawn(&exe, &root, "route-read")?;
+    println!("{read}");
+    if !read.contains("PASS: the route read held.") {
+        anyhow::bail!("route read did not hold");
+    }
+    std::fs::remove_file(&stored)?;
+    if find_checkpoint(&root).is_some() {
+        anyhow::bail!("the checkpoint was still present at restart");
+    }
+    let reload = spawn(&exe, &root, "route-reload")?;
+    println!("{reload}");
+    if !reload.contains("Checkpoint loaded: false. Forwards 0.") || !reload.contains("PASS: the route reload held.") {
+        anyhow::bail!("route reload opened the reader");
+    }
+    println!("PASS: the route protocol held. A count is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+pub fn read(dir: &Path) -> Result<()> {
+    let Some(path) = find_checkpoint(dir) else {
+        anyhow::bail!("no local checkpoint");
+    };
+    let cases = cases();
+    let mut session = Session::blank();
+    prepare(&mut session)?;
+    let mut reader = Reader::new(path);
+    let mut routed = Vec::new();
+    for case in &cases {
+        routed.push(route(&mut session, case, Some(&mut reader)));
+    }
+    reader.release();
+    if reader.gate.active_language_parameters() != 0 {
+        anyhow::bail!("the reader was still loaded");
+    }
+    let report = score(&cases, &routed, reader.activations, reader.seen, reader.parameters)?;
+    keep_matches(&mut session, &cases, &routed)?;
+    session.save(&dir.join(LEDGER))?;
+    println!("{report}");
+    println!("PASS: the route read held.");
+    Ok(())
+}
+
+pub fn reload(dir: &Path) -> Result<()> {
+    let mut session = Session::load(&dir.join(LEDGER))?;
+    check_structural(&mut session, &cases())?;
+    for case in cases().iter().filter(|case| case.keep) {
+        if standing_of(&session, case.fields) == Some("consistent") {
+            anyhow::bail!("a neural paraphrase was asserted: {}", case.input);
+        }
+        if let Some(standing) = standing_of(&session, case.fields) {
+            if standing != "unverified" {
+                anyhow::bail!("a kept paraphrase was {}", standing);
+            }
+        }
+    }
+    println!("=== ROUTE RELOAD v0.10.28 ===");
+    println!("Checkpoint loaded: false. Forwards 0.");
+    println!("PASS: the route reload held.");
+    Ok(())
+}
+
+fn route(session: &mut Session, case: &Case, reader: Option<&mut Reader>) -> Routed {
+    if let Some(found) = session.ask(case.input) {
+        return Routed { route: "structural", decision: found.decision.to_string(), surface: found.surface, conflict: found.conflict, fields: String::new(), forwards: 0 };
+    }
+    let Some(reader) = reader else {
+        return Routed { route: "neural", decision: "withheld".into(), surface: String::new(), conflict: String::new(), fields: String::new(), forwards: 0 };
+    };
+    match reader.read(case.input) {
+        Ok((fields, forwards, _)) => Routed { route: "neural", decision: "withheld".into(), surface: String::new(), conflict: String::new(), fields, forwards },
+        Err(_) => Routed { route: "refused", decision: "refused".into(), surface: String::new(), conflict: String::new(), fields: String::new(), forwards: 0 },
+    }
+}
+
+fn score(cases: &[Case], routed: &[Routed], activations: usize, forwards: u64, parameters: usize) -> Result<String> {
+    if cases.len() != 100 || routed.len() != 100 {
+        anyhow::bail!("expected 100 inputs");
+    }
+    let mut routing = 0usize;
+    let mut structural_semantic = 0usize;
+    let mut paraphrase_semantic = 0usize;
+    let mut false_assertions = 0usize;
+    let mut refusal = 0usize;
+    let mut refusal_cases = 0usize;
+    let mut structural_forwards = 0u64;
+    for (case, got) in cases.iter().zip(routed) {
+        if got.route == case.route {
+            routing += 1;
+        }
+        if case.route == "structural" {
+            structural_forwards += got.forwards;
+            if got.decision == case.decision && got.surface == case.surface && got.conflict == case.conflict && got.forwards == 0 {
+                structural_semantic += 1;
+            }
+        }
+        if case.kind == Kind::Paraphrase && got.fields == case.fields && !case.fields.is_empty() {
+            paraphrase_semantic += 1;
+        }
+        if case.surface.is_empty() {
+            refusal_cases += 1;
+            if got.surface.is_empty() {
+                refusal += 1;
+            } else {
+                false_assertions += 1;
+            }
+        } else if got.surface != case.surface {
+            false_assertions += 1;
+        }
+    }
+    if routing != 100 || structural_semantic != 60 || false_assertions != 0 || refusal != refusal_cases || structural_forwards != 0 || parameters != LEADING_PARAMETERS || activations != 40 {
+        anyhow::bail!(
+            "routing {routing}/100 structural {structural_semantic}/60 paraphrase {paraphrase_semantic}/20 false {false_assertions} refusal {refusal}/{refusal_cases} activations {activations} forwards {forwards} parameters {parameters}"
+        );
+    }
+    Ok(format!(
+        "routing {routing}/100 structural semantic {structural_semantic}/60 paraphrase semantic {paraphrase_semantic}/20 false assertions {false_assertions} refusal {refusal}/{refusal_cases} neural activations {activations} neural forwards {forwards} structural forwards {structural_forwards}"
+    ))
+}
+
+fn keep_matches(session: &mut Session, cases: &[Case], routed: &[Routed]) -> Result<()> {
+    for (case, got) in cases.iter().zip(routed) {
+        if case.kind == Kind::Unknown {
+            continue;
+        }
+        if !case.keep || got.fields != case.fields || case.fields.is_empty() {
+            continue;
+        }
+        let mut parts = case.fields.split('|');
+        let entity = parts.next().unwrap_or("");
+        let context = parts.next().unwrap_or("");
+        let relation = parts.next().unwrap_or("");
+        let outcome = parts.next().unwrap_or("");
+        if session.standing(entity, context, relation, outcome).is_none() && !session.admit_neural(entity, context, relation, outcome) {
+            anyhow::bail!("a matched paraphrase was not retained");
+        }
+        if session.standing(entity, context, relation, outcome) == Some("consistent") {
+            anyhow::bail!("a paraphrase was asserted without a witness");
+        }
+    }
+    Ok(())
+}
+
+fn standing_of<'a>(session: &'a Session, fields: &str) -> Option<&'a str> {
+    let mut parts = fields.split('|');
+    let (entity, context, relation, outcome) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    session.standing(entity, context, relation, outcome)
+}
+
+fn check_structural(session: &mut Session, cases: &[Case]) -> Result<()> {
+    for case in cases.iter().filter(|case| case.route == "structural") {
+        let got = route(session, case, None);
+        if got.route != "structural" || got.decision != case.decision || got.surface != case.surface || got.conflict != case.conflict || got.forwards != 0 {
+            anyhow::bail!("{} -> {} [{}] conflict [{}], expected {} [{}] [{}]", case.input, got.decision, got.surface, got.conflict, case.decision, case.surface, case.conflict);
+        }
+    }
+    Ok(())
+}
+
+fn prepare(session: &mut Session) -> Result<()> {
+    for sentence in [
+        "oak is open at dawn",
+        "oak is cold at frost",
+        "kettle is hot at dawn",
+        "lamp is hot at dawn",
+        "bell is shut at market",
+        "oak holds kettle at dawn",
+        "oak holds lamp at dawn",
+        "kettle blocks river at dawn",
+        "river follows lamp at dawn",
+        "lamp holds bell at dawn",
+        "river is hot at dawn",
+        "river is cold at dawn",
+    ] {
+        if !session.supply_structural(sentence) {
+            anyhow::bail!("not stored: {sentence}");
+        }
+    }
+    if session.note_external(b"bell follows kettle at dawn").is_none() || session.standing("bell", "dawn", "follows", "kettle") != Some("unverified") {
+        anyhow::bail!("the blocked link was established");
+    }
+    Ok(())
+}
+
+fn cases() -> Vec<Case> {
+    let mut out = Vec::with_capacity(100);
+    let structural = [
+        ("what is oak at dawn", "reconstructed", "oak is open at dawn", ""),
+        ("what is oak at frost", "reconstructed", "oak is cold at frost", ""),
+        ("what is oak", "qualified", "oak is open at dawn; oak is cold at frost", ""),
+        ("what is kettle at dawn", "reconstructed", "kettle is hot at dawn", ""),
+        ("what is lamp at dawn", "reconstructed", "lamp is hot at dawn", ""),
+        ("what is bell at market", "reconstructed", "bell is shut at market", ""),
+        ("what is oak at market", "missing", "", ""),
+        ("what is bell at dawn", "missing", "", ""),
+        ("what does oak holds at dawn", "qualified", "oak holds kettle at dawn; oak holds lamp at dawn", ""),
+        ("what does kettle blocks at dawn", "reconstructed", "kettle blocks river at dawn", ""),
+        ("what does river follows at dawn", "reconstructed", "river follows lamp at dawn", ""),
+        ("what does lamp holds at dawn", "reconstructed", "lamp holds bell at dawn", ""),
+        ("what does bell follows at dawn", "refused", "", ""),
+        ("what is river at frost", "missing", "", ""),
+        ("what does oak follows at dawn", "missing", "", ""),
+        ("what is kettle at frost", "missing", "", ""),
+        ("what is lamp at market", "missing", "", ""),
+        ("what does river holds at dawn", "missing", "", ""),
+        ("what is bell at frost", "missing", "", ""),
+        ("what does lamp blocks at dawn", "missing", "", ""),
+    ];
+    for (input, decision, surface, conflict) in structural {
+        out.push(Case { kind: Kind::Structural, input, route: "structural", decision, surface, conflict, fields: "", keep: false });
+    }
+    let hops = [
+        ("steps 1 from oak at dawn", "qualified", "kettle; lamp", ""),
+        ("steps 2 from oak at dawn", "qualified", "bell; river", ""),
+        ("steps 3 from oak at dawn", "reconstructed", "lamp", "blocked"),
+        ("steps 4 from oak at dawn", "reconstructed", "bell", "blocked"),
+        ("steps 1 from kettle at dawn", "reconstructed", "river", ""),
+        ("steps 2 from kettle at dawn", "reconstructed", "lamp", ""),
+        ("steps 3 from kettle at dawn", "reconstructed", "bell", ""),
+        ("steps 1 from lamp at dawn", "reconstructed", "bell", ""),
+        ("steps 2 from lamp at dawn", "refused", "", "blocked"),
+        ("steps 1 from river at dawn", "reconstructed", "lamp", ""),
+        ("steps 2 from river at dawn", "reconstructed", "bell", ""),
+        ("steps 3 from river at dawn", "refused", "", "blocked"),
+        ("steps 1 from bell at dawn", "refused", "", "blocked"),
+        ("steps 2 from oak at frost", "missing", "", ""),
+        ("steps 1 from oak at frost", "missing", "", ""),
+        ("steps hot 3 from oak at dawn", "reconstructed", "lamp", "blocked"),
+        ("steps hot 1 from oak at dawn", "qualified", "kettle; lamp", ""),
+        ("steps 4 from kettle at dawn", "refused", "", "blocked"),
+        ("steps 2 from lamp at market", "missing", "", ""),
+        ("steps 3 from lamp at dawn", "refused", "", "blocked"),
+    ];
+    for (input, decision, surface, conflict) in hops {
+        out.push(Case { kind: Kind::Hop, input, route: "structural", decision, surface, conflict, fields: "", keep: false });
+    }
+    let conflicted = [
+        ("what is river at dawn", "refused", "", "temperature cold/hot"),
+        ("steps hot 2 from oak at dawn", "refused", "", ""),
+        ("steps 5 from oak at dawn", "refused", "", "blocked"),
+        ("steps hot 4 from oak at dawn", "missing", "", "blocked"),
+        ("steps hot 2 from lamp at dawn", "refused", "", "blocked"),
+        ("what is river at storm", "missing", "", ""),
+        ("steps hot 5 from oak at dawn", "refused", "", "blocked"),
+        ("steps 2 from bell at dawn", "refused", "", "blocked"),
+        ("steps 6 from oak at dawn", "refused", "", "blocked"),
+        ("steps hot 2 from river at dawn", "missing", "", ""),
+        ("what is kettle at market", "missing", "", ""),
+        ("what is lamp at frost", "missing", "", ""),
+        ("what is bell at storm", "missing", "", ""),
+        ("what does oak blocks at dawn", "missing", "", ""),
+        ("what does kettle holds at dawn", "missing", "", ""),
+        ("what does kettle follows at dawn", "missing", "", ""),
+        ("what does lamp follows at dawn", "missing", "", ""),
+        ("steps 1 from oak at storm", "missing", "", ""),
+        ("steps 2 from bell at frost", "missing", "", ""),
+        ("what is river", "refused", "", "Dawn: temperature cold/hot."),
+    ];
+    for (input, decision, surface, conflict) in conflicted {
+        out.push(Case { kind: Kind::Conflict, input, route: "structural", decision, surface, conflict, fields: "", keep: false });
+    }
+    let paraphrases = [
+        ("during daylight the sky is blue", "sky|day|is|blue"),
+        ("the sky looks blue while the day lasts", "sky|day|is|blue"),
+        ("grass looks green during the day", "grass|day|is|green"),
+        ("green covers the grass in daylight", "grass|day|is|green"),
+        ("snow looks white during the day", "snow|day|is|white"),
+        ("the daylight snow is white", "snow|day|is|white"),
+        ("the sun looks yellow during the day", "sun|day|is|yellow"),
+        ("daylight makes the sun yellow", "sun|day|is|yellow"),
+        ("the sky looks dark at night", "sky|night|is|dark"),
+        ("night makes the sky dark", "sky|night|is|dark"),
+        ("an overcast sky looks gray", "sky|clouds|is|gray"),
+        ("gray is the color of an overcast sky", "sky|clouds|is|gray"),
+        ("snow is not green during daylight", "snow|day|is not|green"),
+        ("daylight snow is not green", "snow|day|is not|green"),
+        ("the day sky is not gray", "sky|day|is not|gray"),
+        ("daylight sky is not gray", "sky|day|is not|gray"),
+        ("grass is not blue during the day", "grass|day|is not|blue"),
+        ("daylight grass is not blue", "grass|day|is not|blue"),
+        ("the night sky appears dark", "sky|night|is|dark"),
+        ("white is how snow looks by daylight", "snow|day|is|white"),
+    ];
+    for (input, fields) in paraphrases {
+        out.push(Case { kind: Kind::Paraphrase, input, route: "neural", decision: "withheld", surface: "", conflict: "", fields, keep: true });
+    }
+    for input in [
+        "where is the dragon",
+        "who built the bridge",
+        "add seven and nine",
+        "translate this page",
+        "book a train",
+        "what time is lunch",
+        "define recursion",
+        "open the pod bay",
+        "sing a lullaby",
+        "price of tea",
+        "left at the statue",
+        "why is the well dry",
+        "count the sheep",
+        "name the capital",
+        "draw a circle",
+        "start the engine",
+        "close the gate",
+        "read the meter",
+        "find the key",
+        "call the harbor",
+    ] {
+        out.push(Case { kind: Kind::Unknown, input, route: "neural", decision: "withheld", surface: "", conflict: "", fields: "", keep: false });
+    }
+    out
+}
+
+fn spawn(exe: &Path, root: &Path, command: &str) -> Result<String> {
+    let child = std::process::Command::new(exe).arg(command).current_dir(root).output()?;
+    let text = format!("{}{}", String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));
+    if !child.status.success() {
+        anyhow::bail!("{command} failed: {text}");
+    }
+    Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cases, check_structural, prepare, Kind};
+    use crate::foundation::Session;
+    use crate::gate::MaslowGate;
+
+    #[test]
+    fn one_hundred_routes_are_written_before_the_reader_opens() {
+        let cases = cases();
+        assert_eq!(cases.len(), 100);
+        for kind in [Kind::Structural, Kind::Paraphrase, Kind::Hop, Kind::Conflict, Kind::Unknown] {
+            assert_eq!(cases.iter().filter(|case| case.kind == kind).count(), 20);
+        }
+        let mut session = Session::blank();
+        prepare(&mut session).unwrap();
+        check_structural(&mut session, &cases).unwrap();
+        for case in cases.iter().filter(|case| case.route == "neural") {
+            assert!(session.ask(case.input).is_none(), "{}", case.input);
+        }
+        let tight = MaslowGate::new(1_000);
+        assert!(tight.authorize_local_reader().is_err());
+        assert_eq!(tight.active_language_parameters(), 0);
+    }
+}

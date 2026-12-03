@@ -813,6 +813,9 @@ fn main() -> anyhow::Result<()> {
         Some("hops") => maslow::hops::run(std::path::Path::new(".")),
         Some("hops-read") => maslow::hops::read(std::path::Path::new(".")),
         Some("hops-reload") => maslow::hops::reload(std::path::Path::new(".")),
+        Some("route") => maslow::route::run(std::path::Path::new(".")),
+        Some("route-read") => maslow::route::read(std::path::Path::new(".")),
+        Some("route-reload") => maslow::route::reload(std::path::Path::new(".")),
         Some("acquire-life-step") => {
             let step = std::env::args().nth(2).unwrap_or_default().parse::<u8>().unwrap_or(0);
             maslow::acquire::life_step(std::path::Path::new("."), step)

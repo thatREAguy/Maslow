@@ -17,5 +17,6 @@ pub mod session;
 pub mod scale;
 pub mod diverse;
 pub mod hops;
+pub mod route;
 
 pub use gate::MaslowGate;

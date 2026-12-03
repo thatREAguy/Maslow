@@ -7,9 +7,9 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
-## v0.10.28 — 2026-12-02
+## v0.10.28 — 2026-12-03
 
-Direction locked, not implemented. The next test is one interface over 100 mixed inputs: structural queries, unseen paraphrases, multi-hop paths, contradicted or incomplete paths, and unknown inputs. The reader stays at 70,235 parameters. This is not a 99.4% result.
+One interface routes 100 inputs. Structural hits do not open the reader. A blocked branch is disclosed. Unseen paraphrases are scored and are not asserted. A document hash is still not an independent witness. This is not a 99.4% result.
 
 ## v0.10.27 — 2026-12-02
 

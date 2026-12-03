@@ -1597,6 +1597,10 @@ fn refused() -> Structural {
     Structural { decision: "refused", surface: String::new(), conflict: String::new(), weights_loaded: false }
 }
 
+fn blocked_refusal() -> Structural {
+    Structural { decision: "refused", surface: String::new(), conflict: "blocked".into(), weights_loaded: false }
+}
+
 fn steps_query(ledger: &Ledger, sentence: &str) -> Option<Structural> {
     let words: Vec<&str> = sentence.split_whitespace().collect();
     let (attribute, count, entity, context) = match words.as_slice() {
@@ -1608,33 +1612,36 @@ fn steps_query(ledger: &Ledger, sentence: &str) -> Option<Structural> {
     if !(1..=6).contains(&count) {
         return None;
     }
-    let reached = match walk(ledger, entity, context, count) {
+    let (reached, blocked) = match walk(ledger, entity, context, count) {
         Walk::Missing => return Some(missing()),
-        Walk::Refused => return Some(refused()),
-        Walk::Reached(entities) => entities,
+        Walk::Refused => return Some(blocked_refusal()),
+        Walk::Reached { entities, blocked } => (entities, blocked),
     };
+    let note = if blocked { "blocked".to_string() } else { String::new() };
     let Some(attribute) = attribute else {
         let decision = if reached.len() == 1 { "reconstructed" } else { "qualified" };
-        return Some(Structural { decision, surface: reached.join("; "), conflict: String::new(), weights_loaded: false });
+        return Some(Structural { decision, surface: reached.join("; "), conflict: note, weights_loaded: false });
     };
     let mut said = Vec::new();
-    let mut blocked = false;
+    let mut contradicted = false;
     for entity in reached {
         match attribute_standing(ledger, &entity, context, attribute) {
             Some("consistent") => said.push(entity),
-            Some(_) => blocked = true,
+            Some(_) => contradicted = true,
             None => {}
         }
     }
     if said.is_empty() {
-        return Some(if blocked { refused() } else { missing() });
+        let decision = if contradicted { "refused" } else { "missing" };
+        let conflict = if blocked { note } else { String::new() };
+        return Some(Structural { decision, surface: String::new(), conflict, weights_loaded: false });
     }
     let decision = if said.len() == 1 { "reconstructed" } else { "qualified" };
-    Some(Structural { decision, surface: said.join("; "), conflict: String::new(), weights_loaded: false })
+    Some(Structural { decision, surface: said.join("; "), conflict: note, weights_loaded: false })
 }
 
 enum Walk {
-    Reached(Vec<String>),
+    Reached { entities: Vec<String>, blocked: bool },
     Refused,
     Missing,
 }
@@ -1646,6 +1653,7 @@ enum Link {
 
 fn walk(ledger: &Ledger, entity: &str, context: &str, count: usize) -> Walk {
     let mut frontier = vec![entity.to_string()];
+    let mut blocked = false;
     for _ in 0..count {
         let mut next = Vec::new();
         let mut closed = false;
@@ -1660,11 +1668,14 @@ fn walk(ledger: &Ledger, entity: &str, context: &str, count: usize) -> Walk {
         if next.is_empty() {
             return if closed { Walk::Refused } else { Walk::Missing };
         }
+        if closed {
+            blocked = true;
+        }
         next.sort();
         next.dedup();
         frontier = next;
     }
-    Walk::Reached(frontier)
+    Walk::Reached { entities: frontier, blocked }
 }
 
 fn links(ledger: &Ledger, entity: &str, context: &str) -> Vec<Link> {

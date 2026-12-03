@@ -1,6 +1,6 @@
 # Maslow v0.10.28 — Autonomous routing
 
-**Status:** locked for resumption. Not implemented. v0.10.27 remains the measured tip. v0.10.20 remains the knowledge baseline. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. No candidate is promoted. This is not a 99.4% result.
+**Status:** locked and implemented. v0.10.27 remains a measured hop run. v0.10.20 remains the knowledge baseline. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. No candidate is promoted. This is not a 99.4% result.
 
 **Starts after:** the measured v0.10.27 hop run, recorded in [SCOPE_v0.10.27.md](SCOPE_v0.10.27.md).
 
@@ -61,3 +61,10 @@ The expected answer, the expected route, and whether a neural forward is allowed
 - Checkpoint-independent recall of anything the run is allowed to keep.
 
 A structural hit must not open the reader. An unknown input must not be stored. An unseen paraphrase is scored, and a mapping alone is not counted as understanding. A path with both a usable branch and a blocked branch must say that the blocked branch was not used. A count is not a promotion.
+
+Command: `maslow.exe route`.
+
+The interface asks the ledger first. A structural answer is returned without a forward. If the grammar has nothing to say, the reader is opened, once, and only when the budget allows. The reading is scored against the expected fields. It is kept only when those fields match, and it stays unverified. An unknown input is not kept. A matched paraphrase is not said.
+
+A distinct document hash is still not an independent witness. That gap remains open.
+
