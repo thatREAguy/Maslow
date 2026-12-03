@@ -167,6 +167,14 @@ pub struct Structural {
     pub weights_loaded: bool,
 }
 
+/// A fact the grammar did not parse. The document hash is still the source.
+pub struct BoundClaim {
+    pub entity: String,
+    pub context: String,
+    pub relation: String,
+    pub outcome: String,
+}
+
 pub struct Session {
     ledger: Ledger,
     asks: u64,
@@ -370,6 +378,60 @@ impl Session {
                 keys.insert(slot(&fact));
             }
         }
+        adjudicate_keys(&mut self.ledger, &keys);
+        Some(capability)
+    }
+
+    /// Store claims the grammar does not parse. The source is the document hash.
+    /// The same bytes are not a second witness. Withdrawal still requires the returned capability.
+    pub fn note_bound(&mut self, bytes: &[u8], claims: &[BoundClaim]) -> Option<String> {
+        if claims.is_empty() {
+            return None;
+        }
+        let canonical = canonical_document(bytes)?;
+        let source = format!("file:{}", sha256_hex(canonical.as_bytes()));
+        let capability = fresh_capability();
+        let seal = format!("{source} {}", sha256_hex(capability.as_bytes()));
+        let mut changed = false;
+        for fact in claims {
+            if fact.entity.is_empty() || fact.relation.is_empty() || fact.outcome.is_empty() {
+                continue;
+            }
+            let skeleton = Skeleton { entity: fact.entity.clone(), context: fact.context.clone(), relation: fact.relation.clone(), outcome: fact.outcome.clone() };
+            let claim = render(&skeleton);
+            if let Some(existing) = self.ledger.records.iter_mut().find(|record| {
+                record.entity == skeleton.entity && record.context == skeleton.context && record.relation == skeleton.relation && record.outcome == skeleton.outcome
+            }) {
+                if !existing.evidence.contains(&claim) {
+                    existing.evidence.push(claim);
+                }
+                if !existing.sources.iter().any(|found| found == &source) {
+                    existing.sources.push(source.clone());
+                    existing.seals.push(seal.clone());
+                    changed = true;
+                }
+            } else {
+                self.ledger.push(Record {
+                    entity: skeleton.entity,
+                    context: skeleton.context,
+                    relation: skeleton.relation,
+                    outcome: skeleton.outcome,
+                    standing: "unverified".into(),
+                    evidence: vec![claim],
+                    sources: vec![source.clone()],
+                    retractions: Vec::new(),
+                    seals: vec![seal.clone()],
+                });
+                changed = true;
+            }
+        }
+        if !changed {
+            return None;
+        }
+        let keys = claims
+            .iter()
+            .map(|fact| slot(&Skeleton { entity: fact.entity.clone(), context: fact.context.clone(), relation: fact.relation.clone(), outcome: fact.outcome.clone() }))
+            .collect();
         adjudicate_keys(&mut self.ledger, &keys);
         Some(capability)
     }
@@ -611,7 +673,7 @@ fn retracted(record: &Record) -> bool {
     !record.sources.is_empty() && record.sources.iter().all(|source| record.retractions.contains(source))
 }
 
-fn canonical_document(bytes: &[u8]) -> Option<String> {
+pub(crate) fn canonical_document(bytes: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(bytes).ok()?;
     let lines: Vec<String> = text.lines().map(|line| line.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|line| !line.is_empty()).collect();
     if lines.is_empty() {

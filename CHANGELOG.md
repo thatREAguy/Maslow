@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.35 — 2026-12-03
+
+`recombine` keeps the three-domain rule and stops naming the materials in that rule. Copper, aluminum, and silver form paths because their evidence says they conduct. Rubber does not. Mica has one witness and stays undetermined. A repeated document is not a new witness, and a copied capability cannot withdraw a claim. One withdrawn witness removes only that chain and its circuit. The grammar parser did not acquire the sentences. The reader was not opened. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.34 — 2026-12-03
 
 `domains` is stage 4. Composition, an electrical property, and connectivity are separate claims. Two of them do not form a path. The path and the later circuit sentence are not stored. The circuit is computed from the path, so one withdrawn witness of any of the three claims removes both. Rubber does not conduct. The foundation parser did not acquire the sentences. The training machine printed that same pass. Neural opens were 0. Nothing is promoted. This is not a 99.4% result.

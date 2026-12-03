@@ -27,6 +27,7 @@ pub mod shape;
 pub mod synthesis;
 pub mod across;
 pub mod domains;
+pub mod recombine;
 pub mod route;
 pub mod fieldscore;
 pub mod ladder;
