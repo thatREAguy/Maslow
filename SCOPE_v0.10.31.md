@@ -343,6 +343,11 @@ One fact stayed unverified and was withheld. Hot and cold at the same dawn staye
 
 The two neural sentences were `is the v00002 hot` and `is the v00002 not hot`, repeated at every scale. Both were question/positive and question/negative. The words `v00002` and `hot` came from the name list, not from the neural entity head. Unknown, ambiguous, and familiar counts are those fixed probes. They did not grow with the lexicon. Neural opens stayed at 2 while the familiar set grew to 9,988. Nothing is promoted.
 
+The pass did not require those predictions. In `mixed`, the command fails if the route opens the wrong path or stores a neural fact. `grammar.matched` is printed and is not compared with the number asked. Both predictions were correct on this run. That is not the acceptance rule.
+
+Four limits remain. An unknown word is refused, so this route does not acquire vocabulary. The neural sample is the same two sentences at every scale. Each open builds a new gate with a fresh budget, so depletion across opens was not measured. `settle` reads one entity slot, then writes by scanning every fact. `settle_all` does that once per slot on reload.
+
+
 
 
 
