@@ -112,6 +112,8 @@ Role 1 does not explain the sun label by looking at a sun word. On `blue stays o
 
 The position sentences raised fresh exact from 7/15 to 8/15 and familiar entity from 17/20 to 19/20. Context on the familiar 20 reached 20/20. They also stored two wrong facts. `during daylight the sky is blue` was admitted as gray at 0.915. `day grass keeps not blue` was admitted as `is` at 0.947. The color-first sun error remained below 0.90. This is not a promotion. Replay remains the reference side file. The fresh sentences are still irregular order, so the 8/15 is not a natural-language result.
 
+The position file was read after training. It did not move role 1 onto the subject. On `blue stays on the day sky` the entity mass rose from 0.813 on `stays` to 0.849 on `stays`. On `grass keeps green by day` it rose from 0.606 on `keeps` to 0.680 on `keeps`. On `blue by day is the sky`, replay had selected `sky` at 0.443. The position file selected `is` at 0.431. On `day snow keeps not green`, the entity role stayed on `snow`, and the operation role moved from `green` to `keeps`. It still did not select `not`. Inverted order trained the pointer further onto the verb.
+
 
 
 
