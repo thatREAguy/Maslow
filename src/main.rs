@@ -819,6 +819,9 @@ fn main() -> anyhow::Result<()> {
         Some("fieldscore") => maslow::fieldscore::run(std::path::Path::new(".")),
         Some("fieldscore-read") => maslow::fieldscore::read(std::path::Path::new(".")),
         Some("fieldscore-reload") => maslow::fieldscore::reload(std::path::Path::new(".")),
+        Some("exposure") => maslow::ladder::run_exposure(std::path::Path::new(".")),
+        Some("window") => maslow::ladder::run_window(std::path::Path::new(".")),
+        Some("capacity") => maslow::ladder::run_capacity(std::path::Path::new(".")),
         Some("acquire-life-step") => {
             let step = std::env::args().nth(2).unwrap_or_default().parse::<u8>().unwrap_or(0);
             maslow::acquire::life_step(std::path::Path::new("."), step)

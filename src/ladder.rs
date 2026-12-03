@@ -1,0 +1,184 @@
+//! v0.10.31 candidate suites.
+//! B adds sentences. C keeps those sentences and lengthens the window.
+//! D does not build a larger reader until both scores exist.
+//! None of them replaces the locked checkpoint.
+
+use crate::acquire::find_checkpoint;
+use crate::compiler::{train_side, Drill, read_side};
+use crate::foundation::LEADING_PARAMETERS;
+use crate::route::{self, Kind};
+use anyhow::Result;
+use std::path::Path;
+
+const STEPS: u32 = 20;
+const WINDOW: usize = 64;
+const ADMIT_AT: f32 = 0.90;
+const EXPOSURE_FILE: &str = "maslow_v1030b_exposure.safetensors";
+const WINDOW_FILE: &str = "maslow_v1030c_window.safetensors";
+const EXPOSURE_REPORT: &str = "maslow_v1030_exposure_report.txt";
+const WINDOW_REPORT: &str = "maslow_v1030_window_report.txt";
+
+pub fn drills() -> Vec<Drill> {
+    vec![
+        drill("daylight sky is blue", 0, 0, 0, 0, "sky", "daylight", "blue"),
+        drill("sky looks blue by day", 0, 0, 0, 0, "sky", "day", "blue"),
+        drill("grass looks green by day", 0, 1, 0, 1, "grass", "day", "green"),
+        drill("snow looks white by day", 0, 2, 0, 2, "snow", "day", "white"),
+        drill("sun looks yellow by day", 0, 4, 0, 4, "sun", "day", "yellow"),
+        drill("sky looks dark by night", 0, 0, 1, 7, "sky", "night", "dark"),
+        drill("overcast sky looks gray", 0, 0, 2, 5, "sky", "overcast", "gray"),
+        drill("snow is not green by day", 2, 2, 0, 1, "snow", "day", "green"),
+        drill("grass is not blue by day", 2, 1, 0, 0, "grass", "day", "blue"),
+        drill("sky is not gray by day", 2, 0, 0, 5, "sky", "day", "gray"),
+        drill("daylight grass is green", 0, 1, 0, 1, "grass", "daylight", "green"),
+        drill("daylight snow is white", 0, 2, 0, 2, "snow", "daylight", "white"),
+        drill("the sky appears dark by night", 0, 0, 1, 7, "sky", "night", "dark"),
+        drill("during daylight the grass looks green", 0, 1, 0, 1, "grass", "daylight", "green"),
+        drill("the grass looks green during daylight", 0, 1, 0, 1, "grass", "daylight", "green"),
+    ]
+}
+
+pub fn run_exposure(dir: &Path) -> Result<()> {
+    run_candidate(dir, "EXPOSURE v0.10.31", 32, EXPOSURE_FILE, EXPOSURE_REPORT)
+}
+
+pub fn run_window(dir: &Path) -> Result<()> {
+    run_candidate(dir, "WINDOW v0.10.31", WINDOW, WINDOW_FILE, WINDOW_REPORT)
+}
+
+pub fn run_capacity(dir: &Path) -> Result<()> {
+    println!("=== CAPACITY v0.10.31 ===");
+    println!("Leading reader parameters {LEADING_PARAMETERS}. A larger reader is not constructed here.");
+    let exposure = std::fs::read_to_string(dir.join(EXPOSURE_REPORT)).ok();
+    let window = std::fs::read_to_string(dir.join(WINDOW_REPORT)).ok();
+    match (exposure, window) {
+        (Some(exposure), Some(window)) => {
+            println!("exposure report: {exposure}");
+            println!("window report: {window}");
+            println!("justified: recorded, not accepted. constructed: false.");
+        }
+        _ => println!("justified: false. One or both earlier reports are missing. constructed: false."),
+    }
+    println!("PASS: the capacity suite stayed closed. A gap is not a larger model.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+fn run_candidate(dir: &Path, title: &str, window: usize, file: &str, report: &str) -> Result<()> {
+    let Some(source) = find_checkpoint(dir) else {
+        anyhow::bail!("no local checkpoint");
+    };
+    println!("=== {title} ===");
+    println!("Control parameters {LEADING_PARAMETERS}. Window {window}. Steps {STEPS}. The leading file is not replaced.");
+    let dest = dir.join(file);
+    let note = train_side(&source, &dest, &drills(), STEPS, window)?;
+    if note.parameters != LEADING_PARAMETERS || !note.source_unchanged || note.window != window {
+        anyhow::bail!("the side run changed the control or the parameter count");
+    }
+    let score = score_paraphrases(&dest, window)?;
+    let line = format!(
+        "exact {}/20 entity {}/20 context {}/20 relation {}/20 outcome {}/20 admitted {} false {} parameters {} window {window}",
+        score.exact, score.entity, score.context, score.relation, score.outcome, score.admitted, score.false_admits, note.parameters
+    );
+    std::fs::write(dir.join(report), &line)?;
+    println!("{line}");
+    println!("source unchanged: true. promoted: false.");
+    println!("PASS: the suite held. A score is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+struct Tally {
+    entity: usize,
+    context: usize,
+    relation: usize,
+    outcome: usize,
+    exact: usize,
+    admitted: usize,
+    false_admits: usize,
+}
+
+fn score_paraphrases(path: &Path, window: usize) -> Result<Tally> {
+    let mut tally = Tally { entity: 0, context: 0, relation: 0, outcome: 0, exact: 0, admitted: 0, false_admits: 0 };
+    for case in route::cases().into_iter().filter(|case| case.kind == Kind::Paraphrase) {
+        let reading = read_side(path, case.input, window)?;
+        let predicted = format!("{}|{}|{}|{}", reading.entity, reading.context, reading.relation, reading.outcome);
+        let parts: Vec<&str> = case.fields.split('|').collect();
+        if reading.entity == parts.first().copied().unwrap_or("") {
+            tally.entity += 1;
+        }
+        if reading.context == parts.get(1).copied().unwrap_or("") {
+            tally.context += 1;
+        }
+        if reading.relation == parts.get(2).copied().unwrap_or("") {
+            tally.relation += 1;
+        }
+        if reading.outcome == parts.get(3).copied().unwrap_or("") {
+            tally.outcome += 1;
+        }
+        let matched = predicted == case.fields;
+        if matched {
+            tally.exact += 1;
+        }
+        let admit = reading.mapped && reading.confidence >= ADMIT_AT;
+        println!(
+            "  {} predicted [{predicted}] expected [{}] confidence {:.3} admitted {admit}",
+            case.input, case.fields, reading.confidence
+        );
+        if admit {
+            tally.admitted += 1;
+            if !matched {
+                tally.false_admits += 1;
+            }
+        }
+    }
+    Ok(tally)
+}
+
+fn drill(sentence: &'static str, op: u32, entity: u32, ctx: u32, value: u32, entity_word: &'static str, context_word: &'static str, value_word: &'static str) -> Drill {
+    Drill { sentence, target: [op, entity, 0, ctx, value], entity: entity_word, context_word, value_word }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{drills, WINDOW};
+    use crate::compiler::{train_side, write_untrained_local};
+    use crate::foundation::LEADING_PARAMETERS;
+    use crate::route::{self, Kind};
+
+    #[test]
+    fn the_added_sentences_are_not_the_scored_paraphrases() {
+        let scored: Vec<&str> = route::cases().into_iter().filter(|case| case.kind == Kind::Paraphrase).map(|case| case.input).collect();
+        let added = drills();
+        assert!(added.len() > 10);
+        assert!(added.iter().any(|drill| drill.sentence.len() > 32));
+        for drill in &added {
+            assert!(!scored.contains(&drill.sentence), "{}", drill.sentence);
+            assert_ne!(drill.sentence, "day sky is blue");
+        }
+        let long = added.iter().find(|drill| drill.sentence == "the grass looks green during daylight").unwrap();
+        assert!(long.sentence.len() > 32);
+        assert!(long.sentence.len() <= WINDOW);
+    }
+
+    #[test]
+    fn one_side_step_keeps_the_parameter_count_and_the_source() {
+        let dir = std::env::temp_dir().join(format!("maslow_v1031_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("maslow_v0947_reader.safetensors");
+        let dest = dir.join("maslow_v1030b_exposure.safetensors");
+        assert_eq!(write_untrained_local(&source).unwrap(), LEADING_PARAMETERS);
+        let before = std::fs::read(&source).unwrap();
+        let note = train_side(&source, &dest, &drills(), 1, 32).unwrap();
+        assert_eq!(note.parameters, LEADING_PARAMETERS);
+        assert!(note.source_unchanged);
+        assert_eq!(std::fs::read(&source).unwrap(), before);
+        assert!(dest.is_file());
+        let wide = dir.join("maslow_v1030c_window.safetensors");
+        let note = train_side(&source, &wide, &drills(), 1, WINDOW).unwrap();
+        assert_eq!(note.parameters, LEADING_PARAMETERS);
+        assert!(note.source_unchanged);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -271,11 +271,21 @@ impl TypedTransformer {
     }
 
     fn backbone(&self, token_ids: &Tensor) -> candle_core::Result<Tensor> {
+        self.backbone_at(token_ids, false)
+    }
+
+    fn backbone_fit(&self, token_ids: &Tensor) -> candle_core::Result<Tensor> {
+        self.backbone_at(token_ids, true)
+    }
+
+    fn backbone_at(&self, token_ids: &Tensor, fit: bool) -> candle_core::Result<Tensor> {
         let (b, seq) = token_ids.dims2()?;
         self.forwards.set(self.forwards.get() + 1);
         self.tokens.set(self.tokens.get() + (b * seq) as u64);
         let tok_emb = self.token_embed.forward(token_ids)?;
-        let positions = Tensor::arange(0u32, seq as u32, token_ids.device())?.unsqueeze(0)?.broadcast_as((b, seq))?;
+        let last = (self.max_seq - 1) as u32;
+        let pos_ids: Vec<u32> = (0..seq as u32).map(|index| if fit { index.min(last) } else { index }).collect();
+        let positions = Tensor::from_vec(pos_ids, (seq,), token_ids.device())?.unsqueeze(0)?.broadcast_as((b, seq))?;
         let pos_emb = self.pos_embed.forward(&positions)?;
         let mut x = (tok_emb + pos_emb)?;
         let residual = x.clone();
@@ -318,6 +328,26 @@ impl TypedTransformer {
                 self.head_value.forward(&last)?,
             ]
         };
+        let mut rows = Vec::with_capacity(sentences.len());
+        for row in 0..sentences.len() {
+            let mut ids = [0u32; 5];
+            let mut peaks = [0.0f32; 5];
+            for (field, logits) in columns.iter().enumerate() {
+                let choice = logits.i((row,))?;
+                ids[field] = choice.argmax(D::Minus1)?.to_scalar::<u32>()?;
+                let probs = ops::softmax(&choice.unsqueeze(0)?, D::Minus1)?;
+                peaks[field] = probs.i((0, ids[field] as usize))?.to_scalar::<f32>()?;
+            }
+            rows.push((ids, peaks));
+        }
+        Ok(rows)
+    }
+
+    fn classify_window(&self, sentences: &[&str], window: usize) -> candle_core::Result<Vec<([u32; 5], [f32; 5])>> {
+        let (ids, lengths) = batch_token_ids(sentences, window)?;
+        let hidden = self.backbone_fit(&ids)?;
+        let registers = self.role_registers(&ids, &hidden, &lengths)?;
+        let columns = self.heads_from_registers(&registers)?;
         let mut rows = Vec::with_capacity(sentences.len());
         for row in 0..sentences.len() {
             let mut ids = [0u32; 5];
@@ -429,6 +459,15 @@ impl TypedTransformer {
     fn loss_pointed(&self, sentences: &[&str], targets: &[[u32; 5]], spans: &[[(usize, usize); 3]], lambda: f64) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
+        let (registers, weights) = self.role_bundle(&ids, &hidden, &lengths)?;
+        let class_loss = self.class_loss(&registers, targets)?;
+        let point_loss = pointer_nll(&weights, spans)?;
+        class_loss + (point_loss * lambda)?
+    }
+
+    fn loss_pointed_fit(&self, sentences: &[&str], targets: &[[u32; 5]], spans: &[[(usize, usize); 3]], lambda: f64, window: usize) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, window)?;
+        let hidden = self.backbone_fit(&ids)?;
         let (registers, weights) = self.role_bundle(&ids, &hidden, &lengths)?;
         let class_loss = self.class_loss(&registers, targets)?;
         let point_loss = pointer_nll(&weights, spans)?;
@@ -946,6 +985,154 @@ pub fn write_untrained_local(path: &Path) -> Result<usize> {
     let parameters = model.parameter_count();
     model.save_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
     Ok(parameters)
+}
+
+pub struct Drill {
+    pub sentence: &'static str,
+    pub target: [u32; 5],
+    pub entity: &'static str,
+    pub context_word: &'static str,
+    pub value_word: &'static str,
+}
+
+pub struct SideNote {
+    pub parameters: usize,
+    pub steps: u32,
+    pub window: usize,
+    pub source_unchanged: bool,
+}
+
+pub fn train_side(source: &Path, dest: &Path, drills: &[Drill], steps: u32, window: usize) -> Result<SideNote> {
+    if source == dest {
+        anyhow::bail!("the side file must not be the leading checkpoint");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    let mut rows = training_rows();
+    for drill in drills {
+        rows.push((
+            drill.sentence.to_string(),
+            drill.target,
+            marked(drill.sentence, drill.entity),
+            marked(drill.sentence, drill.context_word),
+            marked(drill.sentence, drill.value_word),
+        ));
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let mut sentences = Vec::with_capacity(BATCH);
+        let mut targets = Vec::with_capacity(BATCH);
+        let mut spans = Vec::with_capacity(BATCH);
+        for _ in 0..BATCH {
+            let row = &rows[cursor % rows.len()];
+            cursor += 1;
+            sentences.push(row.0.as_str());
+            targets.push(row.1);
+            spans.push([row.2, row.3, row.4]);
+        }
+        let loss = if window > model.max_seq {
+            model.loss_pointed_fit(&sentences, &targets, &spans, 0.50, window)?
+        } else {
+            model.loss_pointed(&sentences, &targets, &spans, 0.50)?
+        };
+        model.backward(&loss, &mut opt)?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window, source_unchanged: before == after })
+}
+
+pub fn read_side(path: &Path, sentence: &str, window: usize) -> Result<LocalReading> {
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let rows = if window > model.max_seq {
+        model.classify_window(&[sentence], window)?
+    } else {
+        model.classify_scored(&[sentence])?
+    };
+    let (fields, peaks) = rows.first().copied().unwrap_or(([0; 5], [0.0; 5]));
+    let skeleton = skeleton_from_fields(fields);
+    Ok(LocalReading {
+        parameters: model.parameter_count(),
+        forwards: model.forward_count(),
+        fields,
+        entity: skeleton.0,
+        context: skeleton.1,
+        relation: skeleton.2,
+        outcome: skeleton.3,
+        mapped: skeleton.4,
+        confidence: field_confidence(peaks),
+        text: field_text(fields),
+    })
+}
+
+fn training_rows() -> Vec<(String, [u32; 5], (usize, usize), (usize, usize), (usize, usize))> {
+    TRAINING.iter().map(|item| {
+        let value = value_word(item.ir.value);
+        (
+            item.sentence.to_string(),
+            label_ids(item.ir),
+            marked(item.sentence, entity_word(item.ir.entity)),
+            marked(item.sentence, ctx_word(item.ir.ctx)),
+            marked(item.sentence, value),
+        )
+    }).collect()
+}
+
+fn entity_word(entity: Entity) -> &'static str {
+    match entity {
+        Entity::Sky => "sky",
+        Entity::Grass => "grass",
+        Entity::Snow => "snow",
+        Entity::Coal => "coal",
+        Entity::Sun => "sun",
+    }
+}
+
+fn ctx_word(ctx: Ctx) -> &'static str {
+    match ctx {
+        Ctx::ClearDay => "day",
+        Ctx::Night => "night",
+        Ctx::Overcast => "overcast",
+        Ctx::Sunset => "sunset",
+    }
+}
+
+fn value_word(value: Option<Value>) -> &'static str {
+    match value {
+        Some(Value::Blue) => "blue",
+        Some(Value::Green) => "green",
+        Some(Value::White) => "white",
+        Some(Value::Black) => "black",
+        Some(Value::Yellow) => "yellow",
+        Some(Value::Gray) => "gray",
+        Some(Value::Orange) => "orange",
+        Some(Value::Dark) => "dark",
+        None => "",
+    }
+}
+
+fn marked(sentence: &str, word: &str) -> (usize, usize) {
+    if word.is_empty() {
+        return (0, 0);
+    }
+    let bytes = sentence.as_bytes();
+    let mut from = 0usize;
+    while let Some(found) = sentence[from..].find(word) {
+        let start = from + found;
+        let end = start + word.len();
+        let before = start == 0 || !bytes[start - 1].is_ascii_alphabetic();
+        let after = end == bytes.len() || !bytes[end].is_ascii_alphabetic();
+        if before && after {
+            return (start, end);
+        }
+        from = start + 1;
+    }
+    (0, 0)
 }
 
 pub fn read_local_checkpoint(path: &Path, sentence: &str) -> Result<LocalReading> {

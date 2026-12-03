@@ -52,6 +52,9 @@ pub use typed::write_untrained_local;
 pub use typed::LocalModel;
 pub use typed::LocalReading;
 pub use typed::field_confidence;
+pub use typed::train_side;
+pub use typed::read_side;
+pub use typed::Drill;
 
 #[path = "typed.rs"]
 mod typed;

@@ -19,5 +19,6 @@ pub mod diverse;
 pub mod hops;
 pub mod route;
 pub mod fieldscore;
+pub mod ladder;
 
 pub use gate::MaslowGate;

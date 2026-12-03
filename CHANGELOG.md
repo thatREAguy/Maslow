@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.31 — 2026-12-03
+
+Three side suites are available. `exposure` adds sentences at 32 bytes. `window` uses the same sentences at 64 bytes without adding parameters. `capacity` does not construct a larger reader. The reproduced field score remains the control. This is not a 99.4% result.
+
 ## v0.10.30 — 2026-12-03
 
 The v0.10.29 field score is the reproduced control: entity 19/20, context 9/20, relation 6/20, outcome 10/20, exact 1/20, three false admissions, 14 refusals, and 24 misses. Linguistic exposure is the next variable. The window, the parameter count, and the missing-knowledge path stay unchanged. This is not a 99.4% result.

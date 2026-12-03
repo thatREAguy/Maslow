@@ -53,4 +53,6 @@ The control stays candidate A. The next change is linguistic exposure only. The 
 
 The missing-knowledge path stays out of that progression. It is an architectural limit, not a training variable. A later cycle may let a recognized gap ask whether it can be investigated, and whether a result should be kept. That cycle does not change this control, and it does not promote a reader.
 
+The suites for that progression are `exposure`, `window`, and `capacity`. They are described in `SCOPE_v0.10.31.md`. They have not been scored. This control is unchanged.
+
 
