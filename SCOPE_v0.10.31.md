@@ -191,7 +191,7 @@ Pooled did separate mode. `the night sky is dark` finished as `is`. `is the nigh
 
 ## Next, not scored
 
-`retain` freezes the ordinary backbone. Frontier and temporal each receive the same 8,970 extra weights and the same training sentences for 20 steps. Frontier reads the current word state and forgets it. Temporal keeps a state across words and can revise it. The loss is the completed sentence only. `not` is not a rule. The six evaluation sentences are not in the training rows. The sentence is encoded once, and the word table is encoded once. Prefixes are not reprocessed. The ordinary file is not replaced.
+`select` keeps the entity in the frozen pooled register. Four operation readouts have the same 8,774 weights. Shared always replaces its state. Selective may keep the previous state. Step supervision may answer `uncertain` before the cue word. Final supervision waits until the sentence ends. Twelve unseen sentences cover assertions, negations, and questions. Nothing is promoted.
 
 ## Retention, measured
 

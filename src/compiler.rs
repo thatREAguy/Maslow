@@ -60,6 +60,8 @@ pub use typed::trace_sentence;
 pub use typed::base_labels;
 pub use typed::train_retention;
 pub use typed::trace_three;
+pub use typed::train_gates;
+pub use typed::trace_gates;
 pub use typed::RoleFocus;
 pub use typed::Drill;
 

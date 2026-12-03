@@ -1435,6 +1435,206 @@ fn word_ends(sentence: &str) -> Vec<usize> {
     word_spans(sentence).into_iter().map(|(_, end)| end).collect()
 }
 
+pub struct GateTrace {
+    pub words: Vec<String>,
+    pub pooled_op: Vec<String>,
+    pub pooled_entity: Vec<String>,
+    pub shared_final: Vec<String>,
+    pub shared_step: Vec<String>,
+    pub select_final: Vec<String>,
+    pub select_step: Vec<String>,
+    pub forwards: u64,
+}
+
+pub struct GateNote {
+    pub extra_parameters: usize,
+    pub train_forwards: u64,
+    pub source_unchanged: bool,
+}
+
+pub fn train_gates(source: &Path, shared_final: &Path, shared_step: &Path, select_final: &Path, select_step: &Path, rows: &[(String, u32)], steps: u32) -> Result<GateNote> {
+    let before = std::fs::read(source)?;
+    let mut backbone = TypedTransformer::with_local(&Device::Cpu)?;
+    backbone.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if backbone.parameter_count() != crate::foundation::LEADING_PARAMETERS {
+        anyhow::bail!("the gate backbone is not the locked reader");
+    }
+    let cells = [
+        (GateRead::new(1031)?, false, false, shared_final),
+        (GateRead::new(1031)?, false, true, shared_step),
+        (GateRead::new(1031)?, true, false, select_final),
+        (GateRead::new(1031)?, true, true, select_step),
+    ];
+    let extra = cells[0].0.parameters();
+    if cells.iter().any(|cell| cell.0.parameters() != extra) {
+        anyhow::bail!("the operation readouts do not have the same parameter budget");
+    }
+    let mut opts: Vec<AdamW> = cells.iter().map(|cell| cell.0.optimizer(LEARNING_RATE)).collect::<candle_core::Result<_>>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    for _ in 0..steps {
+        for (sentence, op) in rows {
+            if sentence.len() > backbone.max_seq {
+                continue;
+            }
+            let (ids, _) = batch_token_ids(&[sentence.as_str()], backbone.max_seq).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let hidden = backbone.backbone(&ids).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let ends = word_ends(sentence);
+            let cue = operation_cue(sentence);
+            let cue_end = if cue.1 > cue.0 { cue.1 } else { usize::MAX };
+            for (index, cell) in cells.iter().enumerate() {
+                cell.0.learn(&hidden, &ends, *op, cue_end, cell.1, cell.2, &mut opts[index]).map_err(|error| anyhow::anyhow!("{error}"))?;
+            }
+        }
+    }
+    let train_forwards = backbone.forward_count();
+    for cell in &cells {
+        cell.0.save(cell.3)?;
+    }
+    drop(backbone);
+    let after = std::fs::read(source)?;
+    Ok(GateNote { extra_parameters: extra, train_forwards, source_unchanged: before == after })
+}
+
+pub fn trace_gates(backbone_path: &Path, shared_final: &Path, shared_step: &Path, select_final: &Path, select_step: &Path, sentence: &str) -> Result<GateTrace> {
+    let mut backbone = TypedTransformer::with_local(&Device::Cpu)?;
+    backbone.load_weights(backbone_path).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let cells = [
+        GateRead::load(shared_final)?,
+        GateRead::load(shared_step)?,
+        GateRead::load(select_final)?,
+        GateRead::load(select_step)?,
+    ];
+    let selective = [false, false, true, true];
+    let (ids, _) = batch_token_ids(&[sentence], backbone.max_seq).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let hidden = backbone.backbone(&ids).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let lexical = backbone.local_content(&ids, &[sentence.len()]).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut trace = GateTrace {
+        words: Vec::new(),
+        pooled_op: Vec::new(),
+        pooled_entity: Vec::new(),
+        shared_final: Vec::new(),
+        shared_step: Vec::new(),
+        select_final: Vec::new(),
+        select_step: Vec::new(),
+        forwards: 0,
+    };
+    let mut states = vec![GateRead::blank()?; 4];
+    for (word, end) in word_spans(sentence) {
+        let h = hidden.i((0, end - 1)).map_err(|error| anyhow::anyhow!("{error}"))?.detach();
+        let mut names = Vec::new();
+        for index in 0..4 {
+            states[index] = cells[index].mix(&h, &states[index], selective[index]).map_err(|error| anyhow::anyhow!("{error}"))?;
+            names.push(cells[index].name(&states[index]).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let (pooled_op, pooled_entity) = backbone.pooled_from_slices(&hidden.narrow(1, 0, end)?, &lexical.narrow(1, 0, end)?, &[end]).map_err(|error| anyhow::anyhow!("{error}"))?;
+        trace.words.push(word);
+        trace.pooled_op.push(pooled_op);
+        trace.pooled_entity.push(pooled_entity);
+        trace.shared_final.push(names[0].clone());
+        trace.shared_step.push(names[1].clone());
+        trace.select_final.push(names[2].clone());
+        trace.select_step.push(names[3].clone());
+    }
+    trace.forwards = backbone.forward_count();
+    Ok(trace)
+}
+
+struct GateRead {
+    varmap: VarMap,
+    from_h: Linear,
+    from_s: Linear,
+    gate: Linear,
+    op: Linear,
+}
+
+impl GateRead {
+    fn new(seed: u64) -> Result<Self> {
+        let mut rng = StdRng::seed_from_u64(seed);
+        let mut varmap = VarMap::new();
+        let from_h = seeded_linear(&mut varmap, "from_h", 64, 64, &mut rng)?;
+        let from_s = seeded_linear(&mut varmap, "from_s", 64, 64, &mut rng)?;
+        let gate = seeded_linear(&mut varmap, "gate", 1, 128, &mut rng)?;
+        let op = seeded_linear(&mut varmap, "op", 5, 64, &mut rng)?;
+        Ok(Self { varmap, from_h, from_s, gate, op })
+    }
+
+    fn load(path: &Path) -> Result<Self> {
+        let mut readout = Self::new(0)?;
+        readout.varmap.load(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok(readout)
+    }
+
+    fn save(&self, path: &Path) -> Result<()> {
+        self.varmap.save(path).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    fn parameters(&self) -> usize {
+        self.varmap.all_vars().iter().map(|var| var.elem_count()).sum()
+    }
+
+    fn optimizer(&self, lr: f64) -> candle_core::Result<AdamW> {
+        AdamW::new_lr(self.varmap.all_vars(), lr)
+    }
+
+    fn blank() -> candle_core::Result<Tensor> {
+        Tensor::zeros((64,), DType::F32, &Device::Cpu)
+    }
+
+    fn candidate(&self, h: &Tensor, previous: &Tensor) -> candle_core::Result<Tensor> {
+        let mixed = (self.from_h.forward(&h.unsqueeze(0)?)? + self.from_s.forward(&previous.unsqueeze(0)?)?)?;
+        mixed.tanh()?.squeeze(0)
+    }
+
+    fn mix(&self, h: &Tensor, previous: &Tensor, selective: bool) -> candle_core::Result<Tensor> {
+        let candidate = self.candidate(h, previous)?;
+        if !selective {
+            return Ok(candidate);
+        }
+        let joined = Tensor::cat(&[h, previous], 0)?.unsqueeze(0)?;
+        let gate = ops::sigmoid(&self.gate.forward(&joined)?)?.reshape((1,))?;
+        let gate = gate.broadcast_as(candidate.shape())?;
+        let kept = ((candidate.broadcast_mul(&gate))? + previous.broadcast_mul(&(1.0 - gate)?)?)?;
+        Ok(kept)
+    }
+
+    fn name(&self, state: &Tensor) -> candle_core::Result<String> {
+        let logits = self.op.forward(&state.unsqueeze(0)?)?;
+        let id = logits.argmax(D::Minus1)?.squeeze(0)?.to_scalar::<u32>()?;
+        Ok(match id {
+            0 => "is",
+            1 => "query",
+            2 => "is not",
+            4 => "uncertain",
+            _ => "unmapped",
+        }.to_string())
+    }
+
+    fn learn(&self, hidden: &Tensor, ends: &[usize], op: u32, cue_end: usize, selective: bool, stepped: bool, opt: &mut AdamW) -> candle_core::Result<()> {
+        let mut state = Self::blank()?;
+        let mut loss: Option<Tensor> = None;
+        let last = ends.last().copied().unwrap_or(0);
+        for end in ends {
+            let h = hidden.i((0, *end - 1))?.detach();
+            state = self.mix(&h, &state, selective)?;
+            let supervise = if stepped { true } else { *end == last };
+            if !supervise {
+                continue;
+            }
+            let target_id = if stepped && *end < cue_end { 4 } else { op };
+            let logits = self.op.forward(&state.unsqueeze(0)?)?;
+            let target = Tensor::new(&[target_id], &Device::Cpu)?;
+            let next = candle_nn::loss::cross_entropy(&logits, &target)?;
+            loss = Some(match loss {
+                None => next,
+                Some(previous) => (previous + next)?,
+            });
+        }
+        let Some(loss) = loss else {
+            return Ok(());
+        };
+        opt.backward_step(&loss)
+    }
+}
+
 fn entity_word(entity: Entity) -> &'static str {
     match entity {
         Entity::Sky => "sky",

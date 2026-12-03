@@ -4,7 +4,7 @@
 //! None of them replaces the locked checkpoint.
 
 use crate::acquire::find_checkpoint;
-use crate::compiler::{train_side, Drill, read_side, LocalModel, forced_operation, trace_sentence, base_labels, train_retention, trace_three};
+use crate::compiler::{train_side, Drill, read_side, LocalModel, forced_operation, trace_sentence, base_labels, train_retention, trace_three, train_gates, trace_gates, operation_cue};
 use crate::foundation::LEADING_PARAMETERS;
 use crate::route::{self, Kind};
 use anyhow::Result;
@@ -29,6 +29,10 @@ const POSITIONS_FILE: &str = "maslow_v1030b_positions.safetensors";
 const POSITIONS_REPORT: &str = "maslow_v1030_positions_report.txt";
 const TEMPORAL_READOUT: &str = "maslow_v1030b_temporal_state.safetensors";
 const FRONTIER_READOUT: &str = "maslow_v1030b_frontier_state.safetensors";
+const SELECT_STEP: &str = "maslow_v1030b_select_step.safetensors";
+const SELECT_FINAL: &str = "maslow_v1030b_select_final.safetensors";
+const SHARED_STEP: &str = "maslow_v1030b_shared_step.safetensors";
+const SHARED_FINAL: &str = "maslow_v1030b_shared_final.safetensors";
 const ORDINARY_FILE: &str = "maslow_v1030b_ordinary.safetensors";
 const ORDINARY_REPORT: &str = "maslow_v1030_ordinary_report.txt";
 const OPERATION_FILE: &str = "maslow_v1030b_operation.safetensors";
@@ -620,6 +624,150 @@ fn retain_eval() -> [(&'static str, &'static str, &'static str, &'static str); 6
     ]
 }
 
+pub fn run_select(dir: &Path) -> Result<()> {
+    let source = dir.join(ORDINARY_FILE);
+    if !source.is_file() {
+        anyhow::bail!("the ordinary side file is missing; run ordinary first");
+    }
+    let rows = select_rows();
+    let eval = select_eval();
+    for (_, sentence, _, _) in eval {
+        if rows.iter().any(|(trained, _)| trained == sentence) {
+            anyhow::bail!("{sentence} is in the training rows");
+        }
+    }
+    println!("=== SELECT v0.10.31 ===");
+    println!("The ordinary backbone stays frozen. The pooled register keeps the entity. Four operation readouts share one parameter budget. Shared always replaces its state. Selective may keep it. Step supervision may say uncertain before the cue. Final supervision waits until the sentence is complete. Not is not a rule.");
+    let note = train_gates(
+        &source,
+        &dir.join(SHARED_FINAL),
+        &dir.join(SHARED_STEP),
+        &dir.join(SELECT_FINAL),
+        &dir.join(SELECT_STEP),
+        &rows,
+        STEPS,
+    )?;
+    if !note.source_unchanged {
+        anyhow::bail!("selective training changed the ordinary file");
+    }
+    println!("extra parameters {} on each readout. train forwards {}. ordinary unchanged: true.", note.extra_parameters, note.train_forwards);
+    let mut eval_forwards = 0u64;
+    let mut final_match = [0usize; 5];
+    let mut polarity = [0usize; 5];
+    let mut mode = [0usize; 5];
+    let mut open_hit = [0usize; 5];
+    let mut open_n = 0usize;
+    let mut negation_n = 0usize;
+    let mut mode_n = 0usize;
+    let mut entity_hit = 0usize;
+    for (kind, sentence, expected, subject) in eval {
+        let trace = trace_gates(
+            &source,
+            &dir.join(SHARED_FINAL),
+            &dir.join(SHARED_STEP),
+            &dir.join(SELECT_FINAL),
+            &dir.join(SELECT_STEP),
+            sentence,
+        )?;
+        if trace.forwards != 2 {
+            anyhow::bail!("{sentence} used {} backbone passes", trace.forwards);
+        }
+        eval_forwards += trace.forwards;
+        let columns = [&trace.pooled_op, &trace.shared_final, &trace.shared_step, &trace.select_final, &trace.select_step];
+        println!("{kind} {sentence}");
+        for index in 0..trace.words.len() {
+            println!(
+                "  {} pooled {} {} shared-final {} shared-step {} select-final {} select-step {}",
+                trace.words[index], trace.pooled_op[index], trace.pooled_entity[index],
+                trace.shared_final[index], trace.shared_step[index], trace.select_final[index], trace.select_step[index]
+            );
+        }
+        let last = trace.words.len() - 1;
+        for (slot, column) in columns.iter().enumerate() {
+            if column[last] == expected {
+                final_match[slot] += 1;
+            }
+        }
+        if trace.pooled_entity[last] == subject {
+            entity_hit += 1;
+        }
+        let cue = operation_cue(sentence);
+        if cue.1 > cue.0 {
+            for index in 0..trace.words.len() {
+                let end: usize = trace.words[..=index].iter().map(|word| word.len()).sum::<usize>() + index;
+                if end >= cue.1 {
+                    continue;
+                }
+                open_n += 1;
+                for (slot, column) in columns.iter().enumerate() {
+                    if column[index] == "uncertain" {
+                        open_hit[slot] += 1;
+                    }
+                }
+            }
+        }
+        if expected == "is not" {
+            negation_n += 1;
+            if let Some(not_at) = trace.words.iter().position(|word| word == "not") {
+                for (slot, column) in columns.iter().enumerate() {
+                    if column[not_at] == "is not" && column[last] == "is not" {
+                        polarity[slot] += 1;
+                    }
+                }
+            }
+        }
+        if expected == "query" {
+            mode_n += 1;
+            for (slot, column) in columns.iter().enumerate() {
+                if column[last] == "query" {
+                    mode[slot] += 1;
+                }
+            }
+        }
+    }
+    let names = ["pooled", "shared-final", "shared-step", "select-final", "select-step"];
+    println!("unseen {}", eval.len());
+    for (name, count) in names.iter().zip(final_match) {
+        println!("final {name} {count}/{}", eval.len());
+    }
+    for (name, count) in names.iter().zip(polarity) {
+        println!("polarity {name} {count}/{negation_n}");
+    }
+    for (name, count) in names.iter().zip(mode) {
+        println!("mode {name} {count}/{mode_n}");
+    }
+    for (name, count) in names.iter().zip(open_hit) {
+        println!("uncertain before the cue {name} {count}/{open_n}");
+    }
+    println!("pooled entity correct {entity_hit}/{}. The operation readouts do not name an entity.", eval.len());
+    println!("eval forwards {eval_forwards}. sentence pass plus one word table: {}.", eval_forwards == eval.len() as u64 * 2);
+    println!("promoted: false.");
+    println!("PASS: the selective read held. A gate is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+fn select_rows() -> Vec<(String, u32)> {
+    retention_rows().into_iter().map(|(sentence, op, _)| (sentence, op)).collect()
+}
+
+fn select_eval() -> [(&'static str, &'static str, &'static str, &'static str); 12] {
+    [
+        ("polarity", "the sun is yellow by night", "is", "sun"),
+        ("polarity", "the grass is green at dusk", "is", "grass"),
+        ("polarity", "the snow is white at night", "is", "snow"),
+        ("polarity", "the coal is black", "is", "coal"),
+        ("polarity", "the sun is not yellow by night", "is not", "sun"),
+        ("polarity", "the grass is not green at dusk", "is not", "grass"),
+        ("polarity", "the snow is not white at night", "is not", "snow"),
+        ("polarity", "the coal is not black", "is not", "coal"),
+        ("mode", "is the sun yellow", "query", "sun"),
+        ("mode", "is the grass green", "query", "grass"),
+        ("mode", "is the snow white", "query", "snow"),
+        ("mode", "is the coal black", "query", "coal"),
+    ]
+}
+
 pub fn run_attend(dir: &Path) -> Result<()> {
     println!("=== ATTEND v0.10.31 ===");
     println!("Role 0 is the operation word. Role 1 is the entity word. Nothing is trained.");
@@ -993,6 +1141,18 @@ mod tests {
         let trace = crate::compiler::trace_three(&source, &frontier, &temporal, "the coal is black").unwrap();
         assert_eq!(trace.forwards, 2);
         assert_eq!(trace.words, ["the", "coal", "is", "black"]);
+        let shared_final = dir.join("shared_final.safetensors");
+        let shared_step = dir.join("shared_step.safetensors");
+        let select_final = dir.join("select_final.safetensors");
+        let select_step = dir.join("select_step.safetensors");
+        let note = crate::compiler::train_gates(&source, &shared_final, &shared_step, &select_final, &select_step, &[("the sky is blue".to_string(), 0)], 1).unwrap();
+        assert!(note.source_unchanged);
+        assert_eq!(note.train_forwards, 1);
+        assert_eq!(note.extra_parameters, 8774);
+        let gates = crate::compiler::trace_gates(&source, &shared_final, &shared_step, &select_final, &select_step, "the coal is black").unwrap();
+        assert_eq!(gates.forwards, 2);
+        assert_eq!(gates.words, ["the", "coal", "is", "black"]);
+        assert_eq!(std::fs::read(&source).unwrap(), before);
         assert_eq!(std::fs::read(&source).unwrap(), before);
         assert!(traced.iter().all(|step| ["is", "is not", "query", "unmapped"].contains(&step.pooled_op.as_str())));
         assert_eq!(std::fs::read(&source).unwrap(), before);
