@@ -1,6 +1,6 @@
 # Maslow v0.10.35 — Bound synthesis
 
-**Status:** implemented. The sandbox command passed with the reader closed. The training machine has not pasted this run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. No candidate is promoted. This is not a 99.4% result.
+**Status:** measured on the training machine. The printed checks match the sandbox run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. No candidate is promoted. This is not a 99.4% result.
 
 `recombine` generalizes the three-domain join. It does not add a fourth domain. The reader is not opened.
 
@@ -21,3 +21,23 @@ The grammar parser still does not accept these sentences. They enter through `no
 ## Boundary
 
 The patterns `made-of`, `conducts`, `does-not-conduct`, and `connects` are programmed. So is the path sentence and the circuit sentence. No new relationship type was discovered. The rule was not induced. Nothing is promoted.
+
+## Training machine
+
+Release build finished in 54.66 seconds. `recombine` then printed:
+
+| Check | Result |
+|---|---|
+| Parser | `conducts` was not acquired |
+| Repeated document | A duplicate was false. A spaced copy was false. A copied withdrawal was false |
+| Properties alone | Derived false |
+| Paths | Copper true. Aluminum true. Silver true. Rubber false. Mica undetermined |
+| Circuits | 3. Stored false. Path witnesses 0 |
+| Copper witness withdrawn | Foundation standing stayed `consistent`. Live witnesses 1. Copper path and circuit false. Copper undetermined. Aluminum and silver kept |
+| Aluminum link withdrawn | Aluminum path false. Copper and silver kept |
+| Silver composition withdrawn | Silver path false. Copper and aluminum kept |
+| Ledger | 15 records |
+| Reader | Opens 0. Forwards 0. Parameters 70,235 |
+| Reload | Before withdrawal 3 paths and 3 circuits. After one copper witness 2 paths and 2 circuits. Stored false. Checkpoint loaded false |
+
+This run did not include the test suite. Nothing is promoted.

@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.35, not promoted and not yet run on the training machine. `recombine` binds objects and materials inside a supplied conductivity rule. Copper, aluminum, and silver form unstored paths. Rubber does not. One witness stays undetermined. A repeated document is not a second witness. One withdrawn witness removes only that chain and its circuit. The grammar parser did not acquire the sentences. The reader was not opened. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.35, not promoted. The training machine ran `recombine` with the reader closed. Copper, aluminum, and silver formed unstored paths because the evidence said they conduct. Rubber did not. Mica stayed undetermined. A repeated document was not a second witness. One withdrawn witness removed only that chain and its circuit. The grammar parser did not acquire the sentences. Neural opens were 0. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
