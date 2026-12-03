@@ -170,9 +170,25 @@ The familiar exact gain to 11/20 is the extra 20 steps. The cue does not move re
 
 `both` repeats the earlier operation-file scores. Nothing here replaces the ordinary file. The contextual head does not know `not` when it is shown the word. The lexical head does, and its pointer does not go there.
 
-## Next, not scored
+## Temporal trace, measured
 
-The pointer cells are closed. `temporal` does not train and does not open the isolation files. It reads the ordinary file one completed word at a time. Pooled is the current role average. Frontier is the same heads on the hidden state at the last byte of the newest word. Polarity pairs differ only by `not`. The mode pair is `the night sky is dark` against `is the night sky dark`. A prefix is not scored. `not` is not a rule. The parameter count stays 70,235.
+`temporal` did not train. It read the ordinary file only. The isolation files stayed closed. Pooled is the role average. Frontier is the same five heads on the hidden state at the last byte of the newest word. Only the completed sentence was scored, and only its operation. A prefix was not a failure.
+
+| Sentence | Expected | Pooled final | Frontier final | Pooled fields | Frontier fields |
+|---|---|---|---|---|---|
+| the sky is blue | is | is | is | assert sky is day blue | assert snow is night yellow |
+| the sky is not blue | is not | is | is | assert sky is day blue | assert grass is day blue |
+| the grass is green | is | query | is not | query grass is day green | negate sun is day gray |
+| the grass is not green | is not | query | is not | query grass is day green | negate sun is day green |
+| the night sky is dark | is | is | is not | assert sky is night dark | negate sun is day green |
+| is the night sky dark | query | query | is not | query sky is night none | negate sun is day green |
+
+Six sentences. Pooled operations matched 3. Frontier operations matched 2. The two readouts agreed on 2. The frontier match is the operation only. Its other fields were wrong on every sentence, including the two it matched.
+
+The intermediate step is the result. On both negation sentences, the frontier said `is not` at the completed word `not`, at 1.000 for sky and 0.993 for grass, with the entity still sky or grass. The pooled reading at that same word said `query`. After `blue`, the frontier returned to `is` and the entity became grass. After `green`, the frontier kept `is not` and the entity became sun. The negation was visible for one word and was not retained. Pooled never said `is not` on these six sentences.
+
+Pooled did separate mode. `the night sky is dark` finished as `is`. `is the night sky dark` finished as `query`. The frontier finished the question as `is not`. Nothing is promoted. The ordinary file stays the reference.
+
 
 
 
