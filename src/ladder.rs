@@ -780,7 +780,7 @@ pub fn run_split(dir: &Path) -> Result<()> {
         anyhow::bail!("the selective-step reference is missing; run select first");
     }
     let reference_before = std::fs::read(&reference)?;
-    let rows = split_targets(&select_rows());
+    let rows = split_targets(&select_rows(), false);
     let eval = split_eval();
     for case in &eval {
         if rows.iter().any(|(sentence, _)| sentence == case.sentence) {
@@ -924,11 +924,12 @@ fn mean(total: f32, count: usize) -> f32 {
     if count == 0 { 0.0 } else { total / count as f32 }
 }
 
-fn split_targets(rows: &[(String, u32)]) -> Vec<(String, Vec<(u32, u32)>)> {
+fn split_targets(rows: &[(String, u32)], open_polarity: bool) -> Vec<(String, Vec<(u32, u32)>)> {
     let pairs: Vec<(String, u32, u32)> = rows.iter().map(|(sentence, op)| {
         let (mode, polarity) = match op {
             1 => (1, 0),
             2 => (0, 1),
+            3 => (1, 1),
             _ => (0, 0),
         };
         (sentence.clone(), mode, polarity)
@@ -953,7 +954,8 @@ fn split_targets(rows: &[(String, u32)]) -> Vec<(String, Vec<(u32, u32)>)> {
             }
             let agreed_mode = if modes.is_empty() || !modes.windows(2).all(|pair| pair[0] == pair[1]) { 2 } else { modes[0] };
             let agreed_polarity = if polarities.is_empty() || !polarities.windows(2).all(|pair| pair[0] == pair[1]) { 2 } else { polarities[0] };
-            labels.push((agreed_mode, agreed_polarity));
+            let polarity_label = if open_polarity && !words[..count].contains(&"not") { 2 } else { agreed_polarity };
+            labels.push((agreed_mode, polarity_label));
         }
         (sentence.clone(), labels)
     }).collect()
@@ -987,6 +989,234 @@ fn split_eval() -> [SplitCase; 16] {
         SplitCase { sentence: "is the grass not green", mode: "question", polarity: "negative", entity: "grass", context: None, outcome: "green", composed: true },
         SplitCase { sentence: "is the snow not white", mode: "question", polarity: "negative", entity: "snow", context: None, outcome: "white", composed: true },
         SplitCase { sentence: "is the coal not black", mode: "question", polarity: "negative", entity: "coal", context: None, outcome: "black", composed: true },
+    ]
+}
+
+const WITNESSES: &[(&str, &str, &str, &str)] = &[
+    ("snow", "night", "white", "positive"),
+    ("sun", "night", "yellow", "negative"),
+];
+
+pub fn run_compose(dir: &Path) -> Result<()> {
+    let source = dir.join(ORDINARY_FILE);
+    if !source.is_file() {
+        anyhow::bail!("the ordinary side file is missing; run ordinary first");
+    }
+    let before = std::fs::read(&source)?;
+    let reference = dir.join(SELECT_STEP);
+    let reference_before = reference.is_file().then(|| std::fs::read(&reference)).transpose()?;
+    let base = select_rows();
+    let sets = compose_sets(&base)?;
+    let eval = compose_eval();
+    for (_, rows) in &sets {
+        for case in &eval {
+            if rows.iter().any(|(sentence, _)| sentence == case.sentence) {
+                anyhow::bail!("{} is in a training set", case.sentence);
+            }
+        }
+    }
+    println!("=== TRANSFER v0.10.31 ===");
+    println!("The split readout stays at 17288 parameters. Four seeds. The backbone stays frozen. Polarity stays unresolved until the word not, or until the sentence ends. A grammar score is not admission. A fact is admitted only when a fixed witness matches the entity, context, outcome, and polarity. The witness list is not written from the prediction.");
+    let mut grammars = Vec::new();
+    for (name, rows) in &sets {
+        let updates = rows.len() * STEPS as usize;
+        println!("{name} rows {} steps {STEPS} updates {updates}", rows.len());
+        let destinations: Vec<(u64, std::path::PathBuf)> = SPLIT_SEEDS.iter().map(|seed| (*seed, dir.join(format!("maslow_v1030b_compose_{name}_{seed}.safetensors")))).collect();
+        let borrowed: Vec<(u64, &Path)> = destinations.iter().map(|(seed, path)| (*seed, path.as_path())).collect();
+        let started = std::time::Instant::now();
+        let labeled = split_targets(rows, true);
+        let note = train_split(&source, &borrowed, &labeled, STEPS)?;
+        let train_us = started.elapsed().as_micros();
+        if !note.source_unchanged || note.extra_parameters != 17288 {
+            anyhow::bail!("{name} changed the backbone or the parameter count");
+        }
+        println!("{name} train forwards {} train us {train_us}", note.train_forwards);
+        let eval_started = std::time::Instant::now();
+        let mut eval_forwards = 0u64;
+        let mut scores = [ComposeScore::default(); 4];
+        for case in &eval {
+            println!("{name} {} kind {}", case.sentence, case.kind);
+            for (index, (seed, path)) in destinations.iter().enumerate() {
+                let trace = trace_split(&source, path, case.sentence)?;
+                if trace.forwards != 2 {
+                    anyhow::bail!("{name} {} seed {seed} used {} passes", case.sentence, trace.forwards);
+                }
+                eval_forwards += trace.forwards;
+                let Some(last) = trace.words.last() else { continue };
+                println!(
+                    "  {seed} mode {} {:.3} polarity {} {:.3} entity {} context {} outcome {}",
+                    last.mode, last.mode_peak, last.polarity, last.polarity_peak, last.entity, last.context, last.outcome
+                );
+                let mode_ok = last.mode == case.mode;
+                let polarity_ok = last.polarity == case.polarity;
+                let grammar_ok = mode_ok && polarity_ok;
+                if grammar_ok {
+                    scores[index].grammar += 1;
+                    match case.kind {
+                        "familiar" => scores[index].familiar += 1,
+                        "transfer" => scores[index].transfer += 1,
+                        "held" => scores[index].held += 1,
+                        "unfamiliar" => scores[index].unfamiliar += 1,
+                        _ => {}
+                    }
+                }
+                let context_stated = case.context.map(|word| last.context == word).unwrap_or(false);
+                let context_absent = case.context.is_none() && last.context.starts_with("unmapped");
+                let strict = grammar_ok && last.entity == case.entity && last.outcome == case.outcome && (context_stated || context_absent) && case.kind != "unfamiliar";
+                if strict {
+                    scores[index].strict += 1;
+                }
+                let confidence = last.mode_peak.min(last.polarity_peak);
+                let confidence_admit = last.mode != "unresolved" && last.polarity != "unresolved" && confidence >= ADMIT_AT;
+                if confidence_admit && !strict {
+                    scores[index].confidence_false += 1;
+                }
+                let witnessed = last.mode == "assertion" && WITNESSES.iter().any(|witness| witness.0 == last.entity && witness.1 == last.context && witness.2 == last.outcome && witness.3 == last.polarity);
+                if witnessed && strict {
+                    scores[index].evidence_correct += 1;
+                } else if witnessed {
+                    scores[index].evidence_false += 1;
+                }
+            }
+        }
+        let eval_us = eval_started.elapsed().as_micros();
+        for (index, (seed, _)) in destinations.iter().enumerate() {
+            let score = &scores[index];
+            println!(
+                "{name} seed {seed} familiar {}/3 transfer {}/3 held {}/2 unfamiliar {}/2 strict {}/8 evidence correct {} false {} confidence-only false {}",
+                score.familiar, score.transfer, score.held, score.unfamiliar, score.strict, score.evidence_correct, score.evidence_false, score.confidence_false
+            );
+        }
+        let grammar_mean = scores.iter().map(|score| score.grammar).sum::<usize>() / scores.len();
+        grammars.push(grammar_mean);
+        let peak = crate::measure::peak_rss_bytes().map(|bytes| bytes.to_string()).unwrap_or_else(|| "unavailable".into());
+        println!("{name} eval forwards {eval_forwards} eval us {eval_us} peak rss {peak}. Peak rss is the process high-water mark.");
+    }
+    let equivalent = grammars.windows(2).all(|pair| pair[0] == pair[1]);
+    println!("equivalent accuracy: {equivalent}. A matched cost is not a matched result.");
+    if std::fs::read(&source)? != before {
+        anyhow::bail!("compose changed the ordinary file");
+    }
+    if let Some(saved) = reference_before {
+        if std::fs::read(&reference)? != saved {
+            anyhow::bail!("compose changed the selective-step reference");
+        }
+    }
+    println!("promoted: false.");
+    println!("PASS: the composition read held. A lesson is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+#[derive(Clone, Copy, Default)]
+struct ComposeScore {
+    grammar: usize,
+    familiar: usize,
+    transfer: usize,
+    held: usize,
+    unfamiliar: usize,
+    strict: usize,
+    evidence_correct: usize,
+    evidence_false: usize,
+    confidence_false: usize,
+}
+
+fn negative_question_lessons() -> Vec<(String, u32)> {
+    vec![
+        ("is the sky not blue".to_string(), 3),
+        ("is the grass not green".to_string(), 3),
+        ("is the sky not blue by day".to_string(), 3),
+        ("is the grass not green by day".to_string(), 3),
+    ]
+}
+
+fn compose_sets(base: &[(String, u32)]) -> Result<Vec<(&'static str, Vec<(String, u32)>)>> {
+    let n = base.len();
+    if n < 8 {
+        anyhow::bail!("the base corpus is too small to balance");
+    }
+    let mut buckets = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+    for row in base {
+        let index = match row.1 {
+            1 => 1,
+            2 => 2,
+            _ => 0,
+        };
+        buckets[index].push(row.clone());
+    }
+    buckets[3] = negative_question_lessons();
+    if buckets[0].is_empty() || buckets[1].is_empty() || buckets[2].is_empty() {
+        anyhow::bail!("the base corpus is missing an assertion, a negation, or a question");
+    }
+    let mut minimal = Vec::new();
+    let mut skipped = 0;
+    for row in base {
+        if skipped < 4 && row.1 == 0 {
+            skipped += 1;
+            continue;
+        }
+        minimal.push(row.clone());
+    }
+    if skipped != 4 {
+        anyhow::bail!("the base corpus does not have four positive assertions to replace");
+    }
+    minimal.extend(negative_question_lessons());
+    if minimal.len() != n {
+        anyhow::bail!("minimal exposure did not keep the row count");
+    }
+    let mut balanced = Vec::new();
+    let mut hierarchical = Vec::new();
+    for cell in 0..4 {
+        let count = (0..n).filter(|index| index % 4 == cell).count();
+        for step in 0..count {
+            hierarchical.push(buckets[cell][step % buckets[cell].len()].clone());
+        }
+    }
+    for index in 0..n {
+        let cell = index % 4;
+        let step = index / 4;
+        balanced.push(buckets[cell][step % buckets[cell].len()].clone());
+    }
+    if balanced.len() != n || hierarchical.len() != n {
+        anyhow::bail!("the balanced exposures changed the row count");
+    }
+    let mut balanced_sorted = balanced.clone();
+    let mut hierarchical_sorted = hierarchical.clone();
+    balanced_sorted.sort();
+    hierarchical_sorted.sort();
+    if balanced_sorted != hierarchical_sorted || balanced == hierarchical {
+        anyhow::bail!("balanced and hierarchical exposure are not the same lessons in a different order");
+    }
+    Ok(vec![
+        ("control", base.to_vec()),
+        ("minimal", minimal),
+        ("balanced", balanced),
+        ("hierarchical", hierarchical),
+    ])
+}
+
+struct ComposeCase {
+    sentence: &'static str,
+    kind: &'static str,
+    mode: &'static str,
+    polarity: &'static str,
+    entity: &'static str,
+    context: Option<&'static str>,
+    outcome: &'static str,
+}
+
+fn compose_eval() -> [ComposeCase; 10] {
+    [
+        ComposeCase { sentence: "the snow is white at night", kind: "familiar", mode: "assertion", polarity: "positive", entity: "snow", context: Some("night"), outcome: "white" },
+        ComposeCase { sentence: "the sun is not yellow by night", kind: "familiar", mode: "assertion", polarity: "negative", entity: "sun", context: Some("night"), outcome: "yellow" },
+        ComposeCase { sentence: "is the sun yellow", kind: "familiar", mode: "question", polarity: "positive", entity: "sun", context: None, outcome: "yellow" },
+        ComposeCase { sentence: "is the sun not yellow", kind: "transfer", mode: "question", polarity: "negative", entity: "sun", context: None, outcome: "yellow" },
+        ComposeCase { sentence: "is the snow not white", kind: "transfer", mode: "question", polarity: "negative", entity: "snow", context: None, outcome: "white" },
+        ComposeCase { sentence: "is the coal not black", kind: "transfer", mode: "question", polarity: "negative", entity: "coal", context: None, outcome: "black" },
+        ComposeCase { sentence: "is the sky not gray", kind: "held", mode: "question", polarity: "negative", entity: "sky", context: None, outcome: "gray" },
+        ComposeCase { sentence: "is the grass not blue", kind: "held", mode: "question", polarity: "negative", entity: "grass", context: None, outcome: "blue" },
+        ComposeCase { sentence: "the grass is green at dusk", kind: "unfamiliar", mode: "assertion", polarity: "positive", entity: "grass", context: Some("dusk"), outcome: "green" },
+        ComposeCase { sentence: "is the ember not red", kind: "unfamiliar", mode: "question", polarity: "negative", entity: "ember", context: None, outcome: "red" },
     ]
 }
 
@@ -1374,9 +1604,31 @@ mod tests {
         let gates = crate::compiler::trace_gates(&source, &shared_final, &shared_step, &select_final, &select_step, "the coal is black").unwrap();
         assert_eq!(gates.forwards, 2);
         assert_eq!(gates.words, ["the", "coal", "is", "black"]);
-        let labels = super::split_targets(&[("sky is blue".to_string(), 0), ("sky is not blue".to_string(), 2)]);
+        let labels = super::split_targets(&[("sky is blue".to_string(), 0), ("sky is not blue".to_string(), 2)], false);
         assert_eq!(labels[0].1, vec![(0, 2), (0, 2), (0, 0)]);
         assert_eq!(labels[1].1, vec![(0, 2), (0, 2), (0, 1), (0, 1)]);
+        let open = super::split_targets(&[("the sun is yellow".to_string(), 0), ("is the sky not blue".to_string(), 3)], true);
+        assert_eq!(open[0].1, vec![(0, 2), (0, 2), (0, 2), (0, 0)]);
+        assert_eq!(open[1].1, vec![(1, 2), (1, 2), (1, 2), (1, 1), (1, 1)]);
+        let base = vec![
+            ("the sky is blue".to_string(), 0),
+            ("the grass is green".to_string(), 0),
+            ("the snow is white".to_string(), 0),
+            ("the sun is yellow".to_string(), 0),
+            ("the sky is not blue".to_string(), 2),
+            ("the grass is not green".to_string(), 2),
+            ("is the sky blue".to_string(), 1),
+            ("is the grass green".to_string(), 1),
+        ];
+        let sets = super::compose_sets(&base).unwrap();
+        assert!(sets.iter().all(|(_, rows)| rows.len() == base.len()));
+        assert!(sets[1].1.iter().any(|(sentence, _)| sentence == "is the sky not blue"));
+        assert!(!sets[0].1.iter().any(|(sentence, _)| sentence == "is the sky not blue"));
+        let real = super::compose_sets(&super::select_rows()).unwrap();
+        assert!(real.iter().all(|(_, rows)| rows.len() == super::select_rows().len()));
+        for case in super::compose_eval() {
+            assert!(real.iter().all(|(_, rows)| rows.iter().all(|(sentence, _)| sentence != case.sentence)));
+        }
         let split = dir.join("split_9101.safetensors");
         let note = crate::compiler::train_split(&source, &[(9101, split.as_path())], &[( "the sky is blue".to_string(), vec![(0, 2), (0, 2), (0, 0), (0, 0)] )], 1).unwrap();
         assert!(note.source_unchanged);

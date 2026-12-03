@@ -255,6 +255,11 @@ The 5/14 reconstruction count is not five complete facts. Two are the snow sente
 
 The polarity gate explains the weak sun negation. At `sun` the state was already positive. At `is` its gate was about 0.04, so it kept that early decision. At `not`, seeds 9101 and 9102 opened the gate only to about 0.60 and finished near 0.55. Seed 9104 opened it to 0.429 and never revised. Seed 9103 opened it to 0.971 and revised at 0.926. The average polarity gate at `not` was 0.611 to 0.986. The mode gate at `not` was lower, 0.454 to 0.782, and mode stayed assertion. Nothing is promoted.
 
+## Next, not scored
+
+`transfer` does not add parameters. The readout stays at 17,288. Control keeps the current three combinations. Minimal replaces four positive assertions with four negative questions about sky and blue, and grass and green. Balanced and hierarchical use the same lessons, including those four questions repeated until the four combinations have equal count. Hierarchical teaches them in order: assertion, negation, question, then the combination. Every condition uses the same number of rows and the same 20 steps. An unfinished prefix that does not yet contain `not` stays unresolved. Sun, snow, and coal negative questions are not in the lessons. Sky and grass are tested on different colors from the ones they were taught. `dusk`, `ember`, and `red` are scored as unfamiliar words, not as failed grammar. A reading is admitted only when a fixed witness matches the entity, context, outcome, and polarity. Grammar confidence is counted and does not admit. Nothing is promoted.
+
+
 
 
 
