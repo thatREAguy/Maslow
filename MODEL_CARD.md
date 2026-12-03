@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.31 ordinary probe, not promoted. `shape` corrected 3 of 3 neural proposals. Mode and polarity were right. Entity, context, and outcome were not. Query time stayed near 2.2 µs while the catalog grew from 10 to 1,000 patterns, and the lookup bucket stayed 1. The shapes are generated frames, not discovered grammar. The corrections were supplied. The leading reader was not increased. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.31 ordinary probe, not promoted. `shape` corrected 3 of 3 neural proposals. Mode and polarity were right. Entity, context, and outcome were not. Query time stayed near 2.2 µs on one repeated sentence while the catalog grew from 10 to 1,000 generated frames, and the lookup bucket stayed 1. The 5,000 corrections are harness proposals, not live predictions. `quartz is not blue` was stored as a question. Relation was supplied. The leading reader was not increased. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:

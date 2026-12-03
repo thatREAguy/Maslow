@@ -516,11 +516,13 @@ That run walked 1 pattern. One pattern cannot show that many grammatical shapes 
 | Memory | Peak RSS 31,322,112 bytes. That is the process high-water mark, not the pattern list |
 | Reload | Known, contradicted, injected, withheld, and revoked held. Bucket 1. Catalog 1,000. Checkpoint loaded: false. Neural opens 0 |
 
-The confirmed and corrected counts on each band are the exposures added in that band, not a second pass over the earlier bands. Together they are 5,000 confirmed and 5,000 corrected. Those proposals were written by the harness. They are not neural readings.
+The confirmed and corrected counts on each band are the exposures added in that band, not a second pass over the earlier bands. Together they are 5,000 confirmed and 5,000 corrected. Those proposals were written by the harness. They are not 10,000 live neural predictions. The live reader was opened on four sentences.
 
-Index time per new exposure stayed near 12 µs. Query time stayed near 2.2 µs while the catalog grew from 10 to 1,000. The ratio near 100 says the lookup did not start walking the catalog. The shapes are ten function words in three positions, with and without `not`. They are distinct frames. They are not discovered grammar.
+Index time per new exposure stayed near 12 µs. Query time stayed near 2.2 µs while the catalog grew from 10 to 1,000. That clock is `by by by the e7 is a7 at c0`, repeated 1,000 times. It is not a mix of shapes. The ratio near 100 says that one lookup did not start walking the catalog. The 1,000 signatures are the ten function words `by`, `during`, `when`, `if`, `of`, `in`, `on`, `with`, `and`, and `how`, placed in three positions, with and without `not`. They show that an index of generated frames stays cheap. They do not show mastery of 1,000 meaningful constructions.
 
-Mode and polarity matched the supplied question on all three live sentences. The content did not. Sky, grass, and sun were not lamp, pine, and ember. None is not hot. Nothing is promoted.
+`quartz is not blue` is an assertion. The supplied feedback stored it as a question, with relation `query`. The check only required the polarity to change from positive to negative. The label was not checked against the sentence. Relation is not a field of the neural readout, so every correction supplies it.
+
+Mode and polarity matched the supplied question on all three live sentences. The content did not. Sky, grass, and sun were not lamp, pine, and ember. None is not hot. The index result stands. These limits are its boundary. Nothing is promoted.
 
 
 
