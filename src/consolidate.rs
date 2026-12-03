@@ -412,6 +412,7 @@ fn snapshot(dir: &Path) -> Vec<(String, Vec<u8>)> {
     files
 }
 
+#[cfg(test)]
 fn named(ground: &mut Ground) {
     for word in ["sun", "sky", "coal", "snow", "pine"] {
         ground.name(word, "entity");
@@ -422,6 +423,7 @@ fn named(ground: &mut Ground) {
     ground.name("night", "context");
 }
 
+#[cfg(test)]
 fn retain(ground: &mut Ground, probe: &Probe) {
     ground.propose_reading(&probe.sentence, probe.mode, probe.polarity, &probe.entity, &probe.context, probe.relation, &probe.outcome);
     ground.validate_reading(&probe.sentence, probe.mode, probe.polarity, &probe.entity, &probe.context, probe.relation, &probe.outcome, "north");
