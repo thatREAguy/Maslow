@@ -193,6 +193,24 @@ Pooled did separate mode. `the night sky is dark` finished as `is`. `is the nigh
 
 `retain` freezes the ordinary backbone. Frontier and temporal each receive the same 8,970 extra weights and the same training sentences for 20 steps. Frontier reads the current word state and forgets it. Temporal keeps a state across words and can revise it. The loss is the completed sentence only. `not` is not a rule. The six evaluation sentences are not in the training rows. The sentence is encoded once, and the word table is encoded once. Prefixes are not reprocessed. The ordinary file is not replaced.
 
+## Retention, measured
+
+The ordinary file was not changed. Training used 1,540 backbone passes. Each readout has 8,970 parameters. Evaluation used 12 passes: one sentence pass and one word-table pass, with no prefix reprocessing.
+
+| Sentence | Expected | Pooled final | Frontier final | Temporal final |
+|---|---|---|---|---|
+| the sun is yellow by night | is | is, sun | is, sky | is not, sky |
+| the sun is not yellow by night | is not | is not, sun | is, sky | is not, sky |
+| the coal is black | is | query, sky | is, sky | is, sky |
+| the coal is not black | is not | query, sky | is, sky | is not, sky |
+| is the coal black | query | query, sky | is, sky | query, snow |
+| is the sun yellow | query | query, sun | is, snow | is, sun |
+
+Final operations: pooled 4/6, frontier 2/6, temporal 4/6. Polarity counted as survived only when `is not` was present at the word `not` and still present at the end: pooled 0/2, frontier 0/2, temporal 0/2. Revised and kept: 0/2 and 0/2. Mode survived: pooled 2/2, frontier 0/2, temporal 1/2. Entity stayed means the entity at the subject word matched the entity at the end, not that it was the right entity: pooled 6/6, frontier 4/6, temporal 0/6. No condition said `coal`.
+
+The strict polarity count hides the trace. On `the sun is not yellow by night`, the frontier said `is not` at `not` and said `is` at `yellow`. The pool said `query` at `not`, then `is not` from `yellow` through `night`, with the entity still sun. The temporal state said `is` at `not`, then `is not` from `yellow` through `night`, with the entity sky. On `the sun is yellow by night`, which has no `not`, the temporal state finished `is not`. The carried state did not keep polarity better than the pool, and it did not keep the entity at all. Nothing is promoted.
+
+
 
 
 
