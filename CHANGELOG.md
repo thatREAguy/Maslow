@@ -9,7 +9,7 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 ## v0.10.30 — 2026-12-03
 
-The v0.10.29 field score is the semantic baseline: entity 19/20, context 9/20, relation 6/20, outcome 10/20, exact 1/20, three false admissions. The next candidates change one variable at a time, starting with linguistic exposure. The reader, the window, and the structural system stay as they are. A recognized miss and a recognized refusal both stop before the reader: 24 missing and 14 refused on the locked inputs. The command is unchanged. This lock is not an implementation. This is not a 99.4% result.
+The v0.10.29 field score is the reproduced control: entity 19/20, context 9/20, relation 6/20, outcome 10/20, exact 1/20, three false admissions, 14 refusals, and 24 misses. Linguistic exposure is the next variable. The window, the parameter count, and the missing-knowledge path stay unchanged. This is not a 99.4% result.
 
 ## v0.10.29 — 2026-12-03
 
