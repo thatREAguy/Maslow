@@ -1,0 +1,15 @@
+name: Feedback
+description: A comment on the project that is not a bug and not a design question.
+title: "Feedback: "
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Use this form for a short comment on the work so far. Ideas and
+        longer conversation belong in Discussions.
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Your feedback
+    validations:
+      required: true

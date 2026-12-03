@@ -155,7 +155,7 @@ Please cite this repository if you use it. Metadata is in [CITATION.cff](CITATIO
 
 ## Contributions
 
-This repository is public and open source, but it is not accepting contributions, issues, or pull requests yet. Please treat it as read-only until the basics are covered. A contributions guide will be added when that changes.
+Feedback, issues, and [Discussions](https://github.com/thatREAguy/Maslow/discussions) are welcome. Pull requests are not being accepted yet; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

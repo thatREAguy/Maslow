@@ -1,0 +1,38 @@
+name: Bug report
+description: Something in the code or a documented command did not behave as expected.
+title: "Bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Use this form when a command, test, or documented path fails.
+        For design questions or general comments, pick a different template
+        or open a Discussion.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you ran, and what you saw. Paste the command and the output if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: A research lock (for example v0.10.27) or a commit SHA, if you know it.
+    validations:
+      required: false
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      description: For example Linux, Windows, or macOS.
+    validations:
+      required: false
