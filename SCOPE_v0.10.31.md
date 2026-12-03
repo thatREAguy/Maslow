@@ -255,9 +255,25 @@ The 5/14 reconstruction count is not five complete facts. Two are the snow sente
 
 The polarity gate explains the weak sun negation. At `sun` the state was already positive. At `is` its gate was about 0.04, so it kept that early decision. At `not`, seeds 9101 and 9102 opened the gate only to about 0.60 and finished near 0.55. Seed 9104 opened it to 0.429 and never revised. Seed 9103 opened it to 0.971 and revised at 0.926. The average polarity gate at `not` was 0.611 to 0.986. The mode gate at `not` was lower, 0.454 to 0.782, and mode stayed assertion. Nothing is promoted.
 
-## Next, not scored
+## Transfer, measured
 
-`transfer` does not add parameters. The readout stays at 17,288. Control keeps the current three combinations. Minimal replaces four positive assertions with four negative questions about sky and blue, and grass and green. Balanced and hierarchical use the same lessons, including those four questions repeated until the four combinations have equal count. Hierarchical teaches them in order: assertion, negation, question, then the combination. Every condition uses the same number of rows and the same 20 steps. An unfinished prefix that does not yet contain `not` stays unresolved. Sun, snow, and coal negative questions are not in the lessons. Sky and grass are tested on different colors from the ones they were taught. `dusk`, `ember`, and `red` are scored as unfamiliar words, not as failed grammar. A reading is admitted only when a fixed witness matches the entity, context, outcome, and polarity. Grammar confidence is counted and does not admit. Nothing is promoted.
+The readout stayed at 17,288 parameters. The backbone stayed frozen. Ordinary and the selective-step file were unchanged. Four seeds. 79 rows and 20 steps in every condition. Control and minimal ran 1,540 forwards because sentences longer than the window were skipped. Balanced and hierarchical ran 1,580 because the repeated short questions fit. Train time was 9.46 to 9.90 seconds. Eval was 80 forwards and 136 to 154 milliseconds. Peak RSS was 10,326,016 bytes, then 10,682,368. That is the process high-water mark.
+
+| Seed | Control | Minimal | Balanced | Hierarchical |
+|---|---|---|---|---|
+| 9101 | familiar 2/3, transfer 2/3, held 2/2, unfamiliar 1/2, strict 1/8 | 2/3, 2/3, 2/2, 1/2, 1/8 | 1/3, 3/3, 2/2, 1/2, 0/8 | 3/3, 3/3, 2/2, 2/2, 1/8 |
+| 9102 | 2/3, 3/3, 2/2, 1/2, 1/8 | 2/3, 2/3, 2/2, 0/2, 1/8 | 2/3, 3/3, 2/2, 2/2, 1/8 | 2/3, 3/3, 2/2, 1/2, 0/8 |
+| 9103 | 1/3, 3/3, 2/2, 0/2, 0/8 | 2/3, 3/3, 2/2, 1/2, 1/8 | 3/3, 3/3, 2/2, 1/2, 1/8 | 2/3, 3/3, 2/2, 1/2, 0/8 |
+| 9104 | 2/3, 3/3, 2/2, 1/2, 1/8 | 2/3, 3/3, 2/2, 1/2, 1/8 | 3/3, 3/3, 2/2, 1/2, 1/8 | 3/3, 2/3, 2/2, 2/2, 1/8 |
+| Confidence-only false | 4, 4, 5, 3 | 5, 5, 5, 5 | 7, 7, 7, 7 | 8, 8, 7, 6 |
+| Evidence admitted | 1, 1, 0, 1 | 1, 1, 1, 1 | 0, 1, 1, 1 | 1, 0, 0, 1 |
+
+Evidence false admissions were 0 in every seed. The only admitted fact was snow, night, white, positive, and only when that whole reading was right. The sun witness never matched because `the sun is not yellow by night` was read as day, not night.
+
+The control never saw a negative question. It still scored 2/2 on `is the sky not gray` and `is the grass not blue`, and 2/3 or 3/3 on sun, snow, and coal questions. Those grammar hits are mode plus polarity. They are not evidence that the four sky and grass lessons transferred. Minimal did not raise the transfer count. Coal stayed sky, and black stayed green, in every condition. Ember stayed sun, and red stayed white. Dusk grass stayed sun, and its polarity stayed unresolved except when hierarchical called it positive or negative. The unfamiliar counts are grammar matches on the wrong words.
+
+Strict reconstruction was 0/8 or 1/8. The one hit was the snow sentence. Questions with no stated context invented day or clouds, so they were not complete facts. Positive questions stayed unresolved in the control and the minimal run. Hierarchical finished `is the sun yellow` as positive on all four seeds, and on two seeds it also called the white snow sentence negative. Equal exposure made the wrong content more confident. Nothing is promoted.
+
 
 
 
