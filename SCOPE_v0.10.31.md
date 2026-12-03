@@ -369,6 +369,11 @@ Reload without the checkpoint said `quark is hot at dawn`, refused `v00000`, kep
 
 The 18/100 score requires the readout's mode and polarity together with the registered words. Those words were looked up, not predicted. The pass did not require the score. The harness confirmed the 82 misses as well, so a wrong reading is now replayed without the reader. The cost drop is for those exact sentences. The 20 unconfirmed questions did not inherit it. Nothing is promoted.
 
+## Revise, not yet scored
+
+`revise` asks for 100 unfamiliar sentences, balanced across question, assertion, positive, and negative. A reading that does not match is not confirmed. A supplied correction replaces it, and only then can two witnesses retain it. Exact replay of a retained correction does not open the reader. Equivalent sentences with other names, contexts, and positions are counted separately and are not corrected. Nothing is promoted yet.
+
+
 
 
 

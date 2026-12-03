@@ -45,6 +45,8 @@ struct Reading {
     outcome: String,
     sources: BTreeSet<String>,
     standing: String,
+    proposed_mode: String,
+    proposed_polarity: String,
 }
 
 pub struct Ground {
@@ -54,6 +56,19 @@ pub struct Ground {
     facts: BTreeMap<String, Fact>,
     pending: BTreeSet<String>,
     readings: BTreeMap<String, Reading>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Held {
+    pub standing: String,
+    pub mode: String,
+    pub polarity: String,
+    pub entity: String,
+    pub context: String,
+    pub relation: String,
+    pub outcome: String,
+    pub proposed_mode: String,
+    pub proposed_polarity: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -199,6 +214,8 @@ impl Ground {
             outcome: outcome.into(),
             sources: BTreeSet::new(),
             standing: "unverified".into(),
+            proposed_mode: mode.into(),
+            proposed_polarity: polarity.into(),
         });
         if !reading.sources.insert("reader".into()) {
             return "same source";
@@ -226,6 +243,47 @@ impl Ground {
             reading.standing = "unverified".into();
             "unverified"
         }
+    }
+
+    pub fn correct_reading(&mut self, sentence: &str, mode: &str, polarity: &str, entity: &str, context: &str, relation: &str, outcome: &str) -> &'static str {
+        let Some(reading) = self.readings.get_mut(sentence) else {
+            return "not proposed";
+        };
+        if reading.standing == "consistent" {
+            return "already consistent";
+        }
+        reading.mode = mode.into();
+        reading.polarity = polarity.into();
+        reading.entity = entity.into();
+        reading.context = context.into();
+        reading.relation = relation.into();
+        reading.outcome = outcome.into();
+        reading.standing = "unverified".into();
+        "corrected"
+    }
+
+    pub fn validate_reading(&mut self, sentence: &str, mode: &str, polarity: &str, entity: &str, context: &str, relation: &str, outcome: &str, source: &str) -> &'static str {
+        let matches = self.readings.get(sentence).is_some_and(|reading| {
+            reading.mode == mode && reading.polarity == polarity && reading.entity == entity && reading.context == context && reading.relation == relation && reading.outcome == outcome
+        });
+        if !matches {
+            return "refused";
+        }
+        self.confirm_reading(sentence, source)
+    }
+
+    pub fn held(&self, sentence: &str) -> Option<Held> {
+        self.readings.get(sentence).map(|reading| Held {
+            standing: reading.standing.clone(),
+            mode: reading.mode.clone(),
+            polarity: reading.polarity.clone(),
+            entity: reading.entity.clone(),
+            context: reading.context.clone(),
+            relation: reading.relation.clone(),
+            outcome: reading.outcome.clone(),
+            proposed_mode: reading.proposed_mode.clone(),
+            proposed_polarity: reading.proposed_polarity.clone(),
+        })
     }
 
     pub fn reading(&self, sentence: &str) -> Option<(&str, &str, &str)> {
@@ -305,8 +363,8 @@ impl Ground {
         for reading in self.readings.values() {
             let sources = reading.sources.iter().cloned().collect::<Vec<_>>().join(",");
             lines.push(format!(
-                "reading {}|{}|{}|{}|{}|{}|{}|{sources}|{}",
-                reading.standing, reading.mode, reading.polarity, reading.entity, reading.context, reading.relation, reading.outcome, reading.sentence
+                "reading {}|{}|{}|{}|{}|{}|{}|{}|{}|{sources}|{}",
+                reading.standing, reading.mode, reading.polarity, reading.entity, reading.context, reading.relation, reading.outcome, reading.proposed_mode, reading.proposed_polarity, reading.sentence
             ));
         }
         std::fs::write(path, lines.join("\n")).map_err(|error| anyhow::anyhow!("{error}"))
@@ -346,11 +404,15 @@ impl Ground {
                 "reading" => {
                     let (body, sentence) = rest.rsplit_once('|').ok_or_else(|| anyhow::anyhow!("the reading has no sentence"))?;
                     let parts: Vec<&str> = body.split('|').collect();
-                    if parts.len() != 8 {
+                    let (source_at, proposed_mode, proposed_polarity) = if parts.len() == 10 {
+                        (9, parts[7], parts[8])
+                    } else if parts.len() == 8 {
+                        (7, "", "")
+                    } else {
                         anyhow::bail!("the reading is incomplete");
-                    }
+                    };
                     let mut sources = BTreeSet::new();
-                    for source in parts[7].split(',').filter(|source| !source.is_empty()) {
+                    for source in parts[source_at].split(',').filter(|source| !source.is_empty()) {
                         sources.insert(source.to_string());
                     }
                     ground.readings.insert(sentence.to_string(), Reading {
@@ -363,6 +425,8 @@ impl Ground {
                         outcome: parts[6].into(),
                         sources,
                         standing: parts[0].into(),
+                        proposed_mode: proposed_mode.into(),
+                        proposed_polarity: proposed_polarity.into(),
                     });
                 }
                 _ => anyhow::bail!("the lexicon line is not a name"),
