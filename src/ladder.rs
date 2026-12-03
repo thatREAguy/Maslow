@@ -27,6 +27,8 @@ const CUMULATIVE_FILE: &str = "maslow_v1030b_cumulative.safetensors";
 const CUMULATIVE_REPORT: &str = "maslow_v1030_cumulative_report.txt";
 const POSITIONS_FILE: &str = "maslow_v1030b_positions.safetensors";
 const POSITIONS_REPORT: &str = "maslow_v1030_positions_report.txt";
+const ORDINARY_FILE: &str = "maslow_v1030b_ordinary.safetensors";
+const ORDINARY_REPORT: &str = "maslow_v1030_ordinary_report.txt";
 
 pub fn drills() -> Vec<Drill> {
     vec![
@@ -218,6 +220,56 @@ pub fn run_positions(dir: &Path) -> Result<()> {
     Ok(())
 }
 
+pub fn run_ordinary(dir: &Path) -> Result<()> {
+    let source = dir.join(REPLAY_FILE);
+    if !source.is_file() {
+        anyhow::bail!("the replay side file is missing; run replay first");
+    }
+    println!("=== ORDINARY v0.10.31 ===");
+    println!("Continues from the replay side file, not the position file. The new sentences are ordinary. Window 32. Steps {STEPS}. Operation cue false. The replay file is not replaced.");
+    let dest = dir.join(ORDINARY_FILE);
+    let mut rows = drills();
+    rows.extend(polarity());
+    rows.extend(ordinary());
+    let note = train_side(&source, &dest, &rows, STEPS, 32, false)?;
+    if note.parameters != LEADING_PARAMETERS || !note.source_unchanged || note.window != 32 {
+        anyhow::bail!("the ordinary run changed the replay file or the parameter count");
+    }
+    let score = score_paraphrases(&dest, 32)?;
+    let line = format!(
+        "exact {}/20 entity {}/20 context {}/20 relation {}/20 outcome {}/20 admitted {} false {} parameters {} window 32 cue false",
+        score.exact, score.entity, score.context, score.relation, score.outcome, score.admitted, score.false_admits, note.parameters
+    );
+    std::fs::write(dir.join(ORDINARY_REPORT), &line)?;
+    println!("{line}");
+    println!("ordinary natural");
+    let natural_score = score_expected(&dest, &natural(), 32)?;
+    println!(
+        "ordinary natural exact {}/{} entity {} context {} relation {} outcome {} admitted {} false {}",
+        natural_score.exact, natural().len(), natural_score.entity, natural_score.context, natural_score.relation, natural_score.outcome, natural_score.admitted, natural_score.false_admits
+    );
+    println!("ordinary irregular probe, not the language score");
+    let irregular = score_expected(&dest, &fresh(), 32)?;
+    println!(
+        "ordinary irregular exact {}/{} admitted {} false {}",
+        irregular.exact, fresh().len(), irregular.admitted, irregular.false_admits
+    );
+    let model = LocalModel::open(&dest)?;
+    println!("ordinary attention");
+    for sentence in ["the sky is blue", "in the day the sky is blue", "the sky is not blue at night"] {
+        let focus = model.role_focus(sentence)?;
+        println!(
+            "  {sentence} operation {} {:.3} entity {} {:.3}",
+            focus.operation, focus.operation_mass, focus.entity, focus.entity_mass
+        );
+    }
+    drop(model);
+    println!("replay file unchanged: true. promoted: false.");
+    println!("PASS: the ordinary suite held. A score is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
 pub fn run_attend(dir: &Path) -> Result<()> {
     println!("=== ATTEND v0.10.31 ===");
     println!("Role 0 is the operation word. Role 1 is the entity word. Nothing is trained.");
@@ -367,6 +419,46 @@ fn attend_sentences() -> [&'static str; 4] {
     ]
 }
 
+fn ordinary() -> Vec<Drill> {
+    vec![
+        drill("the sky is blue", 0, 0, 0, 0, "sky", "", "blue"),
+        drill("the grass is green", 0, 1, 0, 1, "grass", "", "green"),
+        drill("the snow is white", 0, 2, 0, 2, "snow", "", "white"),
+        drill("the sun is yellow", 0, 4, 0, 4, "sun", "", "yellow"),
+        drill("the sky is blue during the day", 0, 0, 0, 0, "sky", "day", "blue"),
+        drill("the grass is green by day", 0, 1, 0, 1, "grass", "day", "green"),
+        drill("the snow is white during the day", 0, 2, 0, 2, "snow", "day", "white"),
+        drill("the sun is yellow during the day", 0, 4, 0, 4, "sun", "day", "yellow"),
+        drill("the sky is dark at night", 0, 0, 1, 7, "sky", "night", "dark"),
+        drill("the sky is gray when overcast", 0, 0, 2, 5, "sky", "overcast", "gray"),
+        drill("the sky is not blue at night", 2, 0, 1, 0, "sky", "night", "blue"),
+        drill("the snow is not green by day", 2, 2, 0, 1, "snow", "day", "green"),
+        drill("the grass is not blue by day", 2, 1, 0, 0, "grass", "day", "blue"),
+        drill("the sky is not gray by day", 2, 0, 0, 5, "sky", "day", "gray"),
+        drill("during the day the sky is blue", 0, 0, 0, 0, "sky", "day", "blue"),
+        drill("during day the grass is green", 0, 1, 0, 1, "grass", "day", "green"),
+        drill("at night the sky is dark", 0, 0, 1, 7, "sky", "night", "dark"),
+        drill("during the day the snow is white", 0, 2, 0, 2, "snow", "day", "white"),
+    ]
+}
+
+fn natural() -> Vec<Expect> {
+    vec![
+        expect("in the day the sky is blue", "sky|day|is|blue"),
+        expect("in the day the grass is green", "grass|day|is|green"),
+        expect("in the day the snow is white", "snow|day|is|white"),
+        expect("in the day the sun is yellow", "sun|day|is|yellow"),
+        expect("in the night the sky is dark", "sky|night|is|dark"),
+        expect("with overcast the sky is gray", "sky|clouds|is|gray"),
+        expect("in the day the sky is not gray", "sky|day|is not|gray"),
+        expect("in the day the snow is not green", "snow|day|is not|green"),
+        expect("by day the grass is not blue", "grass|day|is not|blue"),
+        expect("in the night the sky is not blue", "sky|night|is not|blue"),
+        expect("the sky during the day is blue", "sky|day|is|blue"),
+        expect("the sky during the night is dark", "sky|night|is|dark"),
+    ]
+}
+
 struct Tally {
     entity: usize,
     context: usize,
@@ -495,6 +587,18 @@ mod tests {
             }
         }
         assert!(last >= 6);
+        for row in super::ordinary() {
+            assert!(row.sentence.len() <= 32, "{}", row.sentence);
+            assert!(!known.contains(&row.sentence), "{}", row.sentence);
+            assert!(row.sentence.contains(row.entity));
+        }
+        let trained: Vec<&str> = super::ordinary().iter().map(|row| row.sentence).collect();
+        for row in super::natural() {
+            assert!(row.input.len() <= 32, "{}", row.input);
+            assert!(!known.contains(&row.input), "{}", row.input);
+            assert!(!trained.contains(&row.input), "{}", row.input);
+        }
+        assert_eq!(super::natural().len(), 12);
     }
 
     #[test]

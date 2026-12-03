@@ -829,6 +829,7 @@ fn main() -> anyhow::Result<()> {
         Some("heldout") => maslow::ladder::run_heldout(std::path::Path::new(".")),
         Some("control") => maslow::ladder::run_control(std::path::Path::new(".")),
         Some("positions") => maslow::ladder::run_positions(std::path::Path::new(".")),
+        Some("ordinary") => maslow::ladder::run_ordinary(std::path::Path::new(".")),
         Some("attend") => maslow::ladder::run_attend(std::path::Path::new(".")),
         Some("acquire-life-step") => {
             let step = std::env::args().nth(2).unwrap_or_default().parse::<u8>().unwrap_or(0);
