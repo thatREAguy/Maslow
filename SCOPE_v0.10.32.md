@@ -1,6 +1,6 @@
 # Maslow v0.10.32 — Cross-domain synthesis
 
-**Status:** implemented. The sandbox command passed with the reader closed. The training machine has not pasted this run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. No candidate is promoted. This is not a 99.4% result.
+**Status:** measured on the training machine. The printed checks match the sandbox run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. No candidate is promoted. This is not a 99.4% result.
 
 `synthesis` asks whether an old fact and a newly acquired fact, from two domains, can form a conclusion that was never supplied, and whether that conclusion disappears when its support is withdrawn. The reader is not opened.
 
@@ -39,3 +39,22 @@ Reload uses the ledger only. The before file still derives the sentence. The aft
 ## Boundary
 
 This is one supplied template over two stored facts. v0.10.26 already named the held entity for a hot query and did not store a third fact. It did not withdraw the support. This command does not use that query. It does not show that the reader reasoned, and it does not show general cross-domain inference. Nothing is promoted.
+
+## Training machine
+
+Release build finished in 47.70 seconds. `synthesis` then printed:
+
+| Check | Result |
+|---|---|
+| Before the new domain | Custody consistent. Derived false |
+| One temperature witness | Derived false |
+| Two witnesses | `oak holds a hot lamp at dawn`. Stored false |
+| Controls | Openness crossed false. Other context crossed false. Holder became hot false |
+| One witness withdrawn | Derived still true. Temperature standing consistent |
+| Temperature support withdrawn | Derived false. Custody kept. Temperature retracted |
+| Custody support withdrawn | Derived false. Temperature kept. Custody retracted |
+| Ledger | 5 records |
+| Reader | Opens 0. Forwards 0. Parameters 70,235 |
+| Reload | Before withdrawal derived true. After withdrawal derived false. Stored false. Checkpoint loaded false |
+
+This run did not include the test suite. Nothing is promoted.

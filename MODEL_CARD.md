@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.32, not promoted and not yet run on the training machine. `synthesis` forms `oak holds a hot lamp at dawn` from an old custody fact and a newly witnessed temperature fact. The sentence is a harness template and is not stored. Openness and a different context do not cross. The holder is not marked hot. The conclusion remains while one temperature witness remains, and it disappears only when that support is fully retracted. The other domain stays. The reader is not opened. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.32, not promoted. The training machine ran `synthesis` with the reader closed. It formed `oak holds a hot lamp at dawn` from an old custody fact and a newly witnessed temperature fact. The sentence is a harness template and was not stored. Openness and a different context did not cross. The holder was not marked hot. The conclusion remained while one temperature witness remained, and it disappeared only when that support was fully retracted. The other domain stayed. Reload did not load the checkpoint. Neural opens were 0. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
