@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.31 replay probe, not promoted. Relation 13/20, outcome 13/20, exact 7/20, one false admission. Operation-cue supervision alone left relation at 7/20. Capacity was not increased. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.31 replay probe, not promoted. Familiar exact 7/20 with one false admission. Fresh wording exact 7/15, context 15/15, two false admissions when the color word comes first. Adding the operation cue did not raise exact accuracy. Coal and sunset 0/4. Capacity was not increased. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:

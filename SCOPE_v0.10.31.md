@@ -72,11 +72,27 @@ Cue used the same 12 polarity sentences as the polarity run and pointed role 0 a
 
 Replay is the strongest side file so far. It is not the leading reader.
 
-## Next, not scored
+## Cumulative and fresh wording, measured
 
-`cumulative` starts from the same exposure file, uses the same 15 exposure sentences and 12 polarity sentences as replay, and adds the operation cue. Steps stay at 20. Parameters stay at 70,235. The window stays at 32.
+`cumulative` started from the exposure file, used the same 15 exposure sentences and 12 polarity sentences as replay, and added the operation cue. 20 steps. Window 32. 70,235 parameters. The exposure file was unchanged. The leading checkpoint was not opened. `heldout` did not train.
 
-`heldout` does not train. It scores the replay file and, once it exists, the cumulative file on 15 fresh wordings. Those sentences are not the 20 paraphrases and not the training sentences. Four coal and sunset sentences are reported separately because those facts were never in the original training list. A count on either set is not a promotion.
+| Check | Replay, familiar 20 | Cumulative, familiar 20 | Replay, fresh 15 | Cumulative, fresh 15 |
+|---|---|---|---|---|
+| Entity | 17/20 | 19/20 | 11/15 | 11/15 |
+| Context | 18/20 | 18/20 | 15/15 | 15/15 |
+| Relation | 13/20 | 13/20 | 12/15 | 12/15 |
+| Outcome | 13/20 | 13/20 | 14/15 | 13/15 |
+| Exact | 7/20 | 6/20 | 7/15 | 7/15 |
+| False admissions | 1 | 1 | 2 | 2 |
+
+The cue did not raise exact accuracy. On the familiar 20 it dropped exact from 7 to 6 and raised entity from 17 to 19. Relation stayed at 13. Both files admitted `the sky looks blue while the day lasts` as white. Replay did that at 0.918. Cumulative did it at 0.946.
+
+On fresh wording, context was 15/15 for both. The seven exact readings are assertions. None of the three fresh negations was exact. Both files made the same two false admissions: `blue stays on the day sky` was read as sun at 0.989, and `green stays on day grass` was read as sun at 0.934. When the color word comes first, the entity head says sun.
+
+Coal and sunset were 0/4 for both. Coal was read as grass or sky. Sunset was read as night. One coal reading reached 0.935 and was withheld because the relation was `query`, which is not a mapped fact.
+
+The fresh 7/15 shows that the earlier 7/20 was not limited to those twenty strings. It does not clear the false admissions. Replay remains the reference side file because the cue did not improve it. Neither file replaces the leading reader.
+
 
 
 
