@@ -4,7 +4,7 @@
 //! None of them replaces the locked checkpoint.
 
 use crate::acquire::find_checkpoint;
-use crate::compiler::{train_side, Drill, read_side, LocalModel};
+use crate::compiler::{train_side, Drill, read_side, LocalModel, forced_operation};
 use crate::foundation::LEADING_PARAMETERS;
 use crate::route::{self, Kind};
 use anyhow::Result;
@@ -320,6 +320,95 @@ pub fn run_operation(dir: &Path) -> Result<()> {
     println!("PASS: the operation suite held. A score is not a promotion.");
     println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
     Ok(())
+}
+
+pub fn run_force(dir: &Path) -> Result<()> {
+    println!("=== FORCE v0.10.31 ===");
+    force_report(dir)?;
+    println!("promoted: false.");
+    println!("PASS: the forced read held. A pointer is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+fn force_report(dir: &Path) -> Result<()> {
+    let path = dir.join(ORDINARY_FILE);
+    if !path.is_file() {
+        anyhow::bail!("the ordinary side file is missing; run ordinary first");
+    }
+    println!("No training. The ordinary file is read with its own contextual operation register. Role 0 is placed on the named span.");
+    force_file("ordinary", &path, false)?;
+    let trained = dir.join(OPERATION_FILE);
+    if trained.is_file() {
+        println!("The earlier operation file is read with the lexical register it trained. Nothing is written.");
+        force_file("opread", &trained, true)?;
+    }
+    Ok(())
+}
+
+pub fn run_isolate(dir: &Path) -> Result<()> {
+    let source = dir.join(ORDINARY_FILE);
+    if !source.is_file() {
+        anyhow::bail!("the ordinary side file is missing; run ordinary first");
+    }
+    println!("=== ISOLATE v0.10.31 ===");
+    println!("Four cells from the ordinary file. Same sentences. Same order. Twenty steps. The earlier operation file is not reused and is not replaced.");
+    force_report(dir)?;
+    let rows = rehearsal();
+    let cells = [
+        ("continue", "maslow_v1030b_continue.safetensors", false, false),
+        ("cue", "maslow_v1030b_cueonly.safetensors", false, true),
+        ("lexical", "maslow_v1030b_lexonly.safetensors", true, false),
+        ("both", "maslow_v1030b_both.safetensors", true, true),
+    ];
+    for (name, file, lexical, cue) in cells {
+        let dest = dir.join(file);
+        let note = train_side(&source, &dest, &rows, STEPS, 32, cue, lexical)?;
+        if note.parameters != LEADING_PARAMETERS || !note.source_unchanged {
+            anyhow::bail!("{name} changed the ordinary file or the parameter count");
+        }
+        println!("{name} lexical {lexical} cue {cue}");
+        let familiar = score_paraphrases(&dest, 32, lexical)?;
+        println!(
+            "{name} familiar exact {}/20 entity {}/20 context {}/20 relation {}/20 outcome {}/20 admitted {} false {}",
+            familiar.exact, familiar.entity, familiar.context, familiar.relation, familiar.outcome, familiar.admitted, familiar.false_admits
+        );
+        let natural_score = score_expected(&dest, &natural(), 32, lexical)?;
+        println!(
+            "{name} natural exact {}/{} entity {} context {} relation {} outcome {} admitted {} false {}",
+            natural_score.exact, natural().len(), natural_score.entity, natural_score.context, natural_score.relation, natural_score.outcome, natural_score.admitted, natural_score.false_admits
+        );
+        let model = LocalModel::open(&dest)?;
+        for sentence in ["the sky is blue", "the sky is not blue at night"] {
+            let focus = model.role_focus(sentence)?;
+            println!(
+                "  {name} {sentence} operation {} {:.3} entity {} {:.3}",
+                focus.operation, focus.operation_mass, focus.entity, focus.entity_mass
+            );
+        }
+        drop(model);
+    }
+    println!("ordinary file unchanged: true. promoted: false.");
+    println!("PASS: the isolation held. A cell is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+fn force_file(name: &str, path: &Path, lexical: bool) -> Result<()> {
+    for sentence in ["the sky is blue", "the sky is not blue at night", "grass is not blue during the day"] {
+        println!("{name} {sentence}");
+        for (probe, relation, confidence) in forced_operation(path, sentence, lexical)? {
+            println!("  {probe} -> {relation} {confidence:.3}");
+        }
+    }
+    Ok(())
+}
+
+fn rehearsal() -> Vec<Drill> {
+    let mut rows = drills();
+    rows.extend(polarity());
+    rows.extend(ordinary());
+    rows
 }
 
 pub fn run_attend(dir: &Path) -> Result<()> {
@@ -679,6 +768,11 @@ mod tests {
         let note = train_side(&source, &lexical, &super::ordinary(), 1, 32, true, true).unwrap();
         assert_eq!(note.parameters, LEADING_PARAMETERS);
         assert!(note.source_unchanged);
+        let forced = crate::compiler::forced_operation(&source, "the sky is not blue", false).unwrap();
+        assert!(forced.iter().any(|row| row.0 == "not"));
+        assert!(forced.iter().any(|row| row.0 == "is not"));
+        assert!(forced.iter().all(|row| ["is", "is not", "query", "unmapped"].contains(&row.1.as_str())));
+        assert_eq!(std::fs::read(&source).unwrap(), before);
         let model = crate::compiler::LocalModel::open(&source).unwrap();
         let focus = model.role_focus("blue stays on the day sky").unwrap();
         assert!(["blue", "stays", "on", "the", "day", "sky"].contains(&focus.entity.as_str()));

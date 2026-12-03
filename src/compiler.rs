@@ -55,6 +55,7 @@ pub use typed::field_confidence;
 pub use typed::train_side;
 pub use typed::read_side;
 pub use typed::operation_cue;
+pub use typed::forced_operation;
 pub use typed::RoleFocus;
 pub use typed::Drill;
 

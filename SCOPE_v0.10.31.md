@@ -150,6 +150,11 @@ The three false admissions are dropped negations at high confidence. `snow is no
 
 The pointer did not move. After training, role 0 still peaked on `blue` at 0.297, on `blue` at 0.185, and on `night` at 0.188. It did not peak on `is` or `not`. The head was therefore classifying the color word, or the time word, as the operation. That is why a dropped negation became more confident rather than less. Relation rose, and the false admissions rose with it. This file does not replace the ordinary file. Extra parameters are not justified by a pointer that never reached the function word.
 
+## Next, not scored
+
+`isolate` does not add a learning mechanism. It repeats the ordinary sentences for 20 steps in four cells from the ordinary file: continuation, cue only, lexical register only, and both. The sentence order is the same in every cell. `force` places the operation pointer on `is`, on `not`, and on the whole `is not` span without training. Temporal composition waits until those two reads exist. The ordinary file is not replaced.
+
+
 
 
 

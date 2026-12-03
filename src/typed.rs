@@ -516,6 +516,49 @@ impl TypedTransformer {
         Ok(columns)
     }
 
+    fn operation_at(&self, sentence: &str, span: Option<(usize, usize)>) -> candle_core::Result<(String, f32)> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &lengths, self.op_apart)?;
+        let weights = match span {
+            Some((start, end)) => replace_role(&weights, 0, start, end)?,
+            None => weights,
+        };
+        let registers = self.registers_from(&ids, &hidden, &lengths, &weights)?;
+        let columns = self.heads_from_registers(&registers)?;
+        let choice = columns[0].i((0,))?;
+        let id = choice.argmax(D::Minus1)?.to_scalar::<u32>()?;
+        let probs = ops::softmax(&choice.unsqueeze(0)?, D::Minus1)?;
+        let peak = probs.i((0, id as usize))?.to_scalar::<f32>()?;
+        let name = match id {
+            0 => "is",
+            1 => "query",
+            2 => "is not",
+            _ => "unmapped",
+        };
+        Ok((name.to_string(), peak))
+    }
+
+    fn registers_from(&self, token_ids: &Tensor, hidden: &Tensor, lengths: &[usize], weights: &Tensor) -> candle_core::Result<Tensor> {
+        let contextual = weights.matmul(hidden)?;
+        if self.word_store {
+            weights.matmul(&self.token_embed.forward(token_ids)?)
+        } else if self.entity_store {
+            let tokens = weights.matmul(&self.token_embed.forward(token_ids)?)?;
+            Tensor::cat(&[&contextual.narrow(1, 0, 1)?, &tokens.narrow(1, 1, 1)?, &contextual.narrow(1, 2, 3)?], 1)
+        } else if self.local_store {
+            let lexical = weights.matmul(&self.local_content(token_ids, lengths)?)?;
+            if self.op_local {
+                Tensor::cat(&[&lexical.narrow(1, 0, 2)?, &contextual.narrow(1, 2, 1)?, &lexical.narrow(1, 3, 2)?], 1)
+            } else {
+                Tensor::cat(&[&contextual.narrow(1, 0, 1)?, &lexical.narrow(1, 1, 1)?, &contextual.narrow(1, 2, 1)?, &lexical.narrow(1, 3, 2)?], 1)
+            }
+        } else {
+            Ok(contextual)
+        }
+    }
+
     fn role_registers(&self, token_ids: &Tensor, hidden: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
         Ok(self.role_bundle(token_ids, hidden, lengths)?.0)
     }
@@ -1175,6 +1218,23 @@ fn value_word(value: Option<Value>) -> &'static str {
     }
 }
 
+fn replace_role(weights: &Tensor, role: usize, start: usize, end: usize) -> candle_core::Result<Tensor> {
+    let weights = weights.contiguous()?;
+    let (batch, roles, seq) = weights.dims3()?;
+    if end <= start || end > seq || role >= roles {
+        return Err(candle_core::Error::Msg("the forced span is outside the sentence".into()));
+    }
+    let mut values = weights.flatten_all()?.to_vec1::<f32>()?;
+    let mass = 1.0 / (end - start) as f32;
+    for row in 0..batch {
+        for col in 0..seq {
+            let index = (row * roles + role) * seq + col;
+            values[index] = if col >= start && col < end { mass } else { 0.0 };
+        }
+    }
+    Tensor::from_vec(values, (batch, roles, seq), weights.device())
+}
+
 fn marked(sentence: &str, word: &str) -> (usize, usize) {
     if word.is_empty() {
         return (0, 0);
@@ -1192,6 +1252,36 @@ fn marked(sentence: &str, word: &str) -> (usize, usize) {
         from = start + 1;
     }
     (0, 0)
+}
+
+pub fn forced_operation(path: &Path, sentence: &str, lexical: bool) -> Result<Vec<(String, String, f32)>> {
+    let before = std::fs::read(path)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.op_local = lexical;
+    model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut reads = Vec::new();
+    let free = model.operation_at(sentence, None).map_err(|error| anyhow::anyhow!("{error}"))?;
+    reads.push(("free".to_string(), free.0, free.1));
+    let is_span = marked(sentence, "is");
+    let not_span = marked(sentence, "not");
+    if is_span.1 > is_span.0 {
+        let forced = model.operation_at(sentence, Some(is_span)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        reads.push(("is".to_string(), forced.0, forced.1));
+    }
+    if not_span.1 > not_span.0 {
+        let forced = model.operation_at(sentence, Some(not_span)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        reads.push(("not".to_string(), forced.0, forced.1));
+        if is_span.1 > is_span.0 && not_span.0 >= is_span.1 {
+            let forced = model.operation_at(sentence, Some((is_span.0, not_span.1))).map_err(|error| anyhow::anyhow!("{error}"))?;
+            reads.push(("is not".to_string(), forced.0, forced.1));
+        }
+    }
+    drop(model);
+    let after = std::fs::read(path)?;
+    if before != after {
+        anyhow::bail!("the checkpoint changed during the forced reading");
+    }
+    Ok(reads)
 }
 
 pub fn operation_cue(sentence: &str) -> (usize, usize) {
