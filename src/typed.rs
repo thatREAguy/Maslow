@@ -978,6 +978,10 @@ impl LocalModel {
             text: field_text(fields),
         })
     }
+
+    pub fn role_focus(&self, sentence: &str) -> Result<RoleFocus> {
+        self.model.focus(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
 }
 
 pub fn write_untrained_local(path: &Path) -> Result<usize> {
@@ -993,6 +997,53 @@ pub struct Drill {
     pub entity: &'static str,
     pub context_word: &'static str,
     pub value_word: &'static str,
+}
+
+pub struct RoleFocus {
+    pub operation: String,
+    pub operation_mass: f32,
+    pub entity: String,
+    pub entity_mass: f32,
+}
+
+impl TypedTransformer {
+    fn focus(&self, sentence: &str) -> candle_core::Result<RoleFocus> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1.squeeze(0)?.to_vec2::<f32>()?;
+        let len = lengths[0];
+        let (operation, operation_mass) = top_word(sentence, weights.first().map(Vec::as_slice).unwrap_or(&[]), len);
+        let (entity, entity_mass) = top_word(sentence, weights.get(1).map(Vec::as_slice).unwrap_or(&[]), len);
+        Ok(RoleFocus { operation, operation_mass, entity, entity_mass })
+    }
+}
+
+fn top_word(sentence: &str, weights: &[f32], len: usize) -> (String, f32) {
+    let mut best = (String::new(), f32::NEG_INFINITY);
+    let bytes = sentence.as_bytes();
+    let mut start = 0usize;
+    while start < len {
+        while start < len && bytes[start] == b' ' {
+            start += 1;
+        }
+        if start >= len {
+            break;
+        }
+        let mut end = start;
+        while end < len && bytes[end] != b' ' {
+            end += 1;
+        }
+        let mass = weights.get(start..end).unwrap_or(&[]).iter().sum();
+        if mass > best.1 {
+            best = (sentence[start..end].to_string(), mass);
+        }
+        start = end;
+    }
+    if best.0.is_empty() {
+        (String::new(), 0.0)
+    } else {
+        best
+    }
 }
 
 pub struct SideNote {

@@ -4,7 +4,7 @@
 //! None of them replaces the locked checkpoint.
 
 use crate::acquire::find_checkpoint;
-use crate::compiler::{train_side, Drill, read_side};
+use crate::compiler::{train_side, Drill, read_side, LocalModel};
 use crate::foundation::LEADING_PARAMETERS;
 use crate::route::{self, Kind};
 use anyhow::Result;
@@ -25,6 +25,8 @@ const CUE_FILE: &str = "maslow_v1030b_cue.safetensors";
 const CUE_REPORT: &str = "maslow_v1030_cue_report.txt";
 const CUMULATIVE_FILE: &str = "maslow_v1030b_cumulative.safetensors";
 const CUMULATIVE_REPORT: &str = "maslow_v1030_cumulative_report.txt";
+const POSITIONS_FILE: &str = "maslow_v1030b_positions.safetensors";
+const POSITIONS_REPORT: &str = "maslow_v1030_positions_report.txt";
 
 pub fn drills() -> Vec<Drill> {
     vec![
@@ -154,6 +156,109 @@ fn continue_from_exposure(dir: &Path, title: &str, rows: &[Drill], cue: bool, fi
     Ok(())
 }
 
+pub fn run_control(dir: &Path) -> Result<()> {
+    let Some(source) = find_checkpoint(dir) else {
+        anyhow::bail!("no local checkpoint");
+    };
+    println!("=== CONTROL v0.10.31 ===");
+    println!("The leading reader is scored on the fresh sentences. It is not trained and it is not replaced.");
+    let before = std::fs::read(&source)?;
+    println!("leading fresh");
+    let fresh_score = score_expected(&source, &fresh(), 32)?;
+    println!(
+        "leading fresh exact {}/{} entity {} context {} relation {} outcome {} admitted {} false {}",
+        fresh_score.exact, fresh().len(), fresh_score.entity, fresh_score.context, fresh_score.relation, fresh_score.outcome, fresh_score.admitted, fresh_score.false_admits
+    );
+    println!("leading withheld coal and sunset");
+    let held = score_expected(&source, &withheld(), 32)?;
+    println!(
+        "leading withheld exact {}/{} admitted {} false {}",
+        held.exact, withheld().len(), held.admitted, held.false_admits
+    );
+    if std::fs::read(&source)? != before {
+        anyhow::bail!("the control read changed the leading file");
+    }
+    println!("promoted: false.");
+    println!("PASS: the control read held. A fresh count is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+pub fn run_positions(dir: &Path) -> Result<()> {
+    let source = dir.join(REPLAY_FILE);
+    if !source.is_file() {
+        anyhow::bail!("the replay side file is missing; run replay first");
+    }
+    println!("=== POSITIONS v0.10.31 ===");
+    println!("Continues from the replay side file. The new sentences put the entity first and last. Window 32. Steps {STEPS}. Operation cue false. The replay file is not replaced.");
+    let dest = dir.join(POSITIONS_FILE);
+    let mut rows = drills();
+    rows.extend(polarity());
+    rows.extend(positions());
+    let note = train_side(&source, &dest, &rows, STEPS, 32, false)?;
+    if note.parameters != LEADING_PARAMETERS || !note.source_unchanged || note.window != 32 {
+        anyhow::bail!("the position run changed the replay file or the parameter count");
+    }
+    let score = score_paraphrases(&dest, 32)?;
+    let line = format!(
+        "exact {}/20 entity {}/20 context {}/20 relation {}/20 outcome {}/20 admitted {} false {} parameters {} window 32 cue false",
+        score.exact, score.entity, score.context, score.relation, score.outcome, score.admitted, score.false_admits, note.parameters
+    );
+    std::fs::write(dir.join(POSITIONS_REPORT), &line)?;
+    println!("{line}");
+    println!("positions fresh");
+    let fresh_score = score_expected(&dest, &fresh(), 32)?;
+    println!(
+        "positions fresh exact {}/{} entity {} context {} relation {} outcome {} admitted {} false {}",
+        fresh_score.exact, fresh().len(), fresh_score.entity, fresh_score.context, fresh_score.relation, fresh_score.outcome, fresh_score.admitted, fresh_score.false_admits
+    );
+    println!("replay file unchanged: true. promoted: false.");
+    println!("PASS: the position suite held. A score is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+pub fn run_attend(dir: &Path) -> Result<()> {
+    println!("=== ATTEND v0.10.31 ===");
+    println!("Role 0 is the operation word. Role 1 is the entity word. Nothing is trained.");
+    let mut files = Vec::new();
+    if let Some(source) = find_checkpoint(dir) {
+        files.push(("leading".to_string(), source));
+    }
+    for (name, file) in [("replay", REPLAY_FILE), ("positions", POSITIONS_FILE)] {
+        let path = dir.join(file);
+        if path.is_file() {
+            files.push((name.to_string(), path));
+        }
+    }
+    if files.is_empty() {
+        anyhow::bail!("no checkpoint to read");
+    }
+    for (name, path) in &files {
+        let before = std::fs::read(path)?;
+        let model = LocalModel::open(path)?;
+        if model.parameters() != LEADING_PARAMETERS {
+            anyhow::bail!("{name} parameters {}", model.parameters());
+        }
+        println!("{name}");
+        for sentence in attend_sentences() {
+            let focus = model.role_focus(sentence)?;
+            println!(
+                "  {sentence} operation {} {:.3} entity {} {:.3}",
+                focus.operation, focus.operation_mass, focus.entity, focus.entity_mass
+            );
+        }
+        drop(model);
+        if std::fs::read(path)? != before {
+            anyhow::bail!("{name} changed while reading attention");
+        }
+    }
+    println!("promoted: false.");
+    println!("PASS: the attention read held. A word is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
 pub fn run_capacity(dir: &Path) -> Result<()> {
     println!("=== CAPACITY v0.10.31 ===");
     println!("Leading reader parameters {LEADING_PARAMETERS}. A larger reader is not constructed here.");
@@ -232,6 +337,34 @@ fn withheld() -> Vec<Expect> {
 
 fn expect(input: &'static str, fields: &'static str) -> Expect {
     Expect { input, fields }
+}
+
+fn positions() -> Vec<Drill> {
+    vec![
+        drill("blue by day is the sky", 0, 0, 0, 0, "sky", "day", "blue"),
+        drill("the sky by day is blue", 0, 0, 0, 0, "sky", "day", "blue"),
+        drill("green by day is the grass", 0, 1, 0, 1, "grass", "day", "green"),
+        drill("the grass by day is green", 0, 1, 0, 1, "grass", "day", "green"),
+        drill("white by day is the snow", 0, 2, 0, 2, "snow", "day", "white"),
+        drill("the snow by day is white", 0, 2, 0, 2, "snow", "day", "white"),
+        drill("yellow by day is the sun", 0, 4, 0, 4, "sun", "day", "yellow"),
+        drill("the sun by day is yellow", 0, 4, 0, 4, "sun", "day", "yellow"),
+        drill("dark by night is the sky", 0, 0, 1, 7, "sky", "night", "dark"),
+        drill("the sky by night is dark", 0, 0, 1, 7, "sky", "night", "dark"),
+        drill("gray when overcast is the sky", 0, 0, 2, 5, "sky", "overcast", "gray"),
+        drill("the sky when overcast is gray", 0, 0, 2, 5, "sky", "overcast", "gray"),
+        drill("not green by day is snow", 2, 2, 0, 1, "snow", "day", "green"),
+        drill("snow by day is not green", 2, 2, 0, 1, "snow", "day", "green"),
+    ]
+}
+
+fn attend_sentences() -> [&'static str; 4] {
+    [
+        "blue stays on the day sky",
+        "grass keeps green by day",
+        "day snow keeps not green",
+        "blue by day is the sky",
+    ]
 }
 
 struct Tally {
@@ -349,6 +482,19 @@ mod tests {
         }
         assert_eq!(super::fresh().len(), 15);
         assert_eq!(super::withheld().len(), 4);
+        let moved = super::positions();
+        assert_eq!(moved.len(), 14);
+        let mut last = 0;
+        for row in &moved {
+            assert!(row.sentence.len() <= 32, "{}", row.sentence);
+            assert!(!known.contains(&row.sentence), "{}", row.sentence);
+            let entity_at = row.sentence.find(row.entity).unwrap();
+            let color_at = row.sentence.find(row.value_word).unwrap();
+            if color_at < entity_at {
+                last += 1;
+            }
+        }
+        assert!(last >= 6);
     }
 
     #[test]
@@ -373,6 +519,12 @@ mod tests {
         let note = train_side(&source, &cue, &super::polarity(), 1, 32, true).unwrap();
         assert_eq!(note.parameters, LEADING_PARAMETERS);
         assert!(note.source_unchanged);
+        let model = crate::compiler::LocalModel::open(&source).unwrap();
+        let focus = model.role_focus("blue stays on the day sky").unwrap();
+        assert!(["blue", "stays", "on", "the", "day", "sky"].contains(&focus.entity.as_str()));
+        assert!(["blue", "stays", "on", "the", "day", "sky"].contains(&focus.operation.as_str()));
+        drop(model);
+        assert_eq!(std::fs::read(&source).unwrap(), before);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

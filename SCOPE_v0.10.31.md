@@ -93,6 +93,15 @@ Coal and sunset were 0/4 for both. Coal was read as grass or sky. Sunset was rea
 
 The fresh 7/15 shows that the earlier 7/20 was not limited to those twenty strings. It does not clear the false admissions. Replay remains the reference side file because the cue did not improve it. Neither file replaces the leading reader.
 
+## Next, not scored
+
+`control` scores the locked reader on the same 15 fresh sentences and the four coal and sunset sentences. It does not train.
+
+`attend` prints the word selected by role 0 and role 1. Role 0 is the operation. Role 1 is the entity. It reads the leading file, the replay file, and a position file if one exists. It does not train.
+
+`positions` continues from the replay file for 20 steps. The new sentences say the same fact with the entity first and with the entity last. The exposure and polarity sentences are rehearsed so they are not dropped. The operation cue stays off. The replay file is not replaced. Replay is not promoted.
+
+
 
 
 
