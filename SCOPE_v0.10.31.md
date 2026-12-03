@@ -425,6 +425,17 @@ The 8 frames are the templates already present in the corrected set: question an
 
 The parser count is zero because those equivalents say `at frost the pine is hot`. The handwritten parser expects `at frost pine is hot` and misses the `the`. The derived frame kept it. The 40 are still the same arrangements with different registered words. Nothing is promoted.
 
+## Pace, not yet scored on the training machine
+
+`pace` keeps the derived frames in an index. An exposure updates its own signature. A query does not derive the frames again. Revoking a witness removes that exposure from the index.
+
+The ledger now separates four answers. A consistent positive fact is affirmative. A consistent negative fact is negative. No record is missing. A record marked contradicted is refused. Asking the opposite of one verified fact returns that fact. It is not called a contradiction.
+
+A sentence that still has no frame is a neural route. The gate authorizes the existing 70,235-parameter reader before the checkpoint is opened. The reading is not stored. When the budget is gone, the next route is refused before the load. `choose()` is still not this path.
+
+The command plants 100, then 1,000, then 10,000 corrected exposures and reports build time, a full-rebuild check, and query median and p95. The reload answers from the lexicon and does not open the reader. Nothing is promoted.
+
+
 
 
 

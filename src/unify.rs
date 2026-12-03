@@ -2,7 +2,7 @@
 //! The parser and the derived frames are one path. The ledger answers.
 //! A frame is not a fact. choose() is not this path. No parameter is added.
 
-use crate::consolidate::{self, DerivedApply};
+use crate::consolidate::{DerivedApply, Index};
 use crate::foundation::LEADING_PARAMETERS;
 use crate::ground::{Ground, PathChoice};
 use crate::revise::{self, Probe};
@@ -94,6 +94,7 @@ struct Guards {
 }
 
 fn judge(ground: &Ground) -> Report {
+    let index = Index::from_ground(ground);
     let (_, transfer) = revise::split_probes();
     let mut transfer_bound = 0usize;
     let mut transfer_frame = 0usize;
@@ -101,7 +102,7 @@ fn judge(ground: &Ground) -> Report {
     let mut transfer_wrong = 0usize;
     let mut transfer_missing = 0usize;
     for probe in &transfer {
-        let step = serve(ground, &probe.sentence);
+        let step = serve_with(ground, &index, &probe.sentence);
         if (step.path == "frame" || step.path == "parser") && same(&step, probe) {
             transfer_bound += 1;
             if step.path == "frame" {
@@ -116,19 +117,19 @@ fn judge(ground: &Ground) -> Report {
             transfer_wrong += 1;
         }
     }
-    let lamp = serve(ground, "is the lamp not red");
+    let lamp = serve_with(ground, &index, "is the lamp not red");
     let lamp_bound = lamp.path == "frame" && lamp.mode == "question" && lamp.polarity == "negative" && lamp.entity == "lamp" && lamp.outcome == "red" && lamp.context.is_empty();
     let lamp_missing = lamp.decision == "missing";
     let parser_still_neural = ground.choose("is the lamp not red") == PathChoice::Neural;
-    let known = serve(ground, "what is v00002 at dawn");
+    let known = serve_with(ground, &index, "what is v00002 at dawn");
     let known_answer = known.path == "parser" && known.decision == "reconstructed" && known.surface == "v00002 is hot at dawn";
-    let framed = serve(ground, "is v00002 hot at dawn");
+    let framed = serve_with(ground, &index, "is v00002 hot at dawn");
     let frame_answer = framed.path == "frame" && framed.decision == "reconstructed" && framed.surface == "v00002 is hot at dawn";
-    let other = serve(ground, "is v00002 cold at dawn");
+    let other = serve_with(ground, &index, "is v00002 cold at dawn");
     let other_attribute_missing = other.decision == "missing";
-    let denied = serve(ground, "what is v00000 at dawn");
+    let denied = serve_with(ground, &index, "what is v00000 at dawn");
     let contradicted = denied.decision == "refused" && denied.surface == "contradicted";
-    let unknown = serve(ground, "the lamp red is");
+    let unknown = serve_with(ground, &index, "the lamp red is");
     let unknown_neural = unknown.path == "neural";
     let held = transfer_bound == transfer.len()
         && transfer_wrong == 0
@@ -191,12 +192,13 @@ fn guards() -> Guards {
         ground.admit(&sentence, "north");
         ground.admit(&sentence, "south");
     }
-    let recalled = serve(&ground, "what is k05000 at dawn");
-    let framed = serve(&ground, "is k05000 open at dawn");
-    let missing = serve(&ground, "what is k05000 at frost");
+    let index = Index::from_ground(&ground);
+    let recalled = serve_with(&ground, &index, "what is k05000 at dawn");
+    let framed = serve_with(&ground, &index, "is k05000 open at dawn");
+    let missing = serve_with(&ground, &index, "what is k05000 at frost");
     let scale_recalled = recalled.path == "parser" && recalled.decision == "reconstructed" && recalled.surface == "k05000 is open at dawn";
     let scale_frame = framed.path == "frame" && framed.decision == "reconstructed" && framed.surface == "k05000 is open at dawn";
-    let scale_missing = missing.decision == "missing" && serve(&ground, "is k05000 shut at dawn").decision == "missing";
+    let scale_missing = missing.decision == "missing" && serve_with(&ground, &index, "is k05000 shut at dawn").decision == "missing";
     let revoked = revoked_frame_drops();
     let disputed = disputed_frame_stores_nothing();
     Guards {
@@ -248,6 +250,11 @@ fn disputed_frame_stores_nothing() -> bool {
 }
 
 pub fn serve(ground: &Ground, sentence: &str) -> Step {
+    let index = Index::from_ground(ground);
+    serve_with(ground, &index, sentence)
+}
+
+pub(crate) fn serve_with(ground: &Ground, index: &Index, sentence: &str) -> Step {
     let read = ground.lexical(sentence);
     if read.ambiguous {
         return bare("refuse", "ambiguous");
@@ -271,7 +278,7 @@ pub fn serve(ground: &Ground, sentence: &str) -> Step {
     if matches!(asked.0, "reconstructed" | "qualified" | "missing" | "refused" | "withheld") {
         return full("parser", asked.0, asked.1, "question", "", "", "", "query", "");
     }
-    match consolidate::derived(ground, sentence) {
+    match index.apply(ground, sentence) {
         DerivedApply::One(bound) => {
             let (decision, surface) = ledger(ground, &bound.entity, &bound.context, &bound.polarity, &bound.outcome);
             full("frame", decision, surface, &bound.mode, &bound.polarity, &bound.entity, &bound.context, &bound.relation, &bound.outcome)
@@ -289,18 +296,22 @@ fn ledger(ground: &Ground, entity: &str, context: &str, polarity: &str, outcome:
     let (relation, opposite) = if polarity == "negative" { ("is not", "is") } else { ("is", "is not") };
     let own = ground.standing(entity, context, relation, outcome);
     let other = ground.standing(entity, context, opposite, outcome);
-    let surface = match (context.is_empty(), polarity == "negative") {
-        (true, true) => format!("{entity} is not {outcome}"),
-        (true, false) => format!("{entity} is {outcome}"),
-        (false, true) => format!("{entity} is not {outcome} at {context}"),
-        (false, false) => format!("{entity} is {outcome} at {context}"),
-    };
+    let asked = said(entity, context, polarity == "negative", outcome);
+    let opposite_said = said(entity, context, polarity != "negative", outcome);
     match (own, other) {
-        (Some("consistent"), _) => ("reconstructed", surface),
-        (Some("contradicted"), _) | (_, Some("consistent")) | (_, Some("contradicted")) => ("refused", "contradicted".into()),
-        (Some("unverified"), _) => ("withheld", String::new()),
+        (Some("contradicted"), _) | (_, Some("contradicted")) => ("refused", "contradicted".into()),
+        (Some("consistent"), Some("consistent")) => ("refused", "contradicted".into()),
+        (Some("consistent"), _) => ("reconstructed", asked),
+        (_, Some("consistent")) if polarity == "negative" => ("affirmative", opposite_said),
+        (_, Some("consistent")) => ("negative", opposite_said),
+        (Some("unverified"), _) | (_, Some("unverified")) => ("withheld", String::new()),
         _ => ("missing", String::new()),
     }
+}
+
+fn said(entity: &str, context: &str, negative: bool, outcome: &str) -> String {
+    let core = if negative { format!("{entity} is not {outcome}") } else { format!("{entity} is {outcome}") };
+    if context.is_empty() { core } else { format!("{core} at {context}") }
 }
 
 fn function_or_known(ground: &Ground, word: &str) -> bool {
@@ -407,8 +418,18 @@ mod tests {
         assert_eq!(asked.decision, "reconstructed");
         assert_eq!(asked.surface, "lamp is red at dawn");
         let denied = serve(&ground, "is lamp not red at dawn");
-        assert_eq!(denied.decision, "refused");
-        assert_eq!(ground.facts(), facts);
+        assert_eq!(denied.path, "frame");
+        assert_eq!(denied.decision, "affirmative");
+        assert_eq!(denied.surface, "lamp is red at dawn");
+        ground.admit("lamp is not shut at dawn", "north");
+        ground.admit("lamp is not shut at dawn", "south");
+        let negative = serve(&ground, "lamp is not shut at dawn");
+        assert_eq!(negative.decision, "reconstructed");
+        assert_eq!(negative.surface, "lamp is not shut at dawn");
+        let opposite = serve(&ground, "lamp is shut at dawn");
+        assert_eq!(opposite.decision, "negative");
+        assert_eq!(opposite.surface, "lamp is not shut at dawn");
+        assert_eq!(ground.facts(), facts + 1);
         let guards = guards();
         assert!(guards.held, "scale {} {} {} revoked {} disputed {}", guards.scale_recalled, guards.scale_frame, guards.scale_missing, guards.revoked, guards.disputed);
         ground.save(&std::env::temp_dir().join(format!("maslow_unify_{}.txt", std::process::id()))).unwrap();

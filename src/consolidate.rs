@@ -22,6 +22,7 @@ enum Part {
 }
 
 struct Pattern {
+    key: String,
     parts: Vec<Part>,
     mode: String,
     polarity: String,
@@ -262,6 +263,7 @@ fn induce(exposures: &[crate::ground::Exposure]) -> Vec<Pattern> {
             continue;
         }
         patterns.push(Pattern {
+            key: signature(group[0]).unwrap_or_default(),
             parts,
             mode: group[0].mode.clone(),
             polarity: group[0].polarity.clone(),
@@ -396,9 +398,126 @@ pub(crate) enum DerivedApply {
     Many,
 }
 
-pub(crate) fn derived(ground: &Ground, sentence: &str) -> DerivedApply {
-    let patterns = induce(&ground.consistent_exposures());
-    match apply(ground, &patterns, sentence) {
+struct Group {
+    parts: Vec<Part>,
+    mode: String,
+    polarity: String,
+    relation: String,
+    members: BTreeMap<String, (String, String, String)>,
+}
+
+/// Patterns kept from the exposures that currently support them.
+/// A changed exposure touches its own signature. The other signatures stay.
+pub(crate) struct Index {
+    groups: BTreeMap<String, Group>,
+    placed: BTreeMap<String, String>,
+    patterns: Vec<Pattern>,
+}
+
+impl Index {
+    pub(crate) fn from_ground(ground: &Ground) -> Self {
+        let mut index = Self { groups: BTreeMap::new(), placed: BTreeMap::new(), patterns: Vec::new() };
+        index.sync(ground);
+        index
+    }
+
+    pub(crate) fn sync(&mut self, ground: &Ground) {
+        let exposures = ground.consistent_exposures();
+        let mut live = BTreeSet::new();
+        for exposure in &exposures {
+            live.insert(exposure.sentence.clone());
+            self.observe(exposure);
+        }
+        let stale: Vec<String> = self.placed.keys().filter(|sentence| !live.contains(sentence.as_str())).cloned().collect();
+        for sentence in stale {
+            self.retract(&sentence);
+        }
+    }
+
+    pub(crate) fn observe(&mut self, exposure: &crate::ground::Exposure) {
+        let Some(key) = signature(exposure) else {
+            self.retract(&exposure.sentence);
+            return;
+        };
+        let member = (exposure.entity.clone(), exposure.outcome.clone(), exposure.context.clone());
+        let unchanged = self.placed.get(&exposure.sentence).is_some_and(|old| old == &key)
+            && self.groups.get(&key).and_then(|group| group.members.get(&exposure.sentence)).is_some_and(|kept| kept == &member);
+        if unchanged {
+            return;
+        }
+        if self.placed.contains_key(&exposure.sentence) {
+            self.retract(&exposure.sentence);
+        }
+        let Some(parts) = signature_parts(exposure) else { return };
+        let group = self.groups.entry(key.clone()).or_insert_with(|| Group {
+            parts,
+            mode: exposure.mode.clone(),
+            polarity: exposure.polarity.clone(),
+            relation: exposure.relation.clone(),
+            members: BTreeMap::new(),
+        });
+        group.members.insert(exposure.sentence.clone(), member);
+        self.placed.insert(exposure.sentence.clone(), key.clone());
+        self.refresh(&key);
+    }
+
+    pub(crate) fn retract(&mut self, sentence: &str) {
+        let Some(key) = self.placed.remove(sentence) else { return };
+        let empty = if let Some(group) = self.groups.get_mut(&key) {
+            group.members.remove(sentence);
+            group.members.is_empty()
+        } else {
+            false
+        };
+        if empty {
+            self.groups.remove(&key);
+        }
+        self.refresh(&key);
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.patterns.len()
+    }
+
+    pub(crate) fn apply(&self, ground: &Ground, sentence: &str) -> DerivedApply {
+        project(apply(ground, &self.patterns, sentence))
+    }
+
+    fn refresh(&mut self, key: &str) {
+        self.patterns.retain(|pattern| pattern.key != key);
+        let Some(group) = self.groups.get(key) else { return };
+        if group.members.len() < SUPPORT || !group_varies(group) {
+            return;
+        }
+        self.patterns.push(Pattern {
+            key: key.to_string(),
+            parts: group.parts.clone(),
+            mode: group.mode.clone(),
+            polarity: group.polarity.clone(),
+            relation: group.relation.clone(),
+            support: group.members.len(),
+        });
+    }
+}
+
+fn group_varies(group: &Group) -> bool {
+    let mut entities = BTreeSet::new();
+    let mut outcomes = BTreeSet::new();
+    let mut contexts = BTreeSet::new();
+    for (entity, outcome, context) in group.members.values() {
+        entities.insert(entity.as_str());
+        outcomes.insert(outcome.as_str());
+        contexts.insert(context.as_str());
+    }
+    let entity = group.parts.iter().filter(|part| matches!(part, Part::Entity)).count() == 1 && entities.len() >= 2;
+    let outcome = group.parts.iter().filter(|part| matches!(part, Part::Outcome)).count() == 1 && outcomes.len() >= 2;
+    let context_slots = group.parts.iter().filter(|part| matches!(part, Part::Context)).count();
+    let context = context_slots == 0 || (context_slots == 1 && contexts.len() >= 2);
+    entity && outcome && context
+}
+
+fn project(applied: Apply) -> DerivedApply {
+    match applied {
         Apply::One(frame) => DerivedApply::One(Derived {
             mode: frame.mode,
             polarity: frame.polarity,
@@ -545,5 +664,45 @@ mod tests {
         assert_eq!(report.adversarial_wrong, 0, "adversarial unbound {}", report.adversarial_unbound);
         assert!(report.facts_unchanged && !report.assertion_stored && report.ledger_missing && report.contradicted);
         assert!(report.held);
+    }
+
+    #[test]
+    fn an_incremental_index_matches_the_full_derivation_until_one_exposure_is_revoked() {
+        let mut ground = Ground::new();
+        named(&mut ground);
+        let samples = [
+            ("is the sky not blue", "sky", "blue"),
+            ("is the coal not black", "coal", "black"),
+            ("is the snow not white", "snow", "white"),
+            ("is the pine not green", "pine", "green"),
+        ];
+        let mut index = Index::from_ground(&ground);
+        for (sentence, entity, outcome) in samples {
+            ground.propose_reading(sentence, "question", "negative", entity, "", "query", outcome);
+            ground.validate_reading(sentence, "question", "negative", entity, "", "query", outcome, "north");
+            ground.validate_reading(sentence, "question", "negative", entity, "", "query", outcome, "south");
+            let exposure = ground.consistent_exposures().into_iter().find(|item| item.sentence == sentence).unwrap();
+            index.observe(&exposure);
+        }
+        let full = induce(&ground.consistent_exposures());
+        assert_eq!(index.len(), full.len());
+        assert!(index.len() >= 1);
+        match index.apply(&ground, "is the lamp not red") {
+            DerivedApply::One(frame) => {
+                assert_eq!(frame.entity, "lamp");
+                assert_eq!(frame.polarity, "negative");
+            }
+            other => panic!("the indexed frame was missing: {}", matches!(other, DerivedApply::None)),
+        }
+        assert_eq!(ground.revoke_reading(samples[0].0, "north"), "revoked");
+        index.sync(&ground);
+        let again = Index::from_ground(&ground);
+        assert_eq!(index.len(), again.len());
+        assert_eq!(index.len(), induce(&ground.consistent_exposures()).len());
+        assert!(matches!(index.apply(&ground, "is the lamp not red"), DerivedApply::One(_)));
+        assert_eq!(ground.revoke_reading(samples[1].0, "north"), "revoked");
+        index.retract(samples[1].0);
+        assert!(matches!(index.apply(&ground, "is the lamp not red"), DerivedApply::None));
+        assert_eq!(index.len(), Index::from_ground(&ground).len());
     }
 }
