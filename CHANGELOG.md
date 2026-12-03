@@ -9,7 +9,7 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 ## v0.10.29 — 2026-12-03
 
-Field scores are printed for every paraphrase. Admission uses a fixed 0.90 confidence and does not see the expected answer. Unknown inputs do not open the reader. Structural and neural inputs are interleaved. This is not a 99.4% result.
+Field scores are printed for every paraphrase. Admission uses a fixed 0.90 confidence and does not see the expected answer. The live run was entity 19/20, context 9/20, relation 6/20, outcome 10/20, and exact 1/20. The 0.90 rule admitted four wrong readings and withheld the correct one. The command did not pass. This is not a 99.4% result.
 
 ## v0.10.28 — 2026-12-03
 
