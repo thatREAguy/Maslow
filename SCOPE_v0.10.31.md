@@ -289,9 +289,30 @@ Strict reconstruction was 0/8 or 1/8. The one hit was the snow sentence. Questio
 
 `pine is warm` was recognized and not stored. The entity stayed `pine` because the sentence still began with `pine`, not because a neural state survived. Nothing is promoted.
 
-## Integrate, not yet scored
+## Integrate, measured
 
-`integrate` does not train and does not add neural parameters. A known sentence, including one that starts with `the`, is answered from the structural names. A question is not a known construction, so only that construction may open the existing hierarchical readout. The readout may supply mode and polarity. The entity, attribute, and context come from the names in the sentence. `ember` is not read from the closed neural list. One hundred extra names do not change the reader. Hot and cold at dawn still use the existing contradiction rule. The lexicon is reloaded by `integrate-reload` without the checkpoint. The previous complete-reconstruction best on the same eight sentences was 1/8. A higher count is required. Nothing is promoted yet.
+`integrate` did not train and did not add neural parameters. The balanced and hierarchical files were unchanged. Neural facts stored: 0.
+
+| Check | Result |
+|---|---|
+| Tight budget before any open | refused |
+| Pine, one witness | unverified |
+| Pine, same source again | same source |
+| Pine, second witness | consistent. `pine is warm at dawn` |
+| `the snow is white at night` | structural. The reader was not opened |
+| A question | stayed neural |
+| `the grass is green at dusk` | structural after `dusk` was named |
+| Ember, from the name list | entity `ember`, outcome `red` |
+| Names | 112. Reader parameters stayed 70,235 |
+| Hot and cold at dawn | refused, both contradicted |
+| Reload without the checkpoint | `pine is warm at dawn`. Ember was still a name |
+
+The eight-sentence reconstruction used the names for entity, attribute, and context. The hierarchical readout was asked only for mode and polarity, and only when the construction was not already known. Three seeds scored 8/8. Seed 9104 scored 7/8 because `is the coal not black` stayed positive. The structural side of that sentence was still `coal`, absent, `black`.
+
+`is the ember not red` was question and negative on every seed, and the entity stayed `ember`. That is the name joined to the grammar. It is not the closed neural entity head learning `ember`. The neural head was not used for the word.
+
+The previous complete reconstruction, which required the neural heads to name every field, was 1/8. This hybrid count is higher. It does not replace that reader. Nothing is promoted.
+
 
 
 
