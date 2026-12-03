@@ -41,6 +41,15 @@ pub struct Ground {
     facts: BTreeMap<String, Fact>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lexical {
+    pub entity: String,
+    pub context: String,
+    pub outcome: String,
+    pub complete: bool,
+    pub ambiguous: bool,
+}
+
 impl Ground {
     pub fn new() -> Self {
         Self {
@@ -116,26 +125,38 @@ impl Ground {
         }
     }
 
-    pub fn lexical(&self, sentence: &str) -> (String, String, String, bool) {
-        let mut entity = String::new();
-        let mut context = String::new();
-        let mut outcome = String::new();
+    pub fn standing(&self, entity: &str, context: &str, relation: &str, outcome: &str) -> Option<&str> {
+        self.facts.get(&format!("{entity}|{context}|{relation}|{outcome}")).map(|fact| fact.standing.as_str())
+    }
+
+    pub fn lexical(&self, sentence: &str) -> Lexical {
+        let mut entities = Vec::new();
+        let mut attributes = Vec::new();
+        let mut contexts = Vec::new();
         let mut complete = true;
         for word in sentence.split_whitespace() {
             if function_word(word) {
                 continue;
-            } else if self.entity.contains(word) && entity.is_empty() {
-                entity = word.to_string();
-            } else if self.attribute.contains(word) && outcome.is_empty() {
-                outcome = word.to_string();
-            } else if self.context.contains(word) && context.is_empty() {
-                context = word.to_string();
-            } else if self.entity.contains(word) || self.attribute.contains(word) || self.context.contains(word) {
-            } else {
+            } else if self.entity.contains(word) && !entities.contains(&word) {
+                entities.push(word);
+            } else if self.attribute.contains(word) && !attributes.contains(&word) {
+                attributes.push(word);
+            } else if self.context.contains(word) && !contexts.contains(&word) {
+                contexts.push(word);
+            } else if !self.entity.contains(word) && !self.attribute.contains(word) && !self.context.contains(word) {
                 complete = false;
             }
         }
-        (entity, context, outcome, complete)
+        if entities.len() > 1 || attributes.len() > 1 || contexts.len() > 1 {
+            return Lexical { entity: String::new(), context: String::new(), outcome: String::new(), complete: false, ambiguous: true };
+        }
+        Lexical {
+            entity: entities.first().copied().unwrap_or("").to_string(),
+            context: contexts.first().copied().unwrap_or("").to_string(),
+            outcome: attributes.first().copied().unwrap_or("").to_string(),
+            complete,
+            ambiguous: false,
+        }
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
@@ -190,6 +211,7 @@ impl Ground {
                 _ => anyhow::bail!("the lexicon line is not a name"),
             }
         }
+        ground.settle_all();
         Ok(ground)
     }
 
@@ -199,16 +221,20 @@ impl Ground {
             return "refused";
         }
         let key = identity(&skeleton);
-        let fact = self.facts.entry(key).or_insert_with(|| Fact { skeleton, sources: BTreeSet::new(), standing: "unverified".into() });
-        if !fact.sources.insert(source.trim().to_string()) {
-            return "same source";
+        let slot_entity = skeleton.entity.clone();
+        let slot_context = skeleton.context.clone();
+        {
+            let fact = self.facts.entry(key.clone()).or_insert_with(|| Fact { skeleton, sources: BTreeSet::new(), standing: "unverified".into() });
+            if !fact.sources.insert(source.trim().to_string()) {
+                return "same source";
+            }
+            fact.standing = if fact.sources.len() >= 2 { "consistent".into() } else { "unverified".into() };
         }
-        if fact.sources.len() >= 2 {
-            fact.standing = "consistent".into();
-            "consistent"
-        } else {
-            fact.standing = "unverified".into();
-            "unverified"
+        self.settle(&slot_entity, &slot_context);
+        match self.facts.get(&key).map(|fact| fact.standing.as_str()) {
+            Some("contradicted") => "contradicted",
+            Some("consistent") => "consistent",
+            _ => "unverified",
         }
     }
 
@@ -220,11 +246,14 @@ impl Ground {
             Parsed::NotASentence => ("not a sentence", String::new()),
             Parsed::Sentence(skeleton) if skeleton.relation != "query" => ("recognized", render(&skeleton)),
             Parsed::Sentence(skeleton) => {
-                let matched: Vec<&Fact> = self.facts.values().filter(|fact| fact.skeleton.entity == skeleton.entity && (skeleton.context.is_empty() || fact.skeleton.context == skeleton.context)).collect();
+                let matched = self.slot_facts(&skeleton.entity, &skeleton.context);
                 if matched.is_empty() {
                     return ("missing", String::new());
                 }
                 let said: Vec<String> = matched.iter().filter(|fact| fact.standing == "consistent").map(|fact| render(&fact.skeleton)).collect();
+                if said.is_empty() && matched.iter().any(|fact| fact.standing == "contradicted") {
+                    return ("refused", "contradicted".into());
+                }
                 if said.is_empty() {
                     return ("withheld", String::new());
                 }
@@ -232,6 +261,70 @@ impl Ground {
                 (decision, said.join("; "))
             }
         }
+    }
+
+    fn slot_facts(&self, entity: &str, context: &str) -> Vec<&Fact> {
+        let prefix = if context.is_empty() { format!("{entity}|") } else { format!("{entity}|{context}|") };
+        let mut matched = Vec::new();
+        for (key, fact) in self.facts.range(prefix.clone()..) {
+            if !key.starts_with(&prefix) {
+                break;
+            }
+            matched.push(fact);
+        }
+        matched
+    }
+
+    fn settle_all(&mut self) {
+        let slots: Vec<(String, String)> = self.facts.values().map(|fact| (fact.skeleton.entity.clone(), fact.skeleton.context.clone())).collect();
+        let mut seen = BTreeSet::new();
+        for (entity, context) in slots {
+            if seen.insert(format!("{entity}|{context}")) {
+                self.settle(&entity, &context);
+            }
+        }
+    }
+
+    fn settle(&mut self, entity: &str, context: &str) {
+        let prefix = format!("{entity}|{context}|");
+        let rows: Vec<(String, String, String)> = self
+            .facts
+            .range(prefix.clone()..)
+            .take_while(|(key, _)| key.starts_with(&prefix))
+            .map(|(key, fact)| (key.clone(), fact.skeleton.relation.clone(), fact.skeleton.outcome.clone()))
+            .collect();
+        let mut contradicted = BTreeSet::new();
+        for (key, relation, outcome) in &rows {
+            let denied = rows.iter().any(|(other, other_relation, other_outcome)| other != key && other_outcome == outcome && relation != other_relation);
+            let exclusive = family(outcome).is_some()
+                && relation == "is"
+                && rows.iter().any(|(other, other_relation, other_outcome)| {
+                    other != key && other_relation == "is" && family(other_outcome) == family(outcome) && other_outcome != outcome
+                });
+            if denied || exclusive {
+                contradicted.insert(key.clone());
+            }
+        }
+        for (key, fact) in &mut self.facts {
+            if fact.skeleton.entity != entity || fact.skeleton.context != context {
+                continue;
+            }
+            if contradicted.contains(key) {
+                fact.standing = "contradicted".into();
+            } else if fact.sources.len() >= 2 {
+                fact.standing = "consistent".into();
+            } else {
+                fact.standing = "unverified".into();
+            }
+        }
+    }
+}
+
+fn family(outcome: &str) -> Option<&'static str> {
+    match outcome {
+        "hot" | "cold" => Some("temperature"),
+        "open" | "shut" => Some("closure"),
+        _ => None,
     }
 }
 

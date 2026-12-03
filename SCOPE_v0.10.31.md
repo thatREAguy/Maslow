@@ -313,6 +313,13 @@ The eight-sentence reconstruction used the names for entity, attribute, and cont
 
 The previous complete reconstruction, which required the neural heads to name every field, was 1/8. This hybrid count is higher. It does not replace that reader. Nothing is promoted.
 
+The 31/32 figure is three seeds at 8/8 and one seed at 7/8. It is an integration result. It is not general grammatical understanding, and the names were registered by the harness.
+
+## Vocab, not yet scored
+
+`vocab` does not open the reader and does not discover words. The harness registers 100, then 1,000, then 10,000 entities. Expected sentences are written before the parser runs. Two entities, or two attributes, are ambiguous and are not assigned. Hot and open stay compatible. Hot and cold at the same dawn are contradicted inside this lexicon, then refused after reload. Unseen named entities are recognized and not recalled. Questions are not sent to the reader, so a neural-open count of zero does not include them. Nothing is promoted yet.
+
+
 
 
 

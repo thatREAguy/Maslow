@@ -40,7 +40,7 @@ pub fn run(dir: &Path) -> Result<()> {
     let known_structural = known.is_some();
     let dusk = ground.known_fields("the grass is green at dusk").is_some();
     let question_neural = ground.known_fields("is the sun not yellow").is_none();
-    let (ember_entity, _, ember_outcome, ember_complete) = ground.lexical("is the ember not red");
+    let ember = ground.lexical("is the ember not red");
     let mut ledger = foundation::Session::blank();
     let hot = ledger.supply_structural("oak is hot at dawn");
     let cold = ledger.supply_structural("oak is cold at dawn");
@@ -55,9 +55,9 @@ pub fn run(dir: &Path) -> Result<()> {
     println!("tight budget refused before open: {tight_refused}.");
     println!("pine named, first witness {pine_first}, same source {pine_same}, second {pine_second}. said: {}", pine_said.1);
     println!("known construction is structural: {known_structural}. question stayed neural: {question_neural}. dusk became structural: {dusk}.");
-    println!("ember lexical entity {ember_entity} outcome {ember_outcome} complete {ember_complete}.");
+    println!("ember lexical entity {} outcome {} complete {}. ambiguous {}.", ember.entity, ember.outcome, ember.complete, ember.ambiguous);
     println!("names {scale}. contradiction refused: {contradicted}. hot stored {hot}. cold stored {cold}.");
-    if pine_first != "unverified" || pine_same != "same source" || pine_second != "consistent" || pine_said.0 != "reconstructed" || !known_structural || !question_neural || !dusk || ember_entity != "ember" || !ember_complete || !contradicted || scale < SCALE {
+    if pine_first != "unverified" || pine_same != "same source" || pine_second != "consistent" || pine_said.0 != "reconstructed" || !known_structural || !question_neural || !dusk || ember.entity != "ember" || !ember.complete || ember.ambiguous || !contradicted || scale < SCALE {
         anyhow::bail!("the structural join did not hold");
     }
     let ordinary = dir.join("maslow_v1030b_ordinary.safetensors");
@@ -97,18 +97,18 @@ pub fn run(dir: &Path) -> Result<()> {
             opened += 1;
             neural_forwards += trace.forwards;
             let Some(last) = trace.words.last() else { continue };
-            let (entity, context, outcome, complete) = ground.lexical(case.sentence);
-            let context_ok = case.context.map(|word| context == word).unwrap_or(context.is_empty());
-            let fields = complete && entity == case.entity && outcome == case.outcome && context_ok;
+            let read = ground.lexical(case.sentence);
+            let context_ok = case.context.map(|word| read.context == word).unwrap_or(read.context.is_empty());
+            let fields = read.complete && !read.ambiguous && read.entity == case.entity && read.outcome == case.outcome && context_ok;
             if case.scored && last.mode == case.mode && last.polarity == case.polarity && fields {
                 strict += 1;
             }
-            if case.sentence == "is the ember not red" && last.mode == "question" && last.polarity == "negative" && entity == "ember" && outcome == "red" && context.is_empty() {
+            if case.sentence == "is the ember not red" && last.mode == "question" && last.polarity == "negative" && read.entity == "ember" && read.outcome == "red" && read.context.is_empty() {
                 ember_referenced = true;
             }
             println!(
                 "  {seed} {} neural {}/{} structural {}|{}|{}",
-                case.sentence, last.mode, last.polarity, entity, if context.is_empty() { "absent" } else { context.as_str() }, outcome
+                case.sentence, last.mode, last.polarity, read.entity, if read.context.is_empty() { "absent" } else { read.context.as_str() }, read.outcome
             );
         }
         neural_opens += opened;
@@ -132,13 +132,13 @@ pub fn run(dir: &Path) -> Result<()> {
 pub fn reload(dir: &Path) -> Result<()> {
     let ground = Ground::load(&dir.join(LEXICON))?;
     let said = ground.ask("what is pine at dawn");
-    let (entity, _, _, _) = ground.lexical("is the ember not red");
+    let ember = ground.lexical("is the ember not red");
     let scaled = ground.named_entities() >= SCALE;
     println!("=== INTEGRATE RELOAD v0.10.31 ===");
     println!("Checkpoint loaded: false. Neural parameters added: 0.");
     println!("what is pine at dawn -> {} {}", said.0, said.1);
-    println!("ember is still a name: {}. scaled names: {scaled}.", entity == "ember");
-    if said != ("reconstructed", "pine is warm at dawn".into()) || entity != "ember" || !scaled {
+    println!("ember is still a name: {}. scaled names: {scaled}.", ember.entity == "ember");
+    if said != ("reconstructed", "pine is warm at dawn".into()) || ember.entity != "ember" || ember.ambiguous || !scaled {
         anyhow::bail!("the lexicon did not survive");
     }
     println!("PASS: the lexicon reloaded without the reader.");
@@ -218,11 +218,12 @@ mod tests {
         assert!(ground.known_fields("the snow is white at night").is_some());
         assert!(ground.known_fields("is the sun not yellow").is_none());
         assert!(ground.known_fields("the grass is green at dusk").is_some());
-        let (entity, context, outcome, complete) = ground.lexical("is the ember not red");
-        assert_eq!(entity, "ember");
-        assert!(context.is_empty());
-        assert_eq!(outcome, "red");
-        assert!(complete);
+        let ember = ground.lexical("is the ember not red");
+        assert_eq!(ember.entity, "ember");
+        assert!(ember.context.is_empty());
+        assert_eq!(ember.outcome, "red");
+        assert!(ember.complete);
+        assert!(!ember.ambiguous);
         assert!(ground.named_entities() >= SCALE);
         let dir = std::env::temp_dir().join(format!("maslow_integrate_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -233,7 +234,7 @@ mod tests {
         stored.save(&dir.join(LEXICON)).unwrap();
         let loaded = Ground::load(&dir.join(LEXICON)).unwrap();
         assert_eq!(loaded.ask("what is pine at dawn"), ("reconstructed", "pine is warm at dawn".into()));
-        assert!(loaded.lexical("e099 is warm").0 == "e099");
+        assert_eq!(loaded.lexical("e099 is warm").entity, "e099");
         let mut ledger = foundation::Session::blank();
         assert!(ledger.supply_structural("oak is hot at dawn"));
         assert!(ledger.supply_structural("oak is cold at dawn"));
