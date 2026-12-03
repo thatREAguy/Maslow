@@ -38,3 +38,12 @@ One variable at a time. The structural system stays. The same 100 inputs, the sa
 A is already measured. B is the next experiment. C and D do not start until B has been scored on this same table. The objective is the smallest exposure and capacity that reconstructs the fields reliably. A smaller model is not the goal if it cannot do that.
 
 A count is not a promotion. A document hash is still not an independent witness.
+
+## Finding
+
+A recognized question with no stored fact and a recognized question blocked by evidence take the same path in `fieldscore`. `session.ask` returns both as a structural result. The loop then continues. The reader is not opened.
+
+On the locked 100 inputs that split is 22 answered, 14 refused, and 24 missing. The 24 missing inputs are grammatically recognized and have no fact. The 14 refused inputs are recognized and the evidence blocks an answer. Neither reaches the reader. The 20 paraphrases are not in that split: `ask` returns nothing for them, and they are the inputs the reader scored at 1/20. This finding does not explain that score.
+
+The field-score command is unchanged. A missing answer is still not a neural reading, and it is still not a stored fact. Absence of knowledge is not yet treated as a chance to investigate.
+

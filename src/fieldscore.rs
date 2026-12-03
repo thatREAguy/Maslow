@@ -294,5 +294,28 @@ mod tests {
         let confidence = crate::compiler::field_confidence(negation_is_the_weak_field);
         assert!((confidence - 0.40).abs() < 1e-5);
         assert!(confidence < ADMIT_AT);
+        let mut answered = 0usize;
+        let mut refused = 0usize;
+        let mut missing = 0usize;
+        let mut unanswered = 0usize;
+        for case in route::cases() {
+            match session.ask(case.input) {
+                Some(found) => {
+                    assert_eq!(case.route, "structural", "{}", case.input);
+                    assert_eq!(found.decision, case.decision, "{}", case.input);
+                    match found.decision {
+                        "reconstructed" | "qualified" => answered += 1,
+                        "refused" => refused += 1,
+                        "missing" => missing += 1,
+                        other => panic!("unexpected structural decision {other}"),
+                    }
+                }
+                None => unanswered += 1,
+            }
+        }
+        assert_eq!(answered, 22);
+        assert_eq!(refused, 14);
+        assert_eq!(missing, 24);
+        assert_eq!(unanswered, 40);
     }
 }
