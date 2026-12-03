@@ -34,11 +34,26 @@ enum Parsed {
     NotASentence,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Reading {
+    sentence: String,
+    mode: String,
+    polarity: String,
+    entity: String,
+    context: String,
+    relation: String,
+    outcome: String,
+    sources: BTreeSet<String>,
+    standing: String,
+}
+
 pub struct Ground {
     entity: BTreeSet<String>,
     attribute: BTreeSet<String>,
     context: BTreeSet<String>,
     facts: BTreeMap<String, Fact>,
+    pending: BTreeSet<String>,
+    readings: BTreeMap<String, Reading>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,6 +69,7 @@ pub struct Lexical {
 pub enum PathChoice {
     Structural,
     Neural,
+    Clarify,
     Refuse,
 }
 
@@ -64,6 +80,8 @@ impl Ground {
             attribute: ATTRIBUTES.into_iter().map(str::to_string).collect(),
             context: CONTEXTS.into_iter().map(str::to_string).collect(),
             facts: BTreeMap::new(),
+            pending: BTreeSet::new(),
+            readings: BTreeMap::new(),
         }
     }
 
@@ -126,16 +144,100 @@ impl Ground {
     }
 
     pub fn choose(&self, sentence: &str) -> PathChoice {
+        if self.readings.get(sentence).is_some_and(|reading| reading.standing == "consistent") {
+            return PathChoice::Structural;
+        }
         let read = self.lexical(sentence);
         if read.ambiguous {
             return PathChoice::Refuse;
         }
+        if !self.unknown_words(sentence).is_empty() {
+            return PathChoice::Clarify;
+        }
         match self.parse(sentence) {
             Parsed::Sentence(_) => PathChoice::Structural,
-            Parsed::UnknownWord(_) | Parsed::UnknownAttribute(_) | Parsed::UnknownContext(_) => PathChoice::Refuse,
             Parsed::NotASentence if read.complete && !read.entity.is_empty() && !read.outcome.is_empty() => PathChoice::Neural,
-            Parsed::NotASentence => PathChoice::Refuse,
+            _ => PathChoice::Refuse,
         }
+    }
+
+    pub fn clarify(&mut self, sentence: &str) -> &'static str {
+        if self.choose(sentence) != PathChoice::Clarify {
+            return "not unclear";
+        }
+        let unknown = self.unknown_words(sentence);
+        if unknown.is_empty() {
+            return "not unclear";
+        }
+        for word in unknown {
+            self.pending.insert(word);
+        }
+        "clarify"
+    }
+
+    pub fn teach(&mut self, word: &str, kind: &str) -> &'static str {
+        if !self.pending.contains(word) {
+            return "not pending";
+        }
+        let named = self.name(word, kind);
+        if named == "named" || named == "kept" {
+            self.pending.remove(word);
+            "named"
+        } else {
+            named
+        }
+    }
+
+    pub fn propose_reading(&mut self, sentence: &str, mode: &str, polarity: &str, entity: &str, context: &str, relation: &str, outcome: &str) -> &'static str {
+        let reading = self.readings.entry(sentence.to_string()).or_insert_with(|| Reading {
+            sentence: sentence.into(),
+            mode: mode.into(),
+            polarity: polarity.into(),
+            entity: entity.into(),
+            context: context.into(),
+            relation: relation.into(),
+            outcome: outcome.into(),
+            sources: BTreeSet::new(),
+            standing: "unverified".into(),
+        });
+        if !reading.sources.insert("reader".into()) {
+            return "same source";
+        }
+        reading.standing = "unverified".into();
+        "unverified"
+    }
+
+    pub fn confirm_reading(&mut self, sentence: &str, source: &str) -> &'static str {
+        let source = source.trim();
+        if source.is_empty() || source == "reader" {
+            return "refused";
+        }
+        let Some(reading) = self.readings.get_mut(sentence) else {
+            return "not proposed";
+        };
+        if !reading.sources.insert(source.to_string()) {
+            return "same source";
+        }
+        let witnesses = reading.sources.iter().filter(|source| source.as_str() != "reader").count();
+        if witnesses >= 2 {
+            reading.standing = "consistent".into();
+            "consistent"
+        } else {
+            reading.standing = "unverified".into();
+            "unverified"
+        }
+    }
+
+    pub fn reading(&self, sentence: &str) -> Option<(&str, &str, &str)> {
+        self.readings.get(sentence).map(|reading| (reading.standing.as_str(), reading.mode.as_str(), reading.polarity.as_str()))
+    }
+
+    fn known_word(&self, word: &str) -> bool {
+        self.entity.contains(word) || self.attribute.contains(word) || self.context.contains(word)
+    }
+
+    fn unknown_words(&self, sentence: &str) -> Vec<String> {
+        sentence.split_whitespace().filter(|word| !function_word(word) && !self.known_word(word)).map(|word| (*word).to_string()).collect()
     }
 
     pub fn known_fields(&self, sentence: &str) -> Option<(String, String, String, String)> {
@@ -197,12 +299,22 @@ impl Ground {
                 fact.skeleton.entity, fact.skeleton.context, fact.skeleton.relation, fact.skeleton.outcome, fact.standing
             ));
         }
+        for word in &self.pending {
+            lines.push(format!("pending {word}"));
+        }
+        for reading in self.readings.values() {
+            let sources = reading.sources.iter().cloned().collect::<Vec<_>>().join(",");
+            lines.push(format!(
+                "reading {}|{}|{}|{}|{}|{}|{}|{sources}|{}",
+                reading.standing, reading.mode, reading.polarity, reading.entity, reading.context, reading.relation, reading.outcome, reading.sentence
+            ));
+        }
         std::fs::write(path, lines.join("\n")).map_err(|error| anyhow::anyhow!("{error}"))
     }
 
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path).map_err(|error| anyhow::anyhow!("{error}"))?;
-        let mut ground = Self { entity: BTreeSet::new(), attribute: BTreeSet::new(), context: BTreeSet::new(), facts: BTreeMap::new() };
+        let mut ground = Self { entity: BTreeSet::new(), attribute: BTreeSet::new(), context: BTreeSet::new(), facts: BTreeMap::new(), pending: BTreeSet::new(), readings: BTreeMap::new() };
         for line in text.lines() {
             if line.is_empty() {
                 continue;
@@ -227,6 +339,31 @@ impl Ground {
                         sources.insert(source.to_string());
                     }
                     ground.facts.insert(identity(&skeleton), Fact { skeleton, sources, standing: parts[4].into() });
+                }
+                "pending" => {
+                    ground.pending.insert(rest.to_string());
+                }
+                "reading" => {
+                    let (body, sentence) = rest.rsplit_once('|').ok_or_else(|| anyhow::anyhow!("the reading has no sentence"))?;
+                    let parts: Vec<&str> = body.split('|').collect();
+                    if parts.len() != 8 {
+                        anyhow::bail!("the reading is incomplete");
+                    }
+                    let mut sources = BTreeSet::new();
+                    for source in parts[7].split(',').filter(|source| !source.is_empty()) {
+                        sources.insert(source.to_string());
+                    }
+                    ground.readings.insert(sentence.to_string(), Reading {
+                        sentence: sentence.into(),
+                        mode: parts[1].into(),
+                        polarity: parts[2].into(),
+                        entity: parts[3].into(),
+                        context: parts[4].into(),
+                        relation: parts[5].into(),
+                        outcome: parts[6].into(),
+                        sources,
+                        standing: parts[0].into(),
+                    });
                 }
                 _ => anyhow::bail!("the lexicon line is not a name"),
             }
@@ -325,11 +462,10 @@ impl Ground {
                 contradicted.insert(key.clone());
             }
         }
-        for (key, fact) in &mut self.facts {
-            if fact.skeleton.entity != entity || fact.skeleton.context != context {
-                continue;
-            }
-            if contradicted.contains(key) {
+        let keys: Vec<String> = rows.iter().map(|(key, _, _)| key.clone()).collect();
+        for key in keys {
+            let Some(fact) = self.facts.get_mut(&key) else { continue };
+            if contradicted.contains(&key) {
                 fact.standing = "contradicted".into();
             } else if fact.sources.len() >= 2 {
                 fact.standing = "consistent".into();

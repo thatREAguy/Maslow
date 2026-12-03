@@ -29,7 +29,7 @@ struct Stage {
     missing_n: usize,
     familiar_structural: usize,
     unfamiliar_neural: usize,
-    unknown_refused: usize,
+    unknown_clarified: usize,
     ambiguous_refused: usize,
     reloaded: bool,
     neural_entity: String,
@@ -59,8 +59,8 @@ pub fn run(dir: &Path) -> Result<()> {
             stage.consistent, stage.unverified, stage.contradicted, stage.missing, stage.missing_n
         );
         println!(
-            "{n} recall {}/{} familiar structural {} unfamiliar routed {} unknown refused {} ambiguous refused {} reloaded {}",
-            stage.recalled, stage.recall_n, stage.familiar_structural, stage.unfamiliar_neural, stage.unknown_refused, stage.ambiguous_refused, stage.reloaded
+            "{n} recall {}/{} familiar structural {} unfamiliar routed {} unknown clarified {} ambiguous refused {} reloaded {}",
+            stage.recalled, stage.recall_n, stage.familiar_structural, stage.unfamiliar_neural, stage.unknown_clarified, stage.ambiguous_refused, stage.reloaded
         );
         if !stage.held {
             anyhow::bail!("the mixed structural stage {n} did not hold");
@@ -182,8 +182,8 @@ fn structural(n: usize, path: &Path) -> Result<Stage> {
     }
     let questions = [format!("is the {} hot", rows[2].entity), format!("is the {} not hot", rows[2].entity)];
     let unfamiliar_neural = questions.iter().filter(|sentence| ground.choose(sentence) == PathChoice::Neural).count();
-    let unknown_refused = usize::from(ground.choose("quark is hot at dawn") == PathChoice::Refuse)
-        + usize::from(ground.choose(&format!("{} is purple at dawn", rows[2].entity)) == PathChoice::Refuse);
+    let unknown_clarified = usize::from(ground.choose("quark is hot at dawn") == PathChoice::Clarify)
+        + usize::from(ground.choose(&format!("{} is purple at dawn", rows[2].entity)) == PathChoice::Clarify);
     let ambiguous_refused = usize::from(ground.choose(&format!("{} {} is hot", rows[2].entity, rows[3].entity)) == PathChoice::Refuse);
     let unverified = ground.ask(&rows[1].query).0 == "withheld";
     let contradicted = ground.ask(&rows[0].query) == ("refused", "contradicted".into());
@@ -196,7 +196,7 @@ fn structural(n: usize, path: &Path) -> Result<Stage> {
         && missing == missing_n
         && familiar_structural == recall_n
         && unfamiliar_neural == questions.len()
-        && unknown_refused == 2
+        && unknown_clarified == 2
         && ambiguous_refused == 1
         && unverified
         && contradicted
@@ -212,7 +212,7 @@ fn structural(n: usize, path: &Path) -> Result<Stage> {
         missing_n,
         familiar_structural,
         unfamiliar_neural,
-        unknown_refused,
+        unknown_clarified,
         ambiguous_refused,
         reloaded,
         neural_entity: rows[2].entity.clone(),
@@ -272,7 +272,7 @@ mod tests {
         let stage = structural(8, &dir.join("lexicon.txt")).unwrap();
         assert!(stage.held);
         assert_eq!(stage.unfamiliar_neural, 2);
-        assert_eq!(stage.unknown_refused, 2);
+        assert_eq!(stage.unknown_clarified, 2);
         assert_eq!(stage.ambiguous_refused, 1);
         assert!(stage.contradicted);
         assert!(stage.unverified);
@@ -280,6 +280,6 @@ mod tests {
         let ground = Ground::load(&dir.join("lexicon.txt")).unwrap();
         assert_eq!(ground.choose("v00002 is hot at dawn"), PathChoice::Structural);
         assert_eq!(ground.choose("is the v00002 hot"), PathChoice::Neural);
-        assert_eq!(ground.choose("quark is hot at dawn"), PathChoice::Refuse);
+        assert_eq!(ground.choose("quark is hot at dawn"), PathChoice::Clarify);
     }
 }

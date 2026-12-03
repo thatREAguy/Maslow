@@ -805,6 +805,8 @@ fn main() -> anyhow::Result<()> {
         Some("vocab-reload") => maslow::vocab::reload(std::path::Path::new(".")),
         Some("mixed") => maslow::mixed::run(std::path::Path::new(".")),
         Some("mixed-reload") => maslow::mixed::reload(std::path::Path::new(".")),
+        Some("adapt") => maslow::adapt::run(std::path::Path::new(".")),
+        Some("adapt-reload") => maslow::adapt::reload(std::path::Path::new(".")),
         Some("scarcity") => maslow::scarcity::run(std::path::Path::new(".")),
         Some("session") => maslow::session::run(std::path::Path::new(".")),
         Some("acquire") => maslow::acquire::run(std::path::Path::new(".")),
