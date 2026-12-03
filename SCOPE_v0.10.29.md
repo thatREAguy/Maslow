@@ -54,6 +54,23 @@ The ledger was written before that failure was checked, so those four wrong read
 
 ## Correction
 
-The measured confidence above did not include the operation peak. That peak is the one that distinguishes an assertion from a negation or a question. The minimum now includes it. A unit test holds a 0.40 operation peak against four 0.99 field peaks and checks that the confidence is 0.40, below the 0.90 admission line. This has not been run against the trained reader. It does not explain the context misses.
+The measured confidence above did not include the operation peak. That peak is the one that distinguishes an assertion from a negation or a question. The minimum now includes it. A unit test holds a 0.40 operation peak against four 0.99 field peaks and checks that the confidence is 0.40, below the 0.90 admission line. It does not explain the context misses.
+
+## Measured again
+
+Live run after `5520abb`, with the operation peak included. 113 library tests, 2 restart tests, 12 allocation tests, and the scale test passed. The command did not pass. The reader file was not replaced. Reload was not claimed.
+
+The twenty predictions were the same. Entity 19/20, context 9/20, relation 6/20, outcome 10/20, exact 1/20. The exact reading stayed at 0.728 and was withheld. Loads 20. Unloads 20. Forwards 40. Structural answers while the reader was loaded: 0.
+
+Admission changed by one. `daylight sky is not gray` fell from 0.979 to 0.891, so it was withheld. The prediction was still `sky|night|is not|gray` against `sky|day|is not|gray`. Three wrong readings remained at or above 0.90:
+
+| Sentence | Predicted | Expected | Confidence |
+|---|---|---|---|
+| snow is not green during daylight | snow, clouds, is not, green | snow, day, is not, green | 0.995 |
+| daylight grass is not blue | grass, night, is not, blue | grass, day, is not, blue | 0.981 |
+| the daylight snow is white | snow, night, is not, white | snow, day, is, white | 0.968 |
+
+Withheld 17. Admitted 3. False admissions 3. The operation peak blocked one confident context error. It did not change a field, and it did not stop the other three. Six of the twenty sentences are still cut at 32 bytes before the reader sees them.
+
 
 
