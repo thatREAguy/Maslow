@@ -369,9 +369,25 @@ Reload without the checkpoint said `quark is hot at dawn`, refused `v00000`, kep
 
 The 18/100 score requires the readout's mode and polarity together with the registered words. Those words were looked up, not predicted. The pass did not require the score. The harness confirmed the 82 misses as well, so a wrong reading is now replayed without the reader. The cost drop is for those exact sentences. The 20 unconfirmed questions did not inherit it. Nothing is promoted.
 
-## Revise, not yet scored
+## Revise, measured
 
-`revise` asks for 100 unfamiliar sentences, balanced across question, assertion, positive, and negative. A reading that does not match is not confirmed. A supplied correction replaces it, and only then can two witnesses retain it. Exact replay of a retained correction does not open the reader. Equivalent sentences with other names, contexts, and positions are counted separately and are not corrected. Nothing is promoted yet.
+`revise` did not add neural parameters and did not store a neural fact. Seed 9101 was the only readout. The harness supplied every correction. It did not discover one.
+
+| Check | Result |
+|---|---|
+| Probes | 100. Question 50, assertion 50, positive 50, negative 50 |
+| Structural regression | Recall held, contradiction held, a missing fact stayed missing |
+| First pass | 100 opens, 200 forwards, grammar 45/100 |
+| Shared budget | 401,000 to 1,000. The next open was refused before load |
+| Uncorrected misses made consistent | 0 |
+| Corrections supplied | 55. All 100 retained |
+| Exact replay | 100, with 0 second opens |
+| Equivalent sentences | 40/40 still neural. None were corrected |
+
+Reload without the checkpoint replayed 100/100, kept the 55 revisions, refused the contradicted fact, and left an unseen equivalent sentence neural.
+
+The 45/100 score is the readout's mode and polarity together with words that were looked up. The 55 misses were replaced by the probe label, not by another reading. Replay then says that label. It does not say that the reader changed its mind. The 40 equivalents did not inherit the correction, so the cost drop is for those exact sentences. Nothing is promoted.
+
 
 
 
