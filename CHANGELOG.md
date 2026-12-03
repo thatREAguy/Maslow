@@ -7,6 +7,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+## v0.10.30 — 2026-12-03
+
+The v0.10.29 field score is the semantic baseline: entity 19/20, context 9/20, relation 6/20, outcome 10/20, exact 1/20, three false admissions. The next candidates change one variable at a time, starting with linguistic exposure. The reader, the window, and the structural system stay as they are. This lock is not an implementation. This is not a 99.4% result.
+
 ## v0.10.29 — 2026-12-03
 
 Field scores are printed for every paraphrase. Admission uses a fixed 0.90 confidence and does not see the expected answer. The first live run admitted four wrong readings. After the operation peak was included, the same predictions were withheld in 17 cases and admitted in 3, all still wrong. The command did not pass. This is not a 99.4% result.

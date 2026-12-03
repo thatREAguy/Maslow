@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.29 field-score harness. Admission is a fixed 0.90 confidence and does not see the answer key. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.29 field-score baseline, locked forward as v0.10.30. Entity 19/20, context 9/20, relation 6/20, outcome 10/20, exact 1/20. Three confident readings were wrong. The next variable is linguistic exposure, not a new structural system. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
