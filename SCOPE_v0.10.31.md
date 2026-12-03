@@ -491,7 +491,24 @@ The reader stayed closed. `open_reader` is still outside this command. A flat ti
 
 The printed neural line is mode and polarity only. It does not score entity, context, or outcome. All three lines said `question/negative`, which is the supplied grammar, and that match was not a pass condition. The frame exists because three supplied corrections shared a shape. The reader did not derive it.
 
-apply still walks every pattern. One pattern cannot show that many grammatical shapes stay cheap. Nothing is promoted.
+That run walked 1 pattern. One pattern cannot show that many grammatical shapes stay cheap. Nothing is promoted.
+
+## Shape, not yet measured on the training machine
+
+`cycle` passed a complete interpretation into `accept`. It did not store the reader's entity, context, or outcome, and it did not revise them. The three printed lines happened to be `question/negative`, so the run also did not show a wrong neural reading being corrected.
+
+`shape` stores the reader's mode, polarity, entity, context, and outcome first. Relation is not a field of that readout, so the correction supplies it. If the five neural fields match the correction, two witnesses confirm them. If they differ, the stored fields are replaced and the original mode and polarity stay visible as the proposal. A withheld sentence is proposed and not witnessed. Revoking one witness drops a three-exposure frame. An injected wrong polarity is corrected even when the live reader happens to be right. That injection is not a neural result.
+
+Matching looks up the grammatical shape. The lookup bucket is the patterns that share that shape. It is not the catalog. The shapes in the bands are generated from ten function words in three positions, with and without `not`. They are distinct frames. They are not discovered grammar.
+
+| Band | Patterns | Exposures | What has to hold |
+|---|---|---|---|
+| 10 | 10 | 100 | Bucket 1. An unseen `e7` fills the frame |
+| 100 | 100 | 1,000 | Same binding. The catalog is 100 |
+| 1,000 | 1,000 | 10,000 | Same binding. The catalog is 1,000 |
+
+Half of those exposures are proposed correctly and half are proposed with the wrong entity and polarity. The wrong proposal must not remain the consistent fields. Reload uses no reader. The leading reader is not replaced.
+
 
 
 

@@ -818,6 +818,8 @@ fn main() -> anyhow::Result<()> {
         Some("tally") => maslow::tally::run(std::path::Path::new(".")),
         Some("cycle") => maslow::cycle::run(std::path::Path::new(".")),
         Some("cycle-reload") => maslow::cycle::reload(std::path::Path::new(".")),
+        Some("shape") => maslow::shape::run(std::path::Path::new(".")),
+        Some("shape-reload") => maslow::shape::reload(std::path::Path::new(".")),
         Some("scarcity") => maslow::scarcity::run(std::path::Path::new(".")),
         Some("session") => maslow::session::run(std::path::Path::new(".")),
         Some("acquire") => maslow::acquire::run(std::path::Path::new(".")),

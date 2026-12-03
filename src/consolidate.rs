@@ -412,15 +412,22 @@ struct Group {
 /// Patterns kept from the exposures that currently support them.
 /// A changed exposure touches its own signature. The other signatures stay.
 /// Distinct role counts are kept with the group. Admission does not rescan its members.
+/// A query looks up the grammatical shape. It does not walk the catalog.
 pub(crate) struct Index {
     groups: BTreeMap<String, Group>,
     placed: BTreeMap<String, String>,
-    patterns: Vec<Pattern>,
+    by_shape: BTreeMap<String, Vec<Pattern>>,
+    key_shape: BTreeMap<String, String>,
 }
 
 impl Index {
     pub(crate) fn from_ground(ground: &Ground) -> Self {
-        let mut index = Self { groups: BTreeMap::new(), placed: BTreeMap::new(), patterns: Vec::new() };
+        let mut index = Self {
+            groups: BTreeMap::new(),
+            placed: BTreeMap::new(),
+            by_shape: BTreeMap::new(),
+            key_shape: BTreeMap::new(),
+        };
         index.sync(ground);
         index
     }
@@ -490,11 +497,16 @@ impl Index {
     }
 
     pub(crate) fn len(&self) -> usize {
-        self.patterns.len()
+        self.by_shape.values().map(|bucket| bucket.len()).sum()
     }
 
     pub(crate) fn rows(&self) -> Vec<(String, usize)> {
-        let mut rows: Vec<(String, usize)> = self.patterns.iter().map(|pattern| (pattern.key.clone(), pattern.support)).collect();
+        let mut rows = Vec::new();
+        for bucket in self.by_shape.values() {
+            for pattern in bucket {
+                rows.push((pattern.key.clone(), pattern.support));
+            }
+        }
         rows.sort();
         rows
     }
@@ -514,24 +526,48 @@ impl Index {
         })
     }
 
+    /// How many patterns share this sentence's grammatical shape. The catalog is not walked.
+    pub(crate) fn bucket(&self, ground: &Ground, sentence: &str) -> usize {
+        self.by_shape.get(&sentence_shape(ground, sentence)).map(|bucket| bucket.len()).unwrap_or(0)
+    }
+
     pub(crate) fn apply(&self, ground: &Ground, sentence: &str) -> DerivedApply {
-        project(apply(ground, &self.patterns, sentence))
+        match self.by_shape.get(&sentence_shape(ground, sentence)) {
+            Some(bucket) => project(apply(ground, bucket, sentence)),
+            None => DerivedApply::None,
+        }
     }
 
     fn refresh(&mut self, key: &str) {
-        self.patterns.retain(|pattern| pattern.key != key);
+        self.remove_pattern(key);
         let Some(group) = self.groups.get(key) else { return };
         if group.members.len() < SUPPORT || !group_varies(group) {
             return;
         }
-        self.patterns.push(Pattern {
+        let pattern = Pattern {
             key: key.to_string(),
             parts: group.parts.clone(),
             mode: group.mode.clone(),
             polarity: group.polarity.clone(),
             relation: group.relation.clone(),
             support: group.members.len(),
-        });
+        };
+        let shape = pattern_shape(&pattern.parts);
+        self.key_shape.insert(key.to_string(), shape.clone());
+        self.by_shape.entry(shape).or_default().push(pattern);
+    }
+
+    fn remove_pattern(&mut self, key: &str) {
+        let Some(shape) = self.key_shape.remove(key) else { return };
+        let empty = if let Some(bucket) = self.by_shape.get_mut(&shape) {
+            bucket.retain(|pattern| pattern.key != key);
+            bucket.is_empty()
+        } else {
+            false
+        };
+        if empty {
+            self.by_shape.remove(&shape);
+        }
     }
 }
 
@@ -553,6 +589,23 @@ fn drop_count(counts: &mut BTreeMap<String, usize>, word: &str) {
     if *count == 0 {
         counts.remove(word);
     }
+}
+
+fn pattern_shape(parts: &[Part]) -> String {
+    parts.iter().map(part_key).collect::<Vec<_>>().join(" ")
+}
+
+fn sentence_shape(ground: &Ground, sentence: &str) -> String {
+    sentence
+        .split_whitespace()
+        .map(|token| match ground.word_kind(token) {
+            "entity" => "entity".to_string(),
+            "attribute" => "outcome".to_string(),
+            "context" => "context".to_string(),
+            _ => format!("f:{token}"),
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn project(applied: Apply) -> DerivedApply {

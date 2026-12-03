@@ -23,6 +23,7 @@ pub mod unify;
 pub mod pace;
 pub mod tally;
 pub mod cycle;
+pub mod shape;
 pub mod route;
 pub mod fieldscore;
 pub mod ladder;

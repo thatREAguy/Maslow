@@ -1,7 +1,7 @@
 //! v0.10.31 acquisition cycle.
 //! One turn tries structure first. A miss may open the reader if the gate allows it.
 //! A correction is supplied. It is not taken from the reader. A corrected sentence replays without another open.
-//! apply still walks every pattern. Pattern diversity is not this command.
+//! apply looks up one grammatical shape. It does not walk the catalog.
 
 use crate::compiler::trace_split;
 use crate::consolidate::Index;
@@ -35,7 +35,7 @@ pub fn run(dir: &Path) -> Result<()> {
     let mut gate = MaslowGate::new(1_000 + OPEN_COST * NEURAL.len() as u64);
     println!("=== CYCLE v0.10.31 ===");
     println!("Leading reader v0.9.4.7 parameters {LEADING_PARAMETERS}. Neural parameters added: 0. Seed {seed}.");
-    println!("One turn. Structure first. A correction is supplied, not discovered. apply walks every pattern.");
+    println!("One turn. Structure first. A correction is supplied, not discovered. apply looks up one shape.");
     let mut opens = 0u64;
     let mut forwards = 0u64;
     let mut held = true;
@@ -71,7 +71,7 @@ pub fn run(dir: &Path) -> Result<()> {
         }
     }
     println!("neural opens {opens} forwards {forwards}. neural facts stored before correction: {neural_stored}. patterns {}.", index.len());
-    println!("apply walked {} patterns. This is a scan, not an index by shape.", index.len());
+    println!("shape bucket {} catalog {}. This is a lookup, not a scan.", index.bucket(&ground, "is the coal not black"), index.len());
     let mut replay_opens = 0u64;
     for (sentence, _, _) in NEURAL {
         let again = turn(&mut gate, &ordinary, reader, &ground, &index, sentence)?;
@@ -133,10 +133,11 @@ pub fn reload(dir: &Path) -> Result<()> {
     let equivalent = unify::serve_with(&ground, &index, "is the coal not black");
     let frame = equivalent.path == "frame" && equivalent.entity == "coal" && equivalent.outcome == "black" && equivalent.decision == "missing";
     println!(
-        "known {} contradicted {} readings {}/3 equivalent frame {frame}. apply walked {} patterns.",
+        "known {} contradicted {} readings {}/3 equivalent frame {frame}. shape bucket {} catalog {}.",
         known.decision == "reconstructed" && known.surface == "lamp is hot at dawn",
         denied.decision == "refused",
         readings,
+        index.bucket(&ground, "is the coal not black"),
         index.len()
     );
     if known.surface != "lamp is hot at dawn" || denied.decision != "refused" || readings != NEURAL.len() || !frame {
