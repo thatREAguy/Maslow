@@ -21,5 +21,6 @@ pub mod route;
 pub mod fieldscore;
 pub mod ladder;
 pub mod ground;
+pub mod integrate;
 
 pub use gate::MaslowGate;

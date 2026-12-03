@@ -287,7 +287,12 @@ Strict reconstruction was 0/8 or 1/8. The one hit was the snow sentence. Questio
 | Existing negation pattern on `pine` | true |
 | Facts after two witnesses | 2 |
 
-`pine is warm` was recognized and not stored. One witness stayed withheld. The second witness was required before the sentence was said. The entity stayed `pine` because the sentence still began with `pine`, not because a neural state survived. Nothing is promoted.
+`pine is warm` was recognized and not stored. The entity stayed `pine` because the sentence still began with `pine`, not because a neural state survived. Nothing is promoted.
+
+## Integrate, not yet scored
+
+`integrate` does not train and does not add neural parameters. A known sentence, including one that starts with `the`, is answered from the structural names. A question is not a known construction, so only that construction may open the existing hierarchical readout. The readout may supply mode and polarity. The entity, attribute, and context come from the names in the sentence. `ember` is not read from the closed neural list. One hundred extra names do not change the reader. Hot and cold at dawn still use the existing contradiction rule. The lexicon is reloaded by `integrate-reload` without the checkpoint. The previous complete-reconstruction best on the same eight sentences was 1/8. A higher count is required. Nothing is promoted yet.
+
 
 
 

@@ -56,7 +56,7 @@ impl Ground {
     }
 
     pub fn name(&mut self, word: &str, kind: &str) -> &'static str {
-        if reserved(word) || word.contains(|ch: char| !ch.is_ascii_lowercase()) {
+        if reserved(word) || word.contains(|ch: char| !ch.is_ascii_lowercase() && !ch.is_ascii_digit()) {
             return "refused";
         }
         let (mine, other) = match kind {
@@ -76,7 +76,7 @@ impl Ground {
     }
 
     fn parse(&self, sentence: &str) -> Parsed {
-        let words: Vec<&str> = sentence.split_whitespace().collect();
+        let words = bare(sentence);
         let entity = |word: &str| self.entity.contains(word);
         let attribute = |word: &str| self.attribute.contains(word);
         let context = |word: &str| self.context.contains(word);
@@ -100,9 +100,97 @@ impl Ground {
             [e, "is", a, "at", c] if entity(e) && attribute(a) && !context(c) => Parsed::UnknownContext((*c).to_string()),
             [e, "is", a] if entity(e) && attribute(a) => skeleton(e, "", "is", a),
             [e, "is", a] if entity(e) && !attribute(a) => Parsed::UnknownAttribute((*a).to_string()),
-            [e, ..] if !entity(e) && !e.is_empty() => Parsed::UnknownWord((*e).to_string()),
+            [e, ..] if !entity(e) && !function_word(e) && !e.is_empty() => Parsed::UnknownWord((*e).to_string()),
             _ => Parsed::NotASentence,
         }
+    }
+
+    pub fn named_entities(&self) -> usize {
+        self.entity.len()
+    }
+
+    pub fn known_fields(&self, sentence: &str) -> Option<(String, String, String, String)> {
+        match self.parse(sentence) {
+            Parsed::Sentence(skeleton) if skeleton.relation != "query" => Some((skeleton.entity, skeleton.context, skeleton.relation, skeleton.outcome)),
+            _ => None,
+        }
+    }
+
+    pub fn lexical(&self, sentence: &str) -> (String, String, String, bool) {
+        let mut entity = String::new();
+        let mut context = String::new();
+        let mut outcome = String::new();
+        let mut complete = true;
+        for word in sentence.split_whitespace() {
+            if function_word(word) {
+                continue;
+            } else if self.entity.contains(word) && entity.is_empty() {
+                entity = word.to_string();
+            } else if self.attribute.contains(word) && outcome.is_empty() {
+                outcome = word.to_string();
+            } else if self.context.contains(word) && context.is_empty() {
+                context = word.to_string();
+            } else if self.entity.contains(word) || self.attribute.contains(word) || self.context.contains(word) {
+            } else {
+                complete = false;
+            }
+        }
+        (entity, context, outcome, complete)
+    }
+
+    pub fn save(&self, path: &Path) -> Result<()> {
+        let mut lines = Vec::new();
+        for word in &self.entity {
+            lines.push(format!("entity {word}"));
+        }
+        for word in &self.attribute {
+            lines.push(format!("attribute {word}"));
+        }
+        for word in &self.context {
+            lines.push(format!("context {word}"));
+        }
+        for fact in self.facts.values() {
+            let sources = fact.sources.iter().cloned().collect::<Vec<_>>().join(",");
+            lines.push(format!(
+                "fact {}|{}|{}|{}|{}|{sources}",
+                fact.skeleton.entity, fact.skeleton.context, fact.skeleton.relation, fact.skeleton.outcome, fact.standing
+            ));
+        }
+        std::fs::write(path, lines.join("\n")).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    pub fn load(path: &Path) -> Result<Self> {
+        let text = std::fs::read_to_string(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let mut ground = Self { entity: BTreeSet::new(), attribute: BTreeSet::new(), context: BTreeSet::new(), facts: BTreeMap::new() };
+        for line in text.lines() {
+            if line.is_empty() {
+                continue;
+            }
+            let Some((kind, rest)) = line.split_once(' ') else {
+                anyhow::bail!("the lexicon line is not a name");
+            };
+            match kind {
+                "entity" | "attribute" | "context" => {
+                    if ground.name(rest, kind) == "refused" {
+                        anyhow::bail!("the lexicon refused {rest}");
+                    }
+                }
+                "fact" => {
+                    let parts: Vec<&str> = rest.split('|').collect();
+                    if parts.len() != 6 {
+                        anyhow::bail!("the lexicon fact is incomplete");
+                    }
+                    let skeleton = Skeleton { entity: parts[0].into(), context: parts[1].into(), relation: parts[2].into(), outcome: parts[3].into() };
+                    let mut sources = BTreeSet::new();
+                    for source in parts[5].split(',').filter(|source| !source.is_empty()) {
+                        sources.insert(source.to_string());
+                    }
+                    ground.facts.insert(identity(&skeleton), Fact { skeleton, sources, standing: parts[4].into() });
+                }
+                _ => anyhow::bail!("the lexicon line is not a name"),
+            }
+        }
+        Ok(ground)
     }
 
     pub fn admit(&mut self, sentence: &str, source: &str) -> &'static str {
@@ -148,7 +236,19 @@ impl Ground {
 }
 
 fn reserved(word: &str) -> bool {
-    matches!(word, "" | "name" | "entity" | "attribute" | "context" | "is" | "not" | "at" | "what" | "and")
+    function_word(word) || matches!(word, "" | "name" | "entity" | "attribute" | "context")
+}
+
+fn function_word(word: &str) -> bool {
+    matches!(word, "a" | "the" | "is" | "not" | "at" | "by" | "during" | "when" | "if" | "of" | "in" | "on" | "and" | "what" | "with" | "how")
+}
+
+fn bare(sentence: &str) -> Vec<&str> {
+    let mut words: Vec<&str> = sentence.split_whitespace().collect();
+    if matches!(words.first().copied(), Some("the" | "a")) {
+        words.remove(0);
+    }
+    words
 }
 
 fn identity(skeleton: &Skeleton) -> String {

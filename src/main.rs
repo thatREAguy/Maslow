@@ -799,6 +799,8 @@ fn main() -> anyhow::Result<()> {
         Some("shift") => maslow::compiler::run_shift(std::path::Path::new(".")),
         Some("foundation") => maslow::foundation::run(std::path::Path::new(".")),
         Some("ground") => maslow::ground::run(std::path::Path::new(".")),
+        Some("integrate") => maslow::integrate::run(std::path::Path::new(".")),
+        Some("integrate-reload") => maslow::integrate::reload(std::path::Path::new(".")),
         Some("scarcity") => maslow::scarcity::run(std::path::Path::new(".")),
         Some("session") => maslow::session::run(std::path::Path::new(".")),
         Some("acquire") => maslow::acquire::run(std::path::Path::new(".")),
