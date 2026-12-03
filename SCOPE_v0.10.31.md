@@ -451,6 +451,28 @@ The insert time is only the new exposures at that step: 100, then 900, then 9,00
 
 Nothing is promoted.
 
+## Tally, not yet measured on the training machine
+
+`pace` inserted each exposure by recounting every member of its pattern. That recount is the quadratic cost. `tally` keeps a count of distinct entities, attributes, and contexts on the pattern and updates the count when an exposure is added or removed.
+
+The command uses one question pattern and 10,000 exposures. It does not open the reader. It does not call `open_reader`. A structural route, a correction, and a neural fallback are still three paths.
+
+| Check | What it holds |
+|---|---|
+| Bands | 100, then 1,000, then 10,000 exposures on that one pattern |
+| Index time | Only `observe`. Ledger naming and confirmation are timed apart |
+| Growth | `ratio pct` is this band's index time per exposure against the previous band. 100 is unchanged. Above 800 fails |
+| Rows | Every signature and its support, compared with a full rebuild. Not one sample binding |
+| Counters | A recount of the members matches the stored counts. The recount is the check, not the admission path |
+| Repeated entity | Two sentences for one entity. Removing the first keeps the pattern. Removing the second drops it |
+| Reader | Not opened. Neural parameters added: 0 |
+| Loop | Not integrated. `open_reader` remains outside this command |
+
+A flat index time on one pattern is not evidence that many different patterns stay cheap. That measurement is still ahead.
+
+A sandbox check, not the training machine, kept one pattern. Index time per exposure was 2,796 ns at 100, 2,955 ns at 1,000 (ratio 105), and 2,991 ns at 10,000 (ratio 101). Every signature and its support matched a full rebuild. The reader was not opened. The training-machine run is still `maslow tally`. Nothing is promoted.
+
+
 
 
 

@@ -404,10 +404,14 @@ struct Group {
     polarity: String,
     relation: String,
     members: BTreeMap<String, (String, String, String)>,
+    entities: BTreeMap<String, usize>,
+    outcomes: BTreeMap<String, usize>,
+    contexts: BTreeMap<String, usize>,
 }
 
 /// Patterns kept from the exposures that currently support them.
 /// A changed exposure touches its own signature. The other signatures stay.
+/// Distinct role counts are kept with the group. Admission does not rescan its members.
 pub(crate) struct Index {
     groups: BTreeMap<String, Group>,
     placed: BTreeMap<String, String>,
@@ -455,7 +459,13 @@ impl Index {
             polarity: exposure.polarity.clone(),
             relation: exposure.relation.clone(),
             members: BTreeMap::new(),
+            entities: BTreeMap::new(),
+            outcomes: BTreeMap::new(),
+            contexts: BTreeMap::new(),
         });
+        add_count(&mut group.entities, &member.0);
+        add_count(&mut group.outcomes, &member.1);
+        add_count(&mut group.contexts, &member.2);
         group.members.insert(exposure.sentence.clone(), member);
         self.placed.insert(exposure.sentence.clone(), key.clone());
         self.refresh(&key);
@@ -464,7 +474,11 @@ impl Index {
     pub(crate) fn retract(&mut self, sentence: &str) {
         let Some(key) = self.placed.remove(sentence) else { return };
         let empty = if let Some(group) = self.groups.get_mut(&key) {
-            group.members.remove(sentence);
+            if let Some(member) = group.members.remove(sentence) {
+                drop_count(&mut group.entities, &member.0);
+                drop_count(&mut group.outcomes, &member.1);
+                drop_count(&mut group.contexts, &member.2);
+            }
             group.members.is_empty()
         } else {
             false
@@ -477,6 +491,27 @@ impl Index {
 
     pub(crate) fn len(&self) -> usize {
         self.patterns.len()
+    }
+
+    pub(crate) fn rows(&self) -> Vec<(String, usize)> {
+        let mut rows: Vec<(String, usize)> = self.patterns.iter().map(|pattern| (pattern.key.clone(), pattern.support)).collect();
+        rows.sort();
+        rows
+    }
+
+    /// The kept counts equal a recount of the members. This walks the members once, for a check, not on admission.
+    pub(crate) fn counters_match(&self) -> bool {
+        self.groups.values().all(|group| {
+            let mut entities = BTreeMap::new();
+            let mut outcomes = BTreeMap::new();
+            let mut contexts = BTreeMap::new();
+            for (entity, outcome, context) in group.members.values() {
+                add_count(&mut entities, entity);
+                add_count(&mut outcomes, outcome);
+                add_count(&mut contexts, context);
+            }
+            entities == group.entities && outcomes == group.outcomes && contexts == group.contexts
+        })
     }
 
     pub(crate) fn apply(&self, ground: &Ground, sentence: &str) -> DerivedApply {
@@ -501,19 +536,23 @@ impl Index {
 }
 
 fn group_varies(group: &Group) -> bool {
-    let mut entities = BTreeSet::new();
-    let mut outcomes = BTreeSet::new();
-    let mut contexts = BTreeSet::new();
-    for (entity, outcome, context) in group.members.values() {
-        entities.insert(entity.as_str());
-        outcomes.insert(outcome.as_str());
-        contexts.insert(context.as_str());
-    }
-    let entity = group.parts.iter().filter(|part| matches!(part, Part::Entity)).count() == 1 && entities.len() >= 2;
-    let outcome = group.parts.iter().filter(|part| matches!(part, Part::Outcome)).count() == 1 && outcomes.len() >= 2;
+    let entity = group.parts.iter().filter(|part| matches!(part, Part::Entity)).count() == 1 && group.entities.len() >= 2;
+    let outcome = group.parts.iter().filter(|part| matches!(part, Part::Outcome)).count() == 1 && group.outcomes.len() >= 2;
     let context_slots = group.parts.iter().filter(|part| matches!(part, Part::Context)).count();
-    let context = context_slots == 0 || (context_slots == 1 && contexts.len() >= 2);
+    let context = context_slots == 0 || (context_slots == 1 && group.contexts.len() >= 2);
     entity && outcome && context
+}
+
+fn add_count(counts: &mut BTreeMap<String, usize>, word: &str) {
+    *counts.entry(word.to_string()).or_insert(0) += 1;
+}
+
+fn drop_count(counts: &mut BTreeMap<String, usize>, word: &str) {
+    let Some(count) = counts.get_mut(word) else { return };
+    *count -= 1;
+    if *count == 0 {
+        counts.remove(word);
+    }
 }
 
 fn project(applied: Apply) -> DerivedApply {
@@ -704,5 +743,35 @@ mod tests {
         index.retract(samples[1].0);
         assert!(matches!(index.apply(&ground, "is the lamp not red"), DerivedApply::None));
         assert_eq!(index.len(), Index::from_ground(&ground).len());
+    }
+
+    #[test]
+    fn a_repeated_entity_stays_counted_until_its_last_exposure_is_removed() {
+        let mut ground = Ground::new();
+        named(&mut ground);
+        let samples = [
+            ("is the sky not blue", "sky", "blue"),
+            ("is the sky not gray", "sky", "gray"),
+            ("is the coal not black", "coal", "black"),
+            ("is the coal not white", "coal", "white"),
+        ];
+        let mut index = Index::from_ground(&ground);
+        for (sentence, entity, outcome) in samples {
+            ground.propose_reading(sentence, "question", "negative", entity, "", "query", outcome);
+            ground.validate_reading(sentence, "question", "negative", entity, "", "query", outcome, "north");
+            ground.validate_reading(sentence, "question", "negative", entity, "", "query", outcome, "south");
+            let exposure = ground.consistent_exposures().into_iter().find(|item| item.sentence == sentence).unwrap();
+            index.observe(&exposure);
+        }
+        assert!(index.counters_match());
+        assert_eq!(index.rows(), Index::from_ground(&ground).rows());
+        assert!(matches!(index.apply(&ground, "is the lamp not red"), DerivedApply::One(_)));
+        index.retract(samples[0].0);
+        assert!(index.counters_match());
+        assert!(matches!(index.apply(&ground, "is the lamp not red"), DerivedApply::One(_)));
+        index.retract(samples[1].0);
+        assert!(index.counters_match());
+        assert!(matches!(index.apply(&ground, "is the lamp not red"), DerivedApply::None));
+        assert!(index.rows().is_empty());
     }
 }
