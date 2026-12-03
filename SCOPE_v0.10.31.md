@@ -493,21 +493,35 @@ The printed neural line is mode and polarity only. It does not score entity, con
 
 That run walked 1 pattern. One pattern cannot show that many grammatical shapes stay cheap. Nothing is promoted.
 
-## Shape, not yet measured on the training machine
+## Shape, measured
 
-`cycle` passed a complete interpretation into `accept`. It did not store the reader's entity, context, or outcome, and it did not revise them. The three printed lines happened to be `question/negative`, so the run also did not show a wrong neural reading being corrected.
+130 tests passed. `shape` stored the reader's mode, polarity, entity, context, and outcome before any correction. Relation is not a field of that readout, so the correction supplies it. None of the three live proposals matched. All three were corrected. The injected polarity flip is not a neural result. A withheld proposal stayed unverified. One revoked witness dropped the frame. The next open was refused before the checkpoint loaded. Reload used no reader.
 
-`shape` stores the reader's mode, polarity, entity, context, and outcome first. Relation is not a field of that readout, so the correction supplies it. If the five neural fields match the correction, two witnesses confirm them. If they differ, the stored fields are replaced and the original mode and polarity stay visible as the proposal. A withheld sentence is proposed and not witnessed. Revoking one witness drops a three-exposure frame. An injected wrong polarity is corrected even when the live reader happens to be right. That injection is not a neural result.
+| Check | Result |
+|---|---|
+| Known, contradiction, missing | Structural |
+| Injected | Proposed positive. Kept negative. Not a reader result |
+| `is the lamp not hot` | Proposed question/negative, sky, day, none. Supplied lamp, hot. Corrected |
+| `is the pine not warm` | Proposed question/negative, grass, night, white. Supplied pine, warm. Corrected |
+| `is the ember not red` | Proposed question/negative, sun, day, white. Supplied ember, red. Corrected |
+| Neural totals | Opens 4. Forwards 8. Confirmed 0. Corrected 3 |
+| Withheld | `during the coal is not black` proposed assertion/positive, sun, none. Unverified |
+| Frame | Present after the three corrections. Gone after one witness was revoked |
+| Budget | Next open refused before load. Model opened: false |
+| 10 patterns | 100 new exposures in 1,253 µs. Query 2,303 ns. Bucket 1. Catalog 10. Confirmed 50. Corrected 50 |
+| 100 patterns | 900 new exposures in 9,936 µs. Query 2,171 ns. Ratio 94. Bucket 1. Catalog 100. Confirmed 450. Corrected 450 |
+| 1,000 patterns | 9,000 new exposures in 107,886 µs. Query 2,191 ns. Ratio 100. Bucket 1. Catalog 1,000. Confirmed 4,500. Corrected 4,500 |
+| Scale revision | The odd exposure kept the corrected entity. One revoked exposure left the pattern in place |
+| Ledger | 1,196,069 bytes |
+| Memory | Peak RSS 31,322,112 bytes. That is the process high-water mark, not the pattern list |
+| Reload | Known, contradicted, injected, withheld, and revoked held. Bucket 1. Catalog 1,000. Checkpoint loaded: false. Neural opens 0 |
 
-Matching looks up the grammatical shape. The lookup bucket is the patterns that share that shape. It is not the catalog. The shapes in the bands are generated from ten function words in three positions, with and without `not`. They are distinct frames. They are not discovered grammar.
+The confirmed and corrected counts on each band are the exposures added in that band, not a second pass over the earlier bands. Together they are 5,000 confirmed and 5,000 corrected. Those proposals were written by the harness. They are not neural readings.
 
-| Band | Patterns | Exposures | What has to hold |
-|---|---|---|---|
-| 10 | 10 | 100 | Bucket 1. An unseen `e7` fills the frame |
-| 100 | 100 | 1,000 | Same binding. The catalog is 100 |
-| 1,000 | 1,000 | 10,000 | Same binding. The catalog is 1,000 |
+Index time per new exposure stayed near 12 µs. Query time stayed near 2.2 µs while the catalog grew from 10 to 1,000. The ratio near 100 says the lookup did not start walking the catalog. The shapes are ten function words in three positions, with and without `not`. They are distinct frames. They are not discovered grammar.
 
-Half of those exposures are proposed correctly and half are proposed with the wrong entity and polarity. The wrong proposal must not remain the consistent fields. Reload uses no reader. The leading reader is not replaced.
+Mode and polarity matched the supplied question on all three live sentences. The content did not. Sky, grass, and sun were not lamp, pine, and ember. None is not hot. Nothing is promoted.
+
 
 
 
