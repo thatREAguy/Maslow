@@ -31,4 +31,22 @@ The totals for the 64-byte window match the 32-byte exposure run. A few individu
 
 Twenty steps is a probe. It is not a new reader, and it is not a reason to add parameters. The 24 missing questions were not part of this run.
 
-The next live command is `polarity`. It continues from `maslow_v1030b_exposure.safetensors` for 20 steps on 12 assertion and negation pairs. The window stays 32. The parameter count stays 70,235. It does not open the leading checkpoint. It has not been scored.
+The next live command is `polarity`. It continues from `maslow_v1030b_exposure.safetensors` for 20 steps on 12 assertion and negation pairs. The window stays 32. The parameter count stays 70,235. It does not open the leading checkpoint.
+
+## Polarity, measured
+
+The exposure file was unchanged. The leading checkpoint was not opened.
+
+| Check | Exposure | Polarity |
+|---|---|---|
+| Entity | 19/20 | 17/20 |
+| Context | 20/20 | 19/20 |
+| Relation | 8/20 | 7/20 |
+| Outcome | 11/20 | 11/20 |
+| Exact | 3/20 | 4/20 |
+| Admitted | 0 | 0 |
+| False admissions | 0 | 0 |
+| Parameters | 70235 | 70235 |
+
+The extra exact reading is a negation. The assertion that had been exact, `grass looks green during the day`, became `is not`. Relation went down. Context and entity each lost a point. One wrong reading reached 0.935 and was still withheld, because its outcome was `none` and an empty outcome is not a mapped fact. The pairs taught negation strongly enough to damage the exposure result. This is not a promotion.
+

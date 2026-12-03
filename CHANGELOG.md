@@ -11,7 +11,7 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 ## v0.10.31 — 2026-12-03
 
-Twenty continuation steps on a side file moved context from 9/20 to 20/20. Exact went from 1/20 to 3/20. Relation stayed at 8/20 and outcome at 11/20. The 64-byte window matched those totals and added no parameters. False admissions fell from 3 to 0 because nothing reached 0.90. `capacity` stayed closed. `polarity` continues from that exposure file for 20 steps and does not open the leading reader. This is not a 99.4% result.
+Twenty continuation steps on a side file moved context from 9/20 to 20/20. Exact went from 1/20 to 3/20. Relation stayed at 8/20 and outcome at 11/20. The 64-byte window matched those totals and added no parameters. False admissions fell from 3 to 0 because nothing reached 0.90. `capacity` stayed closed. A further 20 steps of assertion and negation pairs raised exact to 4/20 and dropped relation to 7/20, context to 19/20, and entity to 17/20. The exposure file and the leading reader were not replaced. This is not a 99.4% result.
 
 ## v0.10.30 — 2026-12-03
 
