@@ -1,8 +1,8 @@
 # Maslow v0.10.31 — Candidate suites
 
-**Status:** suites built, not scored. The v0.10.30 field score remains the control. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. No candidate is promoted. This is not a 99.4% result.
+**Status:** scored, not promoted. The v0.10.30 field score remains the control. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. No candidate is promoted. This is not a 99.4% result.
 
-The control command is still `maslow.exe fieldscore`. These commands write a side file and do not replace that control.
+The control command is still `maslow.exe fieldscore`. These commands wrote side files and did not replace that control.
 
 | Command | Variable | Held fixed |
 |---|---|---|
@@ -10,6 +10,23 @@ The control command is still `maslow.exe fieldscore`. These commands write a sid
 | `window` | The same sentences and the same 20 steps, with a 64-byte window | 70,235 parameters, structural system. Positions past 32 reuse the last position. No new weights. |
 | `capacity` | Nothing is trained | Opens only as a report. A larger model is not constructed. |
 
-The added sentences are not the 20 scored paraphrases. Two of them are longer than 32 bytes, so the window run can see a cue the exposure run cuts off. Admission stays at 0.90 and still does not see the answer. A higher count is not a promotion.
+The added sentences are not the 20 scored paraphrases. They are new strings in the same pattern family. Two of them are longer than 32 bytes. Admission stays at 0.90 and still does not see the answer. A higher count is not a promotion.
 
-The 24 missing questions remain outside these suites.
+## Measured on the training machine
+
+Both candidates started from the locked checkpoint and ran 20 steps. The source file was unchanged. `capacity` stayed closed.
+
+| Check | Control | Exposure, window 32 | Window, 64 bytes |
+|---|---|---|---|
+| Entity | 19/20 | 19/20 | 19/20 |
+| Context | 9/20 | 20/20 | 20/20 |
+| Relation | 6/20 | 8/20 | 8/20 |
+| Outcome | 10/20 | 11/20 | 11/20 |
+| Exact | 1/20 | 3/20 | 3/20 |
+| Admitted | 3 | 0 | 0 |
+| False admissions | 3 | 0 | 0 |
+| Parameters | 70235 | 70235 | 70235 |
+
+The totals for the 64-byte window match the 32-byte exposure run. A few individual predictions differ. The extra bytes did not raise a field total. Context is the field that moved. Relation and outcome did not. The three exact readings were withheld because none reached 0.90. The control's one exact reading was not one of those three. Zero false admissions is the threshold withholding every reading, not a proof that the confident readings are the correct ones.
+
+Twenty steps is a probe. It is not a new reader, and it is not a reason to add parameters. The 24 missing questions were not part of this run.

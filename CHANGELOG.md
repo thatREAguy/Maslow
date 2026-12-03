@@ -9,7 +9,7 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 ## v0.10.31 — 2026-12-03
 
-Three side suites are available. `exposure` adds sentences at 32 bytes. `window` uses the same sentences at 64 bytes without adding parameters. `capacity` does not construct a larger reader. The reproduced field score remains the control. This is not a 99.4% result.
+Twenty continuation steps on a side file moved context from 9/20 to 20/20. Exact went from 1/20 to 3/20. Relation stayed at 8/20 and outcome at 11/20. The 64-byte window matched those totals and added no parameters. False admissions fell from 3 to 0 because nothing reached 0.90. `capacity` stayed closed. The locked reader was not replaced. This is not a 99.4% result.
 
 ## v0.10.30 — 2026-12-03
 
