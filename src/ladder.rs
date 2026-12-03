@@ -17,6 +17,8 @@ const EXPOSURE_FILE: &str = "maslow_v1030b_exposure.safetensors";
 const WINDOW_FILE: &str = "maslow_v1030c_window.safetensors";
 const EXPOSURE_REPORT: &str = "maslow_v1030_exposure_report.txt";
 const WINDOW_REPORT: &str = "maslow_v1030_window_report.txt";
+const POLARITY_FILE: &str = "maslow_v1030b_polarity.safetensors";
+const POLARITY_REPORT: &str = "maslow_v1030_polarity_report.txt";
 
 pub fn drills() -> Vec<Drill> {
     vec![
@@ -44,6 +46,31 @@ pub fn run_exposure(dir: &Path) -> Result<()> {
 
 pub fn run_window(dir: &Path) -> Result<()> {
     run_candidate(dir, "WINDOW v0.10.31", WINDOW, WINDOW_FILE, WINDOW_REPORT)
+}
+
+pub fn run_polarity(dir: &Path) -> Result<()> {
+    let source = dir.join(EXPOSURE_FILE);
+    if !source.is_file() {
+        anyhow::bail!("the exposure side file is missing; run exposure first");
+    }
+    println!("=== POLARITY v0.10.31 ===");
+    println!("Continues from the exposure side file. Window 32. Steps {STEPS}. The leading file is not opened.");
+    let dest = dir.join(POLARITY_FILE);
+    let note = train_side(&source, &dest, &polarity(), STEPS, 32)?;
+    if note.parameters != LEADING_PARAMETERS || !note.source_unchanged || note.window != 32 {
+        anyhow::bail!("the polarity run changed the exposure file or the parameter count");
+    }
+    let score = score_paraphrases(&dest, 32)?;
+    let line = format!(
+        "exact {}/20 entity {}/20 context {}/20 relation {}/20 outcome {}/20 admitted {} false {} parameters {} window 32",
+        score.exact, score.entity, score.context, score.relation, score.outcome, score.admitted, score.false_admits, note.parameters
+    );
+    std::fs::write(dir.join(POLARITY_REPORT), &line)?;
+    println!("{line}");
+    println!("exposure file unchanged: true. promoted: false.");
+    println!("PASS: the polarity suite held. A score is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
 }
 
 pub fn run_capacity(dir: &Path) -> Result<()> {
@@ -139,6 +166,23 @@ fn drill(sentence: &'static str, op: u32, entity: u32, ctx: u32, value: u32, ent
     Drill { sentence, target: [op, entity, 0, ctx, value], entity: entity_word, context_word, value_word }
 }
 
+fn polarity() -> Vec<Drill> {
+    vec![
+        drill("sky is blue by day", 0, 0, 0, 0, "sky", "day", "blue"),
+        drill("sky is not blue by day", 2, 0, 0, 0, "sky", "day", "blue"),
+        drill("grass is green by day", 0, 1, 0, 1, "grass", "day", "green"),
+        drill("grass is not green by day", 2, 1, 0, 1, "grass", "day", "green"),
+        drill("snow is white by day", 0, 2, 0, 2, "snow", "day", "white"),
+        drill("snow is not white by day", 2, 2, 0, 2, "snow", "day", "white"),
+        drill("sun is yellow by day", 0, 4, 0, 4, "sun", "day", "yellow"),
+        drill("sun is not yellow by day", 2, 4, 0, 4, "sun", "day", "yellow"),
+        drill("sky is dark by night", 0, 0, 1, 7, "sky", "night", "dark"),
+        drill("sky is not dark by night", 2, 0, 1, 7, "sky", "night", "dark"),
+        drill("overcast sky is gray", 0, 0, 2, 5, "sky", "overcast", "gray"),
+        drill("overcast sky is not gray", 2, 0, 2, 5, "sky", "overcast", "gray"),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::{drills, WINDOW};
@@ -159,6 +203,14 @@ mod tests {
         let long = added.iter().find(|drill| drill.sentence == "the grass looks green during daylight").unwrap();
         assert!(long.sentence.len() > 32);
         assert!(long.sentence.len() <= WINDOW);
+        let prior: Vec<&str> = added.iter().map(|drill| drill.sentence).collect();
+        let pairs = super::polarity();
+        assert_eq!(pairs.len(), 12);
+        for pair in &pairs {
+            assert!(pair.sentence.len() <= 32, "{}", pair.sentence);
+            assert!(!scored.contains(&pair.sentence), "{}", pair.sentence);
+            assert!(!prior.contains(&pair.sentence), "{}", pair.sentence);
+        }
     }
 
     #[test]

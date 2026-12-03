@@ -30,3 +30,5 @@ Both candidates started from the locked checkpoint and ran 20 steps. The source 
 The totals for the 64-byte window match the 32-byte exposure run. A few individual predictions differ. The extra bytes did not raise a field total. Context is the field that moved. Relation and outcome did not. The three exact readings were withheld because none reached 0.90. The control's one exact reading was not one of those three. Zero false admissions is the threshold withholding every reading, not a proof that the confident readings are the correct ones.
 
 Twenty steps is a probe. It is not a new reader, and it is not a reason to add parameters. The 24 missing questions were not part of this run.
+
+The next live command is `polarity`. It continues from `maslow_v1030b_exposure.safetensors` for 20 steps on 12 assertion and negation pairs. The window stays 32. The parameter count stays 70,235. It does not open the leading checkpoint. It has not been scored.
