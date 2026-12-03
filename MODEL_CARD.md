@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.31 ordinary probe, not promoted. A selective operation state scored 10/12 final operations against the frozen pool at 9/12. Its polarity score of 4/4 was supervised at the word `not`. Two of four questions finished uncertain. The leading reader was not increased. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.31 ordinary probe, not promoted. Selective-step is the temporal reference at 10/12 final operations. Its polarity score of 4/4 was supervised at the word `not`. Mode and polarity are now being tested as separate states. The leading reader was not increased. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:

@@ -597,6 +597,24 @@ impl TypedTransformer {
         Ok((operation_name(fields[0]), named(fields[1], &["sky", "grass", "snow", "coal", "sun"])))
     }
 
+    fn pooled_card(&self, hidden: &Tensor, lexical: &Tensor, lengths: &[usize]) -> candle_core::Result<(String, String, String)> {
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(hidden, role_q, lengths, self.op_apart)?;
+        let contextual = weights.matmul(hidden)?;
+        let lexical = weights.matmul(lexical)?;
+        let registers = Tensor::cat(
+            &[&contextual.narrow(1, 0, 1)?, &lexical.narrow(1, 1, 1)?, &contextual.narrow(1, 2, 1)?, &lexical.narrow(1, 3, 2)?],
+            1,
+        )?;
+        let columns = self.heads_from_registers(&registers)?;
+        let (fields, _) = self.head_choice(&columns)?;
+        Ok((
+            named(fields[1], &["sky", "grass", "snow", "coal", "sun"]),
+            named(fields[3], &["day", "night", "clouds", "sunset"]),
+            named(fields[4], &["blue", "green", "white", "black", "yellow", "gray", "orange", "dark", "none"]),
+        ))
+    }
+
     fn registers_from(&self, token_ids: &Tensor, hidden: &Tensor, lengths: &[usize], weights: &Tensor) -> candle_core::Result<Tensor> {
         let contextual = weights.matmul(hidden)?;
         if self.word_store {
@@ -1632,6 +1650,227 @@ impl GateRead {
             return Ok(());
         };
         opt.backward_step(&loss)
+    }
+}
+
+pub struct SplitNote {
+    pub extra_parameters: usize,
+    pub train_forwards: u64,
+    pub source_unchanged: bool,
+}
+
+pub struct SplitWord {
+    pub word: String,
+    pub mode: String,
+    pub mode_peak: f32,
+    pub mode_gate: f32,
+    pub polarity: String,
+    pub polarity_peak: f32,
+    pub polarity_gate: f32,
+    pub entity: String,
+    pub context: String,
+    pub outcome: String,
+}
+
+pub struct SplitTrace {
+    pub words: Vec<SplitWord>,
+    pub forwards: u64,
+}
+
+pub fn train_split(source: &Path, destinations: &[(u64, &Path)], rows: &[(String, Vec<(u32, u32)>)], steps: u32) -> Result<SplitNote> {
+    let before = std::fs::read(source)?;
+    let mut backbone = TypedTransformer::with_local(&Device::Cpu)?;
+    backbone.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if backbone.parameter_count() != crate::foundation::LEADING_PARAMETERS {
+        anyhow::bail!("the split backbone is not the locked reader");
+    }
+    let mut cells: Vec<SplitRead> = Vec::new();
+    for (seed, _) in destinations {
+        cells.push(SplitRead::new(*seed)?);
+    }
+    let extra = cells.first().map(SplitRead::parameters).unwrap_or(0);
+    if cells.iter().any(|cell| cell.parameters() != extra) {
+        anyhow::bail!("the split seeds do not have the same parameter budget");
+    }
+    let mut opts: Vec<AdamW> = cells.iter().map(|cell| cell.optimizer(LEARNING_RATE)).collect::<candle_core::Result<_>>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    for _ in 0..steps {
+        for (sentence, labels) in rows {
+            if sentence.len() > backbone.max_seq {
+                continue;
+            }
+            let (ids, _) = batch_token_ids(&[sentence.as_str()], backbone.max_seq).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let hidden = backbone.backbone(&ids).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let ends = word_ends(sentence);
+            if ends.len() != labels.len() {
+                anyhow::bail!("{sentence} has {} words and {} labels", ends.len(), labels.len());
+            }
+            for (index, cell) in cells.iter().enumerate() {
+                cell.learn(&hidden, &ends, labels, &mut opts[index]).map_err(|error| anyhow::anyhow!("{error}"))?;
+            }
+        }
+    }
+    let train_forwards = backbone.forward_count();
+    for (cell, (_, path)) in cells.iter().zip(destinations) {
+        cell.save(path)?;
+    }
+    drop(backbone);
+    let after = std::fs::read(source)?;
+    Ok(SplitNote { extra_parameters: extra, train_forwards, source_unchanged: before == after })
+}
+
+pub fn trace_split(backbone_path: &Path, readout: &Path, sentence: &str) -> Result<SplitTrace> {
+    let mut backbone = TypedTransformer::with_local(&Device::Cpu)?;
+    backbone.load_weights(backbone_path).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let cell = SplitRead::load(readout)?;
+    let (ids, _) = batch_token_ids(&[sentence], backbone.max_seq).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let hidden = backbone.backbone(&ids).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let lexical = backbone.local_content(&ids, &[sentence.len()]).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut mode_state = SplitRead::blank()?;
+    let mut polarity_state = SplitRead::blank()?;
+    let mut words = Vec::new();
+    for (word, end) in word_spans(sentence) {
+        let h = hidden.i((0, end - 1)).map_err(|error| anyhow::anyhow!("{error}"))?.detach();
+        let mode = cell.mode.step(&h, &mode_state).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let polarity = cell.polarity.step(&h, &polarity_state).map_err(|error| anyhow::anyhow!("{error}"))?;
+        mode_state = mode.0;
+        polarity_state = polarity.0;
+        let (entity, context, outcome) = backbone.pooled_card(&hidden.narrow(1, 0, end)?, &lexical.narrow(1, 0, end)?, &[end]).map_err(|error| anyhow::anyhow!("{error}"))?;
+        words.push(SplitWord {
+            word,
+            mode: split_name(mode.1, true),
+            mode_peak: mode.2,
+            mode_gate: mode.3,
+            polarity: split_name(polarity.1, false),
+            polarity_peak: polarity.2,
+            polarity_gate: polarity.3,
+            entity,
+            context,
+            outcome,
+        });
+    }
+    Ok(SplitTrace { words, forwards: backbone.forward_count() })
+}
+
+pub fn trace_saved_operation(backbone_path: &Path, readout: &Path, sentence: &str) -> Result<(Vec<String>, u64)> {
+    let mut backbone = TypedTransformer::with_local(&Device::Cpu)?;
+    backbone.load_weights(backbone_path).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let cell = GateRead::load(readout)?;
+    let (ids, _) = batch_token_ids(&[sentence], backbone.max_seq).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let hidden = backbone.backbone(&ids).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut state = GateRead::blank()?;
+    let mut names = Vec::new();
+    for (_, end) in word_spans(sentence) {
+        let h = hidden.i((0, end - 1)).map_err(|error| anyhow::anyhow!("{error}"))?.detach();
+        state = cell.mix(&h, &state, true).map_err(|error| anyhow::anyhow!("{error}"))?;
+        names.push(cell.name(&state).map_err(|error| anyhow::anyhow!("{error}"))?);
+    }
+    Ok((names, backbone.forward_count()))
+}
+
+fn split_name(id: u32, mode: bool) -> String {
+    match (mode, id) {
+        (true, 0) => "assertion",
+        (true, 1) => "question",
+        (false, 0) => "positive",
+        (false, 1) => "negative",
+        _ => "unresolved",
+    }
+    .to_string()
+}
+
+struct SplitRead {
+    varmap: VarMap,
+    mode: RoleGate,
+    polarity: RoleGate,
+}
+
+struct RoleGate {
+    from_h: Linear,
+    from_s: Linear,
+    gate: Linear,
+    head: Linear,
+}
+
+impl SplitRead {
+    fn new(seed: u64) -> Result<Self> {
+        let mut rng = StdRng::seed_from_u64(seed);
+        let mut varmap = VarMap::new();
+        let mode = RoleGate::bind(&mut varmap, "mode", &mut rng)?;
+        let polarity = RoleGate::bind(&mut varmap, "polarity", &mut rng)?;
+        Ok(Self { varmap, mode, polarity })
+    }
+
+    fn load(path: &Path) -> Result<Self> {
+        let mut readout = Self::new(0)?;
+        readout.varmap.load(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok(readout)
+    }
+
+    fn save(&self, path: &Path) -> Result<()> {
+        self.varmap.save(path).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    fn parameters(&self) -> usize {
+        self.varmap.all_vars().iter().map(|var| var.elem_count()).sum()
+    }
+
+    fn optimizer(&self, lr: f64) -> candle_core::Result<AdamW> {
+        AdamW::new_lr(self.varmap.all_vars(), lr)
+    }
+
+    fn blank() -> candle_core::Result<Tensor> {
+        Tensor::zeros((64,), DType::F32, &Device::Cpu)
+    }
+
+    fn learn(&self, hidden: &Tensor, ends: &[usize], labels: &[(u32, u32)], opt: &mut AdamW) -> candle_core::Result<()> {
+        let mut mode_state = Self::blank()?;
+        let mut polarity_state = Self::blank()?;
+        let mut loss: Option<Tensor> = None;
+        for (end, (mode, polarity)) in ends.iter().zip(labels) {
+            let h = hidden.i((0, *end - 1))?.detach();
+            mode_state = self.mode.step(&h, &mode_state)?.0;
+            polarity_state = self.polarity.step(&h, &polarity_state)?.0;
+            let mode_logits = self.mode.head.forward(&mode_state.unsqueeze(0)?)?;
+            let polarity_logits = self.polarity.head.forward(&polarity_state.unsqueeze(0)?)?;
+            let mode_target = Tensor::new(&[*mode], &Device::Cpu)?;
+            let polarity_target = Tensor::new(&[*polarity], &Device::Cpu)?;
+            let next = (candle_nn::loss::cross_entropy(&mode_logits, &mode_target)? + candle_nn::loss::cross_entropy(&polarity_logits, &polarity_target)?)?;
+            loss = Some(match loss {
+                None => next,
+                Some(previous) => (previous + next)?,
+            });
+        }
+        let Some(loss) = loss else {
+            return Ok(());
+        };
+        let mean = (loss / ends.len() as f64)?;
+        opt.backward_step(&mean)
+    }
+}
+
+impl RoleGate {
+    fn bind(varmap: &mut VarMap, prefix: &str, rng: &mut StdRng) -> Result<Self> {
+        Ok(Self {
+            from_h: seeded_linear(varmap, &format!("{prefix}.from_h"), 64, 64, rng)?,
+            from_s: seeded_linear(varmap, &format!("{prefix}.from_s"), 64, 64, rng)?,
+            gate: seeded_linear(varmap, &format!("{prefix}.gate"), 1, 128, rng)?,
+            head: seeded_linear(varmap, &format!("{prefix}.head"), 3, 64, rng)?,
+        })
+    }
+
+    fn step(&self, h: &Tensor, previous: &Tensor) -> candle_core::Result<(Tensor, u32, f32, f32)> {
+        let mixed = (self.from_h.forward(&h.unsqueeze(0)?)? + self.from_s.forward(&previous.unsqueeze(0)?)?)?;
+        let candidate = mixed.tanh()?.squeeze(0)?;
+        let joined = Tensor::cat(&[h, previous], 0)?.unsqueeze(0)?;
+        let gate = ops::sigmoid(&self.gate.forward(&joined)?)?.reshape((1,))?;
+        let broad = gate.broadcast_as(candidate.shape())?;
+        let state = (candidate.broadcast_mul(&broad)? + previous.broadcast_mul(&(1.0 - broad)?)?)?;
+        let logits = self.head.forward(&state.unsqueeze(0)?)?;
+        let id = logits.argmax(D::Minus1)?.squeeze(0)?.to_scalar::<u32>()?;
+        let probs = ops::softmax(&logits, D::Minus1)?;
+        let peak = probs.i((0, id as usize))?.to_scalar::<f32>()?;
+        let gate_value = gate.reshape(())?.to_scalar::<f32>()?;
+        Ok((state, id, peak, gate_value))
     }
 }
 

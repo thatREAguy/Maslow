@@ -236,6 +236,11 @@ Final operations: pooled 4/6, frontier 2/6, temporal 4/6. Polarity counted as su
 
 The strict polarity count hides the trace. On `the sun is not yellow by night`, the frontier said `is not` at `not` and said `is` at `yellow`. The pool said `query` at `not`, then `is not` from `yellow` through `night`, with the entity still sun. The temporal state said `is` at `not`, then `is not` from `yellow` through `night`, with the entity sky. On `the sun is yellow by night`, which has no `not`, the temporal state finished `is not`. The carried state did not keep polarity better than the pool, and it did not keep the entity at all. Nothing is promoted.
 
+## Next, not scored
+
+Selective-step is the temporal reference. It is not promoted and `split` does not train it again. Mode and polarity now have separate selective states, 17,288 parameters together, four seeds, and the same frozen 70,235 backbone. A prefix that the training rows do not agree on is labeled unresolved. The finished word keeps that sentence's own label. The loss is the mean across words, so a longer sentence does not weigh more. Sixteen held-out sentences include four negative questions that were not in training. The gate value is printed at every word. Admission remains 0.90 and does not read the answer. Dusk is outside the frozen context vocabulary and is counted apart. Nothing is promoted.
+
+
 
 
 

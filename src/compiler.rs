@@ -62,6 +62,9 @@ pub use typed::train_retention;
 pub use typed::trace_three;
 pub use typed::train_gates;
 pub use typed::trace_gates;
+pub use typed::train_split;
+pub use typed::trace_split;
+pub use typed::trace_saved_operation;
 pub use typed::RoleFocus;
 pub use typed::Drill;
 

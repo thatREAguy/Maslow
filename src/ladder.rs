@@ -4,7 +4,7 @@
 //! None of them replaces the locked checkpoint.
 
 use crate::acquire::find_checkpoint;
-use crate::compiler::{train_side, Drill, read_side, LocalModel, forced_operation, trace_sentence, base_labels, train_retention, trace_three, train_gates, trace_gates, operation_cue};
+use crate::compiler::{train_side, Drill, read_side, LocalModel, forced_operation, trace_sentence, base_labels, train_retention, trace_three, train_gates, trace_gates, operation_cue, train_split, trace_split, trace_saved_operation};
 use crate::foundation::LEADING_PARAMETERS;
 use crate::route::{self, Kind};
 use anyhow::Result;
@@ -768,6 +768,228 @@ fn select_eval() -> [(&'static str, &'static str, &'static str, &'static str); 1
     ]
 }
 
+const SPLIT_SEEDS: [u64; 4] = [9101, 9102, 9103, 9104];
+
+pub fn run_split(dir: &Path) -> Result<()> {
+    let source = dir.join(ORDINARY_FILE);
+    let reference = dir.join(SELECT_STEP);
+    if !source.is_file() {
+        anyhow::bail!("the ordinary side file is missing; run ordinary first");
+    }
+    if !reference.is_file() {
+        anyhow::bail!("the selective-step reference is missing; run select first");
+    }
+    let reference_before = std::fs::read(&reference)?;
+    let rows = split_targets(&select_rows());
+    let eval = split_eval();
+    for case in &eval {
+        if rows.iter().any(|(sentence, _)| sentence == case.sentence) {
+            anyhow::bail!("{} is in the training rows", case.sentence);
+        }
+    }
+    println!("=== SPLIT v0.10.31 ===");
+    println!("Selective-step stays the temporal reference and is not trained again. Mode and polarity have separate states. A shared prefix that disagrees is unresolved. The finished word keeps its own label. The loss is the mean across words. Negative questions are scored and were not trained. Admission is 0.90 and does not read the answer.");
+    let destinations: Vec<(u64, std::path::PathBuf)> = SPLIT_SEEDS.iter().map(|seed| (*seed, dir.join(format!("maslow_v1030b_split_{seed}.safetensors")))).collect();
+    let borrowed: Vec<(u64, &Path)> = destinations.iter().map(|(seed, path)| (*seed, path.as_path())).collect();
+    let started = std::time::Instant::now();
+    let note = train_split(&source, &borrowed, &rows, STEPS)?;
+    let train_us = started.elapsed().as_micros();
+    if !note.source_unchanged || std::fs::read(&reference)? != reference_before {
+        anyhow::bail!("split training changed a frozen file");
+    }
+    println!(
+        "extra parameters {} on each seed. train forwards {}. train us {train_us}. ordinary unchanged: true. reference unchanged: true.",
+        note.extra_parameters, note.train_forwards
+    );
+    let mut eval_forwards = 0u64;
+    let eval_started = std::time::Instant::now();
+    let mut scores = [Score::default(); 4];
+    for case in &eval {
+        let (reference_ops, forwards) = trace_saved_operation(&source, &reference, case.sentence)?;
+        eval_forwards += forwards;
+        let reference_final = reference_ops.last().map(String::as_str).unwrap_or("missing");
+        println!(
+            "{} reference {reference_final} expected {} {}",
+            case.sentence,
+            case.mode,
+            case.polarity
+        );
+        for (index, (seed, path)) in destinations.iter().enumerate() {
+            let trace = trace_split(&source, path, case.sentence)?;
+            if trace.forwards != 2 {
+                anyhow::bail!("{} seed {seed} used {} backbone passes", case.sentence, trace.forwards);
+            }
+            eval_forwards += trace.forwards;
+            for word in &trace.words {
+                println!(
+                    "  {seed} {} mode {} {:.3} gate {:.3} polarity {} {:.3} gate {:.3} entity {} context {} outcome {}",
+                    word.word, word.mode, word.mode_peak, word.mode_gate, word.polarity, word.polarity_peak, word.polarity_gate, word.entity, word.context, word.outcome
+                );
+                if word.word == "not" {
+                    scores[index].not_mode_gate += word.mode_gate;
+                    scores[index].not_polarity_gate += word.polarity_gate;
+                    scores[index].not_n += 1;
+                }
+                if word.word == "is" {
+                    scores[index].is_mode_gate += word.mode_gate;
+                    scores[index].is_polarity_gate += word.polarity_gate;
+                    scores[index].is_n += 1;
+                }
+            }
+            let Some(last) = trace.words.last() else { continue };
+            let mode_ok = last.mode == case.mode;
+            let polarity_ok = last.polarity == case.polarity;
+            if mode_ok {
+                scores[index].mode_hit += 1;
+            }
+            if polarity_ok {
+                scores[index].polarity_hit += 1;
+            }
+            if mode_ok && polarity_ok {
+                scores[index].grammar_hit += 1;
+            }
+            if case.composed {
+                scores[index].composed_n += 1;
+                if mode_ok && polarity_ok {
+                    scores[index].composed_hit += 1;
+                }
+            }
+            let context_known = case.context.map(|word| matches!(word, "day" | "night" | "clouds" | "sunset")).unwrap_or(true);
+            let context_ok = case.context.map(|word| last.context == word).unwrap_or(true);
+            if !context_known {
+                scores[index].outside += 1;
+            } else {
+                scores[index].full_n += 1;
+                if mode_ok && polarity_ok && last.entity == case.entity && last.outcome == case.outcome && context_ok {
+                    scores[index].full_hit += 1;
+                }
+            }
+            let confidence = last.mode_peak.min(last.polarity_peak);
+            let admitted = last.mode != "unresolved" && last.polarity != "unresolved" && confidence >= ADMIT_AT;
+            let full_correct = mode_ok && polarity_ok && context_known && last.entity == case.entity && last.outcome == case.outcome && context_ok;
+            if admitted && mode_ok && polarity_ok {
+                scores[index].grammar_admit_correct += 1;
+            } else if admitted {
+                scores[index].grammar_admit_false += 1;
+            }
+            if admitted && full_correct {
+                scores[index].full_admit_correct += 1;
+            } else if admitted {
+                scores[index].full_admit_false += 1;
+            }
+        }
+    }
+    let eval_us = eval_started.elapsed().as_micros();
+    for (index, (seed, _)) in destinations.iter().enumerate() {
+        let score = &scores[index];
+        println!(
+            "seed {seed} mode {}/{} polarity {}/{} grammar {}/{} composed {}/{} full {}/{} outside context {} grammar admitted {} false {} full admitted {} false {} gate at not mode {:.3} polarity {:.3} n {} gate at is mode {:.3} polarity {:.3} n {}",
+            score.mode_hit, eval.len(), score.polarity_hit, eval.len(), score.grammar_hit, eval.len(), score.composed_hit, score.composed_n, score.full_hit, score.full_n, score.outside, score.grammar_admit_correct, score.grammar_admit_false, score.full_admit_correct, score.full_admit_false, mean(score.not_mode_gate, score.not_n), mean(score.not_polarity_gate, score.not_n), score.not_n, mean(score.is_mode_gate, score.is_n), mean(score.is_polarity_gate, score.is_n), score.is_n
+        );
+    }
+    let peak = crate::measure::peak_rss_bytes().map(|bytes| bytes.to_string()).unwrap_or_else(|| "unavailable".into());
+    println!("eval forwards {eval_forwards}. eval us {eval_us}. peak rss {peak}. Peak rss is the process high-water mark, not the readout.");
+    if std::fs::read(&reference)? != reference_before {
+        anyhow::bail!("the selective-step reference changed after scoring");
+    }
+    println!("promoted: false.");
+    println!("PASS: the split read held. A separated state is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+#[derive(Clone, Copy, Default)]
+struct Score {
+    mode_hit: usize,
+    polarity_hit: usize,
+    grammar_hit: usize,
+    composed_hit: usize,
+    composed_n: usize,
+    full_hit: usize,
+    full_n: usize,
+    outside: usize,
+    grammar_admit_correct: usize,
+    grammar_admit_false: usize,
+    full_admit_correct: usize,
+    full_admit_false: usize,
+    not_mode_gate: f32,
+    not_polarity_gate: f32,
+    not_n: usize,
+    is_mode_gate: f32,
+    is_polarity_gate: f32,
+    is_n: usize,
+}
+
+fn mean(total: f32, count: usize) -> f32 {
+    if count == 0 { 0.0 } else { total / count as f32 }
+}
+
+fn split_targets(rows: &[(String, u32)]) -> Vec<(String, Vec<(u32, u32)>)> {
+    let pairs: Vec<(String, u32, u32)> = rows.iter().map(|(sentence, op)| {
+        let (mode, polarity) = match op {
+            1 => (1, 0),
+            2 => (0, 1),
+            _ => (0, 0),
+        };
+        (sentence.clone(), mode, polarity)
+    }).collect();
+    pairs.iter().map(|(sentence, mode, polarity)| {
+        let words: Vec<&str> = sentence.split_whitespace().collect();
+        let mut labels = Vec::new();
+        for count in 1..=words.len() {
+            if count == words.len() {
+                labels.push((*mode, *polarity));
+                continue;
+            }
+            let prefix = words[..count].join(" ");
+            let mut modes = Vec::new();
+            let mut polarities = Vec::new();
+            for (other, other_mode, other_polarity) in &pairs {
+                let other_words: Vec<&str> = other.split_whitespace().collect();
+                if other_words.len() >= count && other_words[..count].join(" ") == prefix {
+                    modes.push(*other_mode);
+                    polarities.push(*other_polarity);
+                }
+            }
+            let agreed_mode = if modes.is_empty() || !modes.windows(2).all(|pair| pair[0] == pair[1]) { 2 } else { modes[0] };
+            let agreed_polarity = if polarities.is_empty() || !polarities.windows(2).all(|pair| pair[0] == pair[1]) { 2 } else { polarities[0] };
+            labels.push((agreed_mode, agreed_polarity));
+        }
+        (sentence.clone(), labels)
+    }).collect()
+}
+
+struct SplitCase {
+    sentence: &'static str,
+    mode: &'static str,
+    polarity: &'static str,
+    entity: &'static str,
+    context: Option<&'static str>,
+    outcome: &'static str,
+    composed: bool,
+}
+
+fn split_eval() -> [SplitCase; 16] {
+    [
+        SplitCase { sentence: "the sun is yellow by night", mode: "assertion", polarity: "positive", entity: "sun", context: Some("night"), outcome: "yellow", composed: false },
+        SplitCase { sentence: "the grass is green at dusk", mode: "assertion", polarity: "positive", entity: "grass", context: Some("dusk"), outcome: "green", composed: false },
+        SplitCase { sentence: "the snow is white at night", mode: "assertion", polarity: "positive", entity: "snow", context: Some("night"), outcome: "white", composed: false },
+        SplitCase { sentence: "the coal is black", mode: "assertion", polarity: "positive", entity: "coal", context: None, outcome: "black", composed: false },
+        SplitCase { sentence: "the sun is not yellow by night", mode: "assertion", polarity: "negative", entity: "sun", context: Some("night"), outcome: "yellow", composed: false },
+        SplitCase { sentence: "the grass is not green at dusk", mode: "assertion", polarity: "negative", entity: "grass", context: Some("dusk"), outcome: "green", composed: false },
+        SplitCase { sentence: "the snow is not white at night", mode: "assertion", polarity: "negative", entity: "snow", context: Some("night"), outcome: "white", composed: false },
+        SplitCase { sentence: "the coal is not black", mode: "assertion", polarity: "negative", entity: "coal", context: None, outcome: "black", composed: false },
+        SplitCase { sentence: "is the sun yellow", mode: "question", polarity: "positive", entity: "sun", context: None, outcome: "yellow", composed: false },
+        SplitCase { sentence: "is the grass green", mode: "question", polarity: "positive", entity: "grass", context: None, outcome: "green", composed: false },
+        SplitCase { sentence: "is the snow white", mode: "question", polarity: "positive", entity: "snow", context: None, outcome: "white", composed: false },
+        SplitCase { sentence: "is the coal black", mode: "question", polarity: "positive", entity: "coal", context: None, outcome: "black", composed: false },
+        SplitCase { sentence: "is the sun not yellow", mode: "question", polarity: "negative", entity: "sun", context: None, outcome: "yellow", composed: true },
+        SplitCase { sentence: "is the grass not green", mode: "question", polarity: "negative", entity: "grass", context: None, outcome: "green", composed: true },
+        SplitCase { sentence: "is the snow not white", mode: "question", polarity: "negative", entity: "snow", context: None, outcome: "white", composed: true },
+        SplitCase { sentence: "is the coal not black", mode: "question", polarity: "negative", entity: "coal", context: None, outcome: "black", composed: true },
+    ]
+}
+
 pub fn run_attend(dir: &Path) -> Result<()> {
     println!("=== ATTEND v0.10.31 ===");
     println!("Role 0 is the operation word. Role 1 is the entity word. Nothing is trained.");
@@ -1152,6 +1374,18 @@ mod tests {
         let gates = crate::compiler::trace_gates(&source, &shared_final, &shared_step, &select_final, &select_step, "the coal is black").unwrap();
         assert_eq!(gates.forwards, 2);
         assert_eq!(gates.words, ["the", "coal", "is", "black"]);
+        let labels = super::split_targets(&[("sky is blue".to_string(), 0), ("sky is not blue".to_string(), 2)]);
+        assert_eq!(labels[0].1, vec![(0, 2), (0, 2), (0, 0)]);
+        assert_eq!(labels[1].1, vec![(0, 2), (0, 2), (0, 1), (0, 1)]);
+        let split = dir.join("split_9101.safetensors");
+        let note = crate::compiler::train_split(&source, &[(9101, split.as_path())], &[( "the sky is blue".to_string(), vec![(0, 2), (0, 2), (0, 0), (0, 0)] )], 1).unwrap();
+        assert!(note.source_unchanged);
+        assert_eq!(note.train_forwards, 1);
+        assert_eq!(note.extra_parameters, 17288);
+        let split_trace = crate::compiler::trace_split(&source, &split, "the coal is black").unwrap();
+        assert_eq!(split_trace.forwards, 2);
+        assert_eq!(split_trace.words.len(), 4);
+        assert_eq!(std::fs::read(&source).unwrap(), before);
         assert_eq!(std::fs::read(&source).unwrap(), before);
         assert_eq!(std::fs::read(&source).unwrap(), before);
         assert!(traced.iter().all(|step| ["is", "is not", "query", "unmapped"].contains(&step.pooled_op.as_str())));
