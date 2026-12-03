@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.31 replay probe, not promoted. Fresh exact 7/15 with two false admissions. The locked reader scores 3/15 on the same lines and admits four wrong negations. The entity role attends to the verb. A position continuation reached fresh exact 8/15, stored a dropped negation, and moved that pointer further onto the verb. Capacity was not increased. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.31 ordinary probe, not promoted. Familiar exact 9/20 with no false admissions. Natural exact 5/12. The entity role selected `sky` on an untrained ordinary sentence. Relation on that set stayed at 6/12. The irregular probe admitted one wrong color at 0.964. Capacity was not increased. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:

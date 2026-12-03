@@ -114,9 +114,25 @@ The position sentences raised fresh exact from 7/15 to 8/15 and familiar entity 
 
 The position file was read after training. It did not move role 1 onto the subject. On `blue stays on the day sky` the entity mass rose from 0.813 on `stays` to 0.849 on `stays`. On `grass keeps green by day` it rose from 0.606 on `keeps` to 0.680 on `keeps`. On `blue by day is the sky`, replay had selected `sky` at 0.443. The position file selected `is` at 0.431. On `day snow keeps not green`, the entity role stayed on `snow`, and the operation role moved from `green` to `keeps`. It still did not select `not`. Inverted order trained the pointer further onto the verb.
 
-## Next, not scored
+## Ordinary sentences, measured
 
-The second attention read is already done. `ordinary` does not repeat it and does not continue from the position file. It continues from the replay file for 20 steps at 32 bytes and 70,235 parameters. The new sentences are ordinary: `the sky is blue`, then the time, then the night contrast, then the negation, then `during the day the sky is blue`. The irregular 15 stay a separate score. Twelve other ordinary sentences are the language score. The replay file is not replaced.
+`ordinary` continued from the replay file for 20 steps. Window 32. 70,235 parameters. The operation cue stayed off. The position file was not the source. The replay file was unchanged.
+
+| Check | Replay, familiar 20 | Ordinary, familiar 20 | Ordinary, natural 12 | Ordinary, irregular 15 |
+|---|---|---|---|---|
+| Entity | 17/20 | 20/20 | 11/12 | not the language score |
+| Context | 18/20 | 19/20 | 12/12 | |
+| Relation | 13/20 | 13/20 | 6/12 | |
+| Outcome | 13/20 | 15/20 | 10/12 | |
+| Exact | 7/20 | 9/20 | 5/12 | 9/15 |
+| False admissions | 1 | 0 | 0 | 1 |
+
+The three familiar admissions were exact: green grass twice, and white snow. The earlier white-for-blue admission stayed under 0.90. On the natural sentences, `the sky during the day is blue` was admitted at 0.931 and was exact. Nothing else on that set was admitted.
+
+The entity role selected `sky` at 0.843 on `the sky is blue`, at 0.619 on `in the day the sky is blue`, and at 0.599 on `the sky is not blue at night`. The second of those was not a training sentence. The operation role selected `blue` and `night`, not `is` and not `not`. Relation on the natural set stayed at 6/12. Several assertions were read as `is not`, and several negations were read as `is`.
+
+On the irregular probe, `blue stays on the day sky` was read as sky rather than sun, at 0.625. `grass keeps green by day` was admitted as blue at 0.964. That one false admission keeps this file from replacing the replay file as a clean candidate. It is the best familiar score so far. It is not the leading reader.
+
 
 
 
