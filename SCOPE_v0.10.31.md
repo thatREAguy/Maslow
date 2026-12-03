@@ -347,9 +347,28 @@ The pass did not require those predictions. In `mixed`, the command fails if the
 
 Four limits remain. An unknown word is refused, so this route does not acquire vocabulary. The neural sample is the same two sentences at every scale. Each open builds a new gate with a fresh budget, so depletion across opens was not measured. `settle` reads one entity slot, then writes by scanning every fact. `settle_all` does that once per slot on reload.
 
-## Adapt, not yet scored
+## Adapt, measured
 
-`adapt` keeps one budget for 100 held-out questions. A missing fact stays structural. An unknown word is clarified, then named only when a category is supplied. An ambiguous sentence is still refused. After the harness confirms a reading, the same sentence is reconstructed without another open. Twenty further questions stay neural. The confirmation does not read the answer key, and it is not an independent witness. Grammar is printed. It is not the pass rule. Nothing is promoted yet.
+`adapt` did not add neural parameters and did not store a neural fact. Seed 9101 was the only readout. The harness supplied the names and confirmed every reading. It did not read the answer key.
+
+| Check | Result |
+|---|---|
+| Indexed facts | 10,001, including one contradiction |
+| Index time | 58,472 us, then a 1,500 ns median ask |
+| Missing fact | Structural. The reader stayed closed |
+| Ambiguous sentence | Refused |
+| Unknown word `quark` | Clarified, then named `entity` by the harness |
+| `quark is hot at dawn` | Reconstructed with no open |
+| Held-out questions | 100, across 4 forms, each at most 32 bytes |
+| First pass | 100 opens, 200 forwards, grammar 18/100 |
+| Shared budget | 401,000 to 1,000. The next open was refused before load |
+| Second pass | 100 replayed, 0 opens, retained grammar 18/100 |
+| Unconfirmed | 20/20 still neural. One of them opened, 2 forwards |
+
+Reload without the checkpoint said `quark is hot at dawn`, refused `v00000`, kept one confirmed question structural, and left an unconfirmed question neural.
+
+The 18/100 score requires the readout's mode and polarity together with the registered words. Those words were looked up, not predicted. The pass did not require the score. The harness confirmed the 82 misses as well, so a wrong reading is now replayed without the reader. The cost drop is for those exact sentences. The 20 unconfirmed questions did not inherit it. Nothing is promoted.
+
 
 
 
