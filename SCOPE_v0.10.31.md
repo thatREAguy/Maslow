@@ -191,7 +191,33 @@ Pooled did separate mode. `the night sky is dark` finished as `is`. `is the nigh
 
 ## Next, not scored
 
-`select` keeps the entity in the frozen pooled register. Four operation readouts have the same 8,774 weights. Shared always replaces its state. Selective may keep the previous state. Step supervision may answer `uncertain` before the cue word. Final supervision waits until the sentence ends. Twelve unseen sentences cover assertions, negations, and questions. Nothing is promoted.
+The selective comparison has been scored below.
+
+## Selective update, measured
+
+The ordinary file was not changed. Each operation readout has 8,774 parameters. Training used 1,540 backbone passes. The entity stayed in the frozen pool and was correct on 7 of 12 sentences. Coal was read as sky. Both dusk sentences were read as sun. Evaluation used 24 passes.
+
+| Sentence | Expected | Pooled | Shared final | Shared step | Select final | Select step |
+|---|---|---|---|---|---|---|
+| the sun is yellow by night | is | is | is | is | is | is |
+| the grass is green at dusk | is | is | is not | is | is | is |
+| the snow is white at night | is | is not | is not | is not | is not | is |
+| the coal is black | is | query | is | is | is | is |
+| the sun is not yellow by night | is not | is not | is not | is not | is not | is not |
+| the grass is not green at dusk | is not | is not | query | is not | is not | is not |
+| the snow is not white at night | is not | is not | is not | is not | is not | is not |
+| the coal is not black | is not | query | is | is not | is | is not |
+| is the sun yellow | query | query | query | uncertain | is | uncertain |
+| is the grass green | query | query | query | uncertain | query | uncertain |
+| is the snow white | query | query | is | uncertain | is | query |
+| is the coal black | query | query | query | uncertain | query | query |
+
+Final operations: pooled 9/12, shared final 6/12, shared step 7/12, select final 8/12, select step 10/12. Polarity at the word `not` and at the end: pooled 0/4, shared final 0/4, shared step 4/4, select final 0/4, select step 4/4. Questions: pooled 4/4, shared final 2/4, shared step 0/4, select final 2/4, select step 2/4. Uncertain before the cue: shared step 17/20, select step 16/20, and 0/20 for the three readouts that were not trained to say it.
+
+The 4/4 polarity counts are the step label. Those two readouts were told the sentence's operation at every word from `not` onward. The final-only readouts were not, and none of them said `is not` at that word. Several said it on the next word and then kept it. They never did so for coal. Step supervision also left completed questions uncertain: all four for the shared state, and two for the selective state.
+
+The selective gate did one thing the others did not. On `the snow is white at night` it stayed `is` while the pool and the other three readouts changed to `is not`. It did not earn a promotion. The pool remains the one that finishes every question as a question.
+
 
 ## Retention, measured
 
