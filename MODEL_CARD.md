@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.31 ordinary probe, not promoted. Ten thousand exposures stayed on 4 frames. A query median stayed near 2.8 µs, and rebuilding the index took 2.1 seconds because each admission recounted that pattern's members. `tally` replaces that recount with role counters and does not open the reader. The acquisition loop is not joined. The leading reader was not increased. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.31 ordinary probe, not promoted. `tally` kept one pattern through 10,000 exposures. Index time per exposure stayed near 4.2 µs and did not rise. The reader was not opened. Many patterns, and the joined acquisition loop, are not yet measured. The leading reader was not increased. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:

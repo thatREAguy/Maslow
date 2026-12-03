@@ -451,26 +451,26 @@ The insert time is only the new exposures at that step: 100, then 900, then 9,00
 
 Nothing is promoted.
 
-## Tally, not yet measured on the training machine
+## Tally, measured
 
 `pace` inserted each exposure by recounting every member of its pattern. That recount is the quadratic cost. `tally` keeps a count of distinct entities, attributes, and contexts on the pattern and updates the count when an exposure is added or removed.
 
-The command uses one question pattern and 10,000 exposures. It does not open the reader. It does not call `open_reader`. A structural route, a correction, and a neural fallback are still three paths.
+The training-machine run used one question pattern. 128 tests passed. The reader was not opened.
 
-| Check | What it holds |
-|---|---|
-| Bands | 100, then 1,000, then 10,000 exposures on that one pattern |
-| Index time | Only `observe`. Ledger naming and confirmation are timed apart |
-| Growth | `ratio pct` is this band's index time per exposure against the previous band. 100 is unchanged. Above 800 fails |
-| Rows | Every signature and its support, compared with a full rebuild. Not one sample binding |
-| Counters | A recount of the members matches the stored counts. The recount is the check, not the admission path |
-| Repeated entity | Two sentences for one entity. Removing the first keeps the pattern. Removing the second drops it |
-| Reader | Not opened. Neural parameters added: 0 |
-| Loop | Not integrated. `open_reader` remains outside this command |
+| Exposures added | Ledger | Index | Per exposure | Ratio to previous band | Rows | Counters |
+|---|---|---|---|---|---|---|
+| 100 | 225 µs | 457,900 ns | 4,579 ns | 100 | matched | matched |
+| 900 | 2,438 µs | 3,933,300 ns | 4,370 ns | 95 | matched | matched |
+| 9,000 | 22,636 µs | 37,435,800 ns | 4,159 ns | 95 | matched | matched |
 
-A flat index time on one pattern is not evidence that many different patterns stay cheap. That measurement is still ahead.
+Ledger time is naming and the two confirmations. Index time is only `observe`. Ratio 100 would be the same index time per exposure as the previous band. The last band was slightly faster, not slower. A repeated entity stayed in the pattern until its last exposure was removed. One unseen sentence still filled the frame.
 
-A sandbox check, not the training machine, kept one pattern. Index time per exposure was 2,796 ns at 100, 2,955 ns at 1,000 (ratio 105), and 2,991 ns at 10,000 (ratio 101). Every signature and its support matched a full rebuild. The reader was not opened. The training-machine run is still `maslow tally`. Nothing is promoted.
+The row check compared the one signature and its support with a full rebuild. With one pattern, that is one row. It is not a check across many grammatical shapes.
+
+`pace` at 10,000 exposures, on four patterns, spent 2.5 seconds inserting the last 9,000. That clock included the ledger and the member scan. This clock splits them, and it uses one pattern rather than four, so the two runs are not a paired benchmark. What changed is the shape: index time per exposure no longer rose with the pattern.
+
+The reader stayed closed. `open_reader` is still outside this command. A flat time on one pattern is not evidence that many different patterns stay cheap. Nothing is promoted.
+
 
 
 
