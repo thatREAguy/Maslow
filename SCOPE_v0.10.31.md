@@ -471,23 +471,28 @@ The row check compared the one signature and its support with a full rebuild. Wi
 
 The reader stayed closed. `open_reader` is still outside this command. A flat time on one pattern is not evidence that many different patterns stay cheap. Nothing is promoted.
 
-## Cycle, not yet measured on the training machine
+## Cycle, measured
 
-`tally` did not open the reader, and `pace` opened it beside the structural loop. `cycle` is one turn. A known sentence stays structural. A miss opens the existing reader only after the gate allows it. The neural fields are not stored. A correction is supplied by the harness, witnessed twice, and the same sentence is asked again without another open. Three supplied corrections of one shape fill a fourth sentence that was not corrected. A later miss is refused before the checkpoint is loaded.
+129 tests passed. `cycle` is one turn. A known sentence stayed structural. A miss opened the existing reader only after the gate allowed it. The neural fields were not stored. The corrections were supplied, witnessed, and replayed without another open. Three supplied corrections of one shape filled a fourth sentence that was not corrected. The next miss was refused before the checkpoint was loaded. Reload used no reader.
 
-`apply` still walks every derived pattern. This command does not add patterns beyond that one shape, so it does not measure pattern-count growth. The leading reader is not replaced.
-
-| Check | What it holds |
+| Check | Result |
 |---|---|
-| Known fact | `what is lamp at dawn` is structural and does not open the reader |
-| Contradiction | `what is v00000 at dawn` is refused and does not open the reader |
-| Missing | `what is lamp at frost` stays missing |
-| Three misses | Each opens the reader. Nothing is stored before the supplied correction |
-| Replay | Those three sentences are readings. Opens stay at 3 |
-| Uncorrected equivalent | `is the coal not black` is a frame. It was not one of the three corrections |
-| Budget | `the lamp hot is` is refused before the load |
-| Reload | The same answers, checkpoint unloaded, neural opens 0 |
-| Patterns | `apply` walks the pattern list. Diversity is not this command |
+| Known fact | `what is lamp at dawn` reconstructed. Opens 0 |
+| Contradiction | `what is v00000 at dawn` refused. Opens 0 |
+| Missing | `what is lamp at frost` stayed missing. Opens 0 |
+| Three misses | `question/negative` on each. Stored before correction: false. Active after release: 0. Opens 3. Forwards 6 |
+| Replay | Opens 0. The three sentences stayed readings, and the facts were still missing |
+| Uncorrected equivalent | `is the coal not black` was a frame: question, negative, coal, black, missing |
+| Budget | `the lamp hot is` refused before load. Model opened: false |
+| Ledger | 750 bytes |
+| Memory | Peak RSS 8,863,744 bytes. That is the process high-water mark, not the pattern list |
+| Reload | Known, contradicted, 3/3 readings, and the frame. Checkpoint loaded: false. Neural opens 0 |
+| Patterns | apply walked 1 pattern |
+
+The printed neural line is mode and polarity only. It does not score entity, context, or outcome. All three lines said `question/negative`, which is the supplied grammar, and that match was not a pass condition. The frame exists because three supplied corrections shared a shape. The reader did not derive it.
+
+apply still walks every pattern. One pattern cannot show that many grammatical shapes stay cheap. Nothing is promoted.
+
 
 
 
