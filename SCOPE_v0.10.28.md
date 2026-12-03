@@ -68,3 +68,22 @@ The interface asks the ledger first. A structural answer is returned without a f
 
 A distinct document hash is still not an independent witness. That gap remains open.
 
+## Measured
+
+Live run on the trained v0.9.4.7 checkpoint, after `9d7a70b`. 112 library tests, 2 restart tests, 12 allocation tests, and the scale test passed. The reader file was not replaced.
+
+| Check | Result |
+|---|---|
+| Routing | 100/100 |
+| Structural semantic | 60/60 |
+| Unseen paraphrase semantic | 1/20 |
+| False assertions | 0 |
+| Refusal | 78/78 |
+| Neural activations | 40 |
+| Neural forwards | 80 |
+| Structural forwards | 0 |
+| Reload | checkpoint not loaded, forwards 0 |
+
+The reader was asked on every sentence the grammar did not cover, including the 20 unknown inputs. Those 20 were not stored. The 19 paraphrases that missed the expected fields were not stored either. The one match was not printed, so this run does not say which sentence was understood. One correct mapping is not paraphrase comprehension.
+
+

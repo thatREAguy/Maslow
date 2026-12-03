@@ -9,7 +9,7 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 ## v0.10.28 — 2026-12-03
 
-One interface routes 100 inputs. Structural hits do not open the reader. A blocked branch is disclosed. Unseen paraphrases are scored and are not asserted. A document hash is still not an independent witness. This is not a 99.4% result.
+One interface routes 100 inputs. Structural hits do not open the reader. A blocked branch is disclosed. The live run scored unseen paraphrases at 1/20 and did not assert the misses. The matching sentence was not printed. A document hash is still not an independent witness. This is not a 99.4% result.
 
 ## v0.10.27 — 2026-12-02
 
