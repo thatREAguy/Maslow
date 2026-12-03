@@ -1,0 +1,24 @@
+name: Design question
+description: A question about how Maslow is built or why a path works the way it does.
+title: "Design: "
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Use this form for a concrete design question. Open-ended conversation
+        is a better fit for Discussions.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: Be specific. Mention the command, lock, or file if it helps.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: What you already looked at
+      description: Optional. A SCOPE file, a test, or a section of the README is enough.
+    validations:
+      required: false
