@@ -58,3 +58,34 @@ Release build finished in 47.70 seconds. `synthesis` then printed:
 | Reload | Before withdrawal derived true. After withdrawal derived false. Stored false. Checkpoint loaded false |
 
 This run did not include the test suite. Nothing is promoted.
+
+## Limits
+
+The rule is programmed. `{holder} holds a {attribute} {thing} at {context}` is applied only to a consistent `holds` fact and a consistent `hot` or `cold` fact. Maslow did not discover that rule.
+
+The join scans five records. That does not measure cross-domain reconstruction at a larger catalog.
+
+The facts live in `foundation::Session`. They are not in the adaptive acquisition ledger that stores readings, corrections, and grammatical frames. Those two runtimes are not yet one path.
+
+## Evidence policy
+
+The declared rule is the reading rule. A claim supports a conclusion only while two distinct witnesses remain. The reader source does not count. One witness is unverified and supports nothing. No remaining witness is retracted.
+
+`Ground::confirm_reading`, `revoke_reading`, and `admit` follow that rule. Revoking one of two witnesses returns the reading to unverified.
+
+`foundation::Session` does not follow it for a sentence the parser accepts. `judge_claims` skips the live-file recount when the evidence parses, so one remaining file witness leaves the fact consistent. The conclusion drops only after every witness of that fact is retracted. The training-machine line `one temperature witness withdrawn. derived still true. temperature standing consistent` is that path. An unparsed file fact does recount: two live files are consistent, and one is unverified.
+
+These are not one implementation. The declared rule is two live witnesses. The foundation parsed path is the exception. Unifying that recount is required before synthesis is generalized. It is not part of the recorded pass.
+
+## Progression
+
+| Stage | Objective | Status |
+|---|---|---|
+| 1 | Combine an old fact and a newly acquired fact across two domains | Demonstrated. The sentence was not stored. The rule was supplied. |
+| 2 | Remove the conclusion when its support is withdrawn | Demonstrated only for full retraction of a parsed foundation fact. One remaining witness did not remove it. |
+| 3 | Generalize across unfamiliar entities and relationship types | Next. Not started. |
+| 4 | Combine three or more domains | Pending. |
+| 5 | Induce a new inference rule from validated experience | Pending. Not a programmed template. |
+| 6 | Scale the join past 10,000 facts | Pending. |
+
+The neural reader stays the 70,235-parameter v0.9.4.7 file. No parameter is added for a later stage. Nothing is promoted.
