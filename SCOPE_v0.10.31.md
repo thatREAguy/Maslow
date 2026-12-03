@@ -236,9 +236,25 @@ Final operations: pooled 4/6, frontier 2/6, temporal 4/6. Polarity counted as su
 
 The strict polarity count hides the trace. On `the sun is not yellow by night`, the frontier said `is not` at `not` and said `is` at `yellow`. The pool said `query` at `not`, then `is not` from `yellow` through `night`, with the entity still sun. The temporal state said `is` at `not`, then `is not` from `yellow` through `night`, with the entity sky. On `the sun is yellow by night`, which has no `not`, the temporal state finished `is not`. The carried state did not keep polarity better than the pool, and it did not keep the entity at all. Nothing is promoted.
 
-## Next, not scored
+## Split mode and polarity, measured
 
-Selective-step is the temporal reference. It is not promoted and `split` does not train it again. Mode and polarity now have separate selective states, 17,288 parameters together, four seeds, and the same frozen 70,235 backbone. A prefix that the training rows do not agree on is labeled unresolved. The finished word keeps that sentence's own label. The loss is the mean across words, so a longer sentence does not weigh more. Sixteen held-out sentences include four negative questions that were not in training. The gate value is printed at every word. Admission remains 0.90 and does not read the answer. Dusk is outside the frozen context vocabulary and is counted apart. Nothing is promoted.
+Selective-step was not trained again and its file did not change. The ordinary file did not change. Each seed has 17,288 parameters. Training used 1,540 shared backbone passes in 9.53 seconds. Evaluation used 144 passes in 0.279 seconds. Process peak RSS was 9,949,184 bytes. That figure is the process high-water mark, not the readout. Four seeds were scored. None is promoted.
+
+| Seed | Mode | Polarity | Both | Negative questions | In-vocabulary reconstruction | Grammar admitted correct | Grammar admitted false |
+|---|---|---|---|---|---|---|---|
+| 9101 | 16/16 | 12/16 | 12/16 | 0/4 | 5/14 | 11 | 4 |
+| 9102 | 16/16 | 12/16 | 12/16 | 0/4 | 5/14 | 11 | 4 |
+| 9103 | 16/16 | 12/16 | 12/16 | 1/4 | 5/14 | 10 | 3 |
+| 9104 | 16/16 | 11/16 | 11/16 | 0/4 | 5/14 | 11 | 3 |
+
+Mode was assertion or question on every sentence, including the four negative questions. The selective-step reference has no class for a negative question. On the positive questions it finished `uncertain`, `uncertain`, `query`, `query`.
+
+The polarity misses are the untrained combination, with two exceptions. Seed 9104 left `the sun is not yellow by night` positive at 0.885, under the admission line. Seed 9103 called `the snow is white at night` negative at 0.929 and would have admitted it. The same seed was the only one to finish `is the sun not yellow` as question plus negative, at 0.765, so it was not admitted. The other three negative questions stayed positive at 0.96 or above and were admitted. Those are false grammar admissions.
+
+The 5/14 reconstruction count is not five complete facts. Two are the snow sentences, where entity, context, and outcome agreed. Three are positive questions with no stated context, so an invented context was not penalized. `is the sun yellow` still said clouds. Both dusk sentences are outside the frozen context list. At `dusk` the entity changed from grass to sun. Coal remained sky, and black remained green. Those misses belong to the frozen pool.
+
+The polarity gate explains the weak sun negation. At `sun` the state was already positive. At `is` its gate was about 0.04, so it kept that early decision. At `not`, seeds 9101 and 9102 opened the gate only to about 0.60 and finished near 0.55. Seed 9104 opened it to 0.429 and never revised. Seed 9103 opened it to 0.971 and revised at 0.926. The average polarity gate at `not` was 0.611 to 0.986. The mode gate at `not` was lower, 0.454 to 0.782, and mode stayed assertion. Nothing is promoted.
+
 
 
 
