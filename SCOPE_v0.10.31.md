@@ -405,13 +405,26 @@ The 45/100 score is the readout's mode and polarity together with words that wer
 
 The 8 frames are the templates already present in the corrected set: question and assertion, with and without `not`, with and without context. Support ran from 9 to 16. New names filled those frames only when they were already registered as the right kind of word. The labels being reused were the corrected labels, including the 55 the harness supplied. This is not a new grammatical discovery, and it is not a promotion.
 
-## Unify, not yet scored on the training machine
+## Unify, measured
 
-`choose()` stays the parser gate. `unify` is a separate path. It tries the parser, then a frame derived from the corrected exposures, and only then a neural route. A bound sentence is asked of the ledger. A missing fact stays missing. A contradicted fact is refused. A frame does not become a fact.
+`choose()` stayed the parser gate. `unify` is the other path. It tries the parser, then a frame derived from the corrected exposures, and only then a neural route. A bound sentence is asked of the ledger. A missing fact stays missing. A contradicted fact is refused. A frame does not become a fact.
 
-A correction clears the witnesses of the previous fields. One of those witnesses can later revoke its own confirmation. A source that was never a witness cannot. Two frames that fit one sentence are a dispute, and neither answers.
+| Check | Result |
+|---|---|
+| Equivalents | 40/40 bound. Frame 40. Parser 0. Wrong 0. Ledger missing 40 |
+| `is the lamp not red` | Frame: question, negative, lamp, red. Ledger missing |
+| `choose()` | Still neural for that sentence |
+| Known fact | `what is v00002 at dawn` and `is v00002 hot at dawn` both said `v00002 is hot at dawn` |
+| Different attribute | `is v00002 cold at dawn` stayed missing |
+| Contradiction | `what is v00000 at dawn` refused |
+| Unknown order | `the lamp red is` stayed neural. The reader was not opened |
+| Scale | 10,000 separate `open at dawn` facts recalled, one of them through a frame, and a frost query stayed missing |
+| Revocation | A witness removed its own confirmation and the frame was not kept. A stranger could not |
+| Dispute | Two frames for one sentence stored nothing |
+| Reload | The same answers, with the checkpoint unloaded. Neural opens 0 |
 
-The in-process check bound the 40 equivalents, answered `v00002 is hot at dawn` from the ledger, left a different attribute missing, refused the contradicted fact, and kept an unknown word order neural. Ten thousand separate facts were recalled, including one through a frame. Nothing is promoted.
+The parser count is zero because those equivalents say `at frost the pine is hot`. The handwritten parser expects `at frost pine is hot` and misses the `the`. The derived frame kept it. The 40 are still the same arrangements with different registered words. Nothing is promoted.
+
 
 
 
