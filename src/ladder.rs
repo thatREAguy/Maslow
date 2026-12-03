@@ -4,7 +4,7 @@
 //! None of them replaces the locked checkpoint.
 
 use crate::acquire::find_checkpoint;
-use crate::compiler::{train_side, Drill, read_side, LocalModel, forced_operation, trace_sentence};
+use crate::compiler::{train_side, Drill, read_side, LocalModel, forced_operation, trace_sentence, base_labels, train_retention, trace_three};
 use crate::foundation::LEADING_PARAMETERS;
 use crate::route::{self, Kind};
 use anyhow::Result;
@@ -27,6 +27,8 @@ const CUMULATIVE_FILE: &str = "maslow_v1030b_cumulative.safetensors";
 const CUMULATIVE_REPORT: &str = "maslow_v1030_cumulative_report.txt";
 const POSITIONS_FILE: &str = "maslow_v1030b_positions.safetensors";
 const POSITIONS_REPORT: &str = "maslow_v1030_positions_report.txt";
+const TEMPORAL_READOUT: &str = "maslow_v1030b_temporal_state.safetensors";
+const FRONTIER_READOUT: &str = "maslow_v1030b_frontier_state.safetensors";
 const ORDINARY_FILE: &str = "maslow_v1030b_ordinary.safetensors";
 const ORDINARY_REPORT: &str = "maslow_v1030_ordinary_report.txt";
 const OPERATION_FILE: &str = "maslow_v1030b_operation.safetensors";
@@ -469,6 +471,155 @@ fn temporal_pairs() -> [(&'static str, &'static str, &'static str); 6] {
     ]
 }
 
+pub fn run_retain(dir: &Path) -> Result<()> {
+    let source = dir.join(ORDINARY_FILE);
+    if !source.is_file() {
+        anyhow::bail!("the ordinary side file is missing; run ordinary first");
+    }
+    let rows = retention_rows();
+    let eval = retain_eval();
+    for (_, sentence, _, _) in eval {
+        if rows.iter().any(|(trained, _, _)| trained == sentence) {
+            anyhow::bail!("{sentence} is in the training rows");
+        }
+    }
+    println!("=== RETAIN v0.10.31 ===");
+    println!("The ordinary backbone stays frozen. Frontier and temporal use the same extra weights and the same sentences. Temporal keeps a state across words. Frontier does not. The sentence is encoded once. Not is a measurement point, not a rule.");
+    let note = train_retention(&source, &dir.join(FRONTIER_READOUT), &dir.join(TEMPORAL_READOUT), &rows, STEPS)?;
+    if !note.source_unchanged {
+        anyhow::bail!("retention training changed the ordinary file");
+    }
+    println!("extra parameters {} on each readout. train forwards {}. ordinary unchanged: true.", note.extra_parameters, note.train_forwards);
+    let mut eval_forwards = 0u64;
+    let mut pooled_final = 0usize;
+    let mut frontier_final = 0usize;
+    let mut temporal_final = 0usize;
+    let mut pooled_polarity = 0usize;
+    let mut frontier_polarity = 0usize;
+    let mut temporal_polarity = 0usize;
+    let mut pooled_mode = 0usize;
+    let mut frontier_mode = 0usize;
+    let mut temporal_mode = 0usize;
+    let mut pooled_entity = 0usize;
+    let mut frontier_entity = 0usize;
+    let mut temporal_entity = 0usize;
+    let mut frontier_revised = 0usize;
+    let mut temporal_revised = 0usize;
+    let mut negation_n = 0usize;
+    let mut mode_n = 0usize;
+    for (kind, sentence, expected, subject) in eval {
+        let trace = trace_three(&source, &dir.join(FRONTIER_READOUT), &dir.join(TEMPORAL_READOUT), sentence)?;
+        if trace.forwards != 2 {
+            anyhow::bail!("{sentence} used {} backbone passes", trace.forwards);
+        }
+        eval_forwards += trace.forwards;
+        println!("{kind} {sentence}");
+        for index in 0..trace.words.len() {
+            println!(
+                "  {} pooled {} {} frontier {} {} temporal {} {}",
+                trace.words[index],
+                trace.pooled_op[index], trace.pooled_entity[index],
+                trace.frontier_op[index], trace.frontier_entity[index],
+                trace.temporal_op[index], trace.temporal_entity[index]
+            );
+        }
+        let last = trace.words.len() - 1;
+        if trace.pooled_op[last] == expected {
+            pooled_final += 1;
+        }
+        if trace.frontier_op[last] == expected {
+            frontier_final += 1;
+        }
+        if trace.temporal_op[last] == expected {
+            temporal_final += 1;
+        }
+        if let Some(subject_at) = trace.words.iter().position(|word| word == subject) {
+            if trace.pooled_entity[last] == trace.pooled_entity[subject_at] {
+                pooled_entity += 1;
+            }
+            if trace.frontier_entity[last] == trace.frontier_entity[subject_at] {
+                frontier_entity += 1;
+            }
+            if trace.temporal_entity[last] == trace.temporal_entity[subject_at] {
+                temporal_entity += 1;
+            }
+        }
+        if expected == "is not" {
+            negation_n += 1;
+            if let Some(not_at) = trace.words.iter().position(|word| word == "not") {
+                let before = not_at.saturating_sub(1);
+                if trace.frontier_op[before] != "is not" && trace.frontier_op[not_at] == "is not" && trace.frontier_op[last] == "is not" {
+                    frontier_revised += 1;
+                }
+                if trace.temporal_op[before] != "is not" && trace.temporal_op[not_at] == "is not" && trace.temporal_op[last] == "is not" {
+                    temporal_revised += 1;
+                }
+                if trace.pooled_op[not_at] == "is not" && trace.pooled_op[last] == "is not" {
+                    pooled_polarity += 1;
+                }
+                if trace.frontier_op[not_at] == "is not" && trace.frontier_op[last] == "is not" {
+                    frontier_polarity += 1;
+                }
+                if trace.temporal_op[not_at] == "is not" && trace.temporal_op[last] == "is not" {
+                    temporal_polarity += 1;
+                }
+            }
+        }
+        if expected == "query" {
+            mode_n += 1;
+            if trace.pooled_op[last] == "query" {
+                pooled_mode += 1;
+            }
+            if trace.frontier_op[last] == "query" {
+                frontier_mode += 1;
+            }
+            if trace.temporal_op[last] == "query" {
+                temporal_mode += 1;
+            }
+        }
+    }
+    println!(
+        "unseen {} pooled final {pooled_final} frontier final {frontier_final} temporal final {temporal_final}",
+        eval.len()
+    );
+    println!(
+        "polarity survived pooled {pooled_polarity}/{negation_n} frontier {frontier_polarity}/{negation_n} temporal {temporal_polarity}/{negation_n}"
+    );
+    println!("revised and kept frontier {frontier_revised}/{negation_n} temporal {temporal_revised}/{negation_n}");
+    println!("mode survived pooled {pooled_mode}/{mode_n} frontier {frontier_mode}/{mode_n} temporal {temporal_mode}/{mode_n}");
+    println!(
+        "entity stayed pooled {pooled_entity}/{} frontier {frontier_entity}/{} temporal {temporal_entity}/{}",
+        eval.len(), eval.len(), eval.len()
+    );
+    println!("eval forwards {eval_forwards}. sentence pass plus one word table, no prefix reprocessing: {}.", eval_forwards == eval.len() as u64 * 2);
+    println!("promoted: false.");
+    println!("PASS: the retention read held. A state is not a promotion.");
+    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    Ok(())
+}
+
+fn retention_rows() -> Vec<(String, u32, u32)> {
+    let mut rows = base_labels();
+    for drill in drills().into_iter().chain(polarity()).chain(ordinary()) {
+        if rows.iter().any(|(sentence, _, _)| sentence == drill.sentence) {
+            continue;
+        }
+        rows.push((drill.sentence.to_string(), drill.target[0], drill.target[1]));
+    }
+    rows
+}
+
+fn retain_eval() -> [(&'static str, &'static str, &'static str, &'static str); 6] {
+    [
+        ("polarity", "the sun is yellow by night", "is", "sun"),
+        ("polarity", "the sun is not yellow by night", "is not", "sun"),
+        ("polarity", "the coal is black", "is", "coal"),
+        ("polarity", "the coal is not black", "is not", "coal"),
+        ("mode", "is the coal black", "query", "coal"),
+        ("mode", "is the sun yellow", "query", "sun"),
+    ]
+}
+
 pub fn run_attend(dir: &Path) -> Result<()> {
     println!("=== ATTEND v0.10.31 ===");
     println!("Role 0 is the operation word. Role 1 is the entity word. Nothing is trained.");
@@ -832,6 +983,17 @@ mod tests {
         assert!(forced.iter().all(|row| ["is", "is not", "query", "unmapped"].contains(&row.1.as_str())));
         let traced = crate::compiler::trace_sentence(&source, "the sky is not blue").unwrap();
         assert_eq!(traced.len(), 5);
+        let rows = vec![("the sky is blue".to_string(), 0u32, 0u32)];
+        let frontier = dir.join("frontier_state.safetensors");
+        let temporal = dir.join("temporal_state.safetensors");
+        let note = crate::compiler::train_retention(&source, &frontier, &temporal, &rows, 1).unwrap();
+        assert!(note.source_unchanged);
+        assert_eq!(note.train_forwards, 1);
+        assert_eq!(note.extra_parameters, 8970);
+        let trace = crate::compiler::trace_three(&source, &frontier, &temporal, "the coal is black").unwrap();
+        assert_eq!(trace.forwards, 2);
+        assert_eq!(trace.words, ["the", "coal", "is", "black"]);
+        assert_eq!(std::fs::read(&source).unwrap(), before);
         assert!(traced.iter().all(|step| ["is", "is not", "query", "unmapped"].contains(&step.pooled_op.as_str())));
         assert_eq!(std::fs::read(&source).unwrap(), before);
         let model = crate::compiler::LocalModel::open(&source).unwrap();

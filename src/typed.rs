@@ -583,6 +583,20 @@ impl TypedTransformer {
         Ok((ids, peaks))
     }
 
+    fn pooled_from_slices(&self, hidden: &Tensor, lexical: &Tensor, lengths: &[usize]) -> candle_core::Result<(String, String)> {
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(hidden, role_q, lengths, self.op_apart)?;
+        let contextual = weights.matmul(hidden)?;
+        let lexical = weights.matmul(lexical)?;
+        let registers = Tensor::cat(
+            &[&contextual.narrow(1, 0, 1)?, &lexical.narrow(1, 1, 1)?, &contextual.narrow(1, 2, 1)?, &lexical.narrow(1, 3, 2)?],
+            1,
+        )?;
+        let columns = self.heads_from_registers(&registers)?;
+        let (fields, _) = self.head_choice(&columns)?;
+        Ok((operation_name(fields[0]), named(fields[1], &["sky", "grass", "snow", "coal", "sun"])))
+    }
+
     fn registers_from(&self, token_ids: &Tensor, hidden: &Tensor, lengths: &[usize], weights: &Tensor) -> candle_core::Result<Tensor> {
         let contextual = weights.matmul(hidden)?;
         if self.word_store {
@@ -1226,6 +1240,199 @@ fn training_rows() -> Vec<(String, [u32; 5], (usize, usize), (usize, usize), (us
             marked(item.sentence, value),
         )
     }).collect()
+}
+
+pub fn base_labels() -> Vec<(String, u32, u32)> {
+    training_rows().into_iter().map(|(sentence, target, _, _, _)| (sentence, target[0], target[1])).collect()
+}
+
+pub struct ThreeTrace {
+    pub words: Vec<String>,
+    pub pooled_op: Vec<String>,
+    pub pooled_entity: Vec<String>,
+    pub frontier_op: Vec<String>,
+    pub frontier_entity: Vec<String>,
+    pub temporal_op: Vec<String>,
+    pub temporal_entity: Vec<String>,
+    pub forwards: u64,
+}
+
+pub struct RetainNote {
+    pub extra_parameters: usize,
+    pub train_forwards: u64,
+    pub source_unchanged: bool,
+}
+
+pub fn train_retention(source: &Path, frontier_path: &Path, temporal_path: &Path, rows: &[(String, u32, u32)], steps: u32) -> Result<RetainNote> {
+    let before = std::fs::read(source)?;
+    let mut backbone = TypedTransformer::with_local(&Device::Cpu)?;
+    backbone.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if backbone.parameter_count() != crate::foundation::LEADING_PARAMETERS {
+        anyhow::bail!("the retention backbone is not the locked reader");
+    }
+    let frontier = Retention::new(1031)?;
+    let temporal = Retention::new(1031)?;
+    let extra = frontier.parameters();
+    if temporal.parameters() != extra {
+        anyhow::bail!("the two readouts do not have the same parameter budget");
+    }
+    let mut frontier_opt = frontier.optimizer(LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut temporal_opt = temporal.optimizer(LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    for _ in 0..steps {
+        for (sentence, op, entity) in rows {
+            if sentence.len() > backbone.max_seq {
+                continue;
+            }
+            let (ids, _) = batch_token_ids(&[sentence.as_str()], backbone.max_seq).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let hidden = backbone.backbone(&ids).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let ends = word_ends(sentence);
+            frontier.learn(&hidden, &ends, *op, *entity, false, &mut frontier_opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+            temporal.learn(&hidden, &ends, *op, *entity, true, &mut temporal_opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+        }
+    }
+    let train_forwards = backbone.forward_count();
+    frontier.save(frontier_path)?;
+    temporal.save(temporal_path)?;
+    drop(backbone);
+    let after = std::fs::read(source)?;
+    Ok(RetainNote { extra_parameters: extra, train_forwards, source_unchanged: before == after })
+}
+
+pub fn trace_three(backbone_path: &Path, frontier_path: &Path, temporal_path: &Path, sentence: &str) -> Result<ThreeTrace> {
+    let mut backbone = TypedTransformer::with_local(&Device::Cpu)?;
+    backbone.load_weights(backbone_path).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let frontier = Retention::load(frontier_path)?;
+    let temporal = Retention::load(temporal_path)?;
+    let (ids, _) = batch_token_ids(&[sentence], backbone.max_seq).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let hidden = backbone.backbone(&ids).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let lexical = backbone.local_content(&ids, &[sentence.len()]).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let spans = word_spans(sentence);
+    let mut trace = ThreeTrace {
+        words: Vec::new(),
+        pooled_op: Vec::new(),
+        pooled_entity: Vec::new(),
+        frontier_op: Vec::new(),
+        frontier_entity: Vec::new(),
+        temporal_op: Vec::new(),
+        temporal_entity: Vec::new(),
+        forwards: 0,
+    };
+    let mut frontier_state = Retention::blank()?;
+    let mut temporal_state = Retention::blank()?;
+    for (word, end) in spans {
+        let h = hidden.i((0, end - 1)).map_err(|error| anyhow::anyhow!("{error}"))?.detach();
+        frontier_state = frontier.mix(&h, &frontier_state, false).map_err(|error| anyhow::anyhow!("{error}"))?;
+        temporal_state = temporal.mix(&h, &temporal_state, true).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let (frontier_op, frontier_entity) = frontier.names(&frontier_state).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let (temporal_op, temporal_entity) = temporal.names(&temporal_state).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let (pooled_op, pooled_entity) = backbone.pooled_from_slices(&hidden.narrow(1, 0, end)?, &lexical.narrow(1, 0, end)?, &[end]).map_err(|error| anyhow::anyhow!("{error}"))?;
+        trace.words.push(word);
+        trace.pooled_op.push(pooled_op);
+        trace.pooled_entity.push(pooled_entity);
+        trace.frontier_op.push(frontier_op);
+        trace.frontier_entity.push(frontier_entity);
+        trace.temporal_op.push(temporal_op);
+        trace.temporal_entity.push(temporal_entity);
+    }
+    trace.forwards = backbone.forward_count();
+    Ok(trace)
+}
+
+struct Retention {
+    varmap: VarMap,
+    from_h: Linear,
+    from_s: Linear,
+    op: Linear,
+    entity: Linear,
+}
+
+impl Retention {
+    fn new(seed: u64) -> Result<Self> {
+        let mut rng = StdRng::seed_from_u64(seed);
+        let mut varmap = VarMap::new();
+        let from_h = seeded_linear(&mut varmap, "from_h", 64, 64, &mut rng)?;
+        let from_s = seeded_linear(&mut varmap, "from_s", 64, 64, &mut rng)?;
+        let op = seeded_linear(&mut varmap, "op", 4, 64, &mut rng)?;
+        let entity = seeded_linear(&mut varmap, "entity", 6, 64, &mut rng)?;
+        Ok(Self { varmap, from_h, from_s, op, entity })
+    }
+
+    fn load(path: &Path) -> Result<Self> {
+        let mut readout = Self::new(0)?;
+        readout.varmap.load(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok(readout)
+    }
+
+    fn save(&self, path: &Path) -> Result<()> {
+        self.varmap.save(path).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    fn parameters(&self) -> usize {
+        self.varmap.all_vars().iter().map(|var| var.elem_count()).sum()
+    }
+
+    fn optimizer(&self, lr: f64) -> candle_core::Result<AdamW> {
+        AdamW::new_lr(self.varmap.all_vars(), lr)
+    }
+
+    fn blank() -> candle_core::Result<Tensor> {
+        Tensor::zeros((64,), DType::F32, &Device::Cpu)
+    }
+
+    fn mix(&self, h: &Tensor, previous: &Tensor, carry: bool) -> candle_core::Result<Tensor> {
+        let incoming = if carry { previous.clone() } else { Self::blank()? };
+        let mixed = (self.from_h.forward(&h.unsqueeze(0)?)? + self.from_s.forward(&incoming.unsqueeze(0)?)?)?;
+        mixed.tanh()?.squeeze(0)
+    }
+
+    fn names(&self, state: &Tensor) -> candle_core::Result<(String, String)> {
+        let row = state.unsqueeze(0)?;
+        let op = self.op.forward(&row)?;
+        let entity = self.entity.forward(&row)?;
+        let op_id = op.argmax(D::Minus1)?.squeeze(0)?.to_scalar::<u32>()?;
+        let entity_id = entity.argmax(D::Minus1)?.squeeze(0)?.to_scalar::<u32>()?;
+        Ok((operation_name(op_id), named(entity_id, &["sky", "grass", "snow", "coal", "sun"])))
+    }
+
+    fn learn(&self, hidden: &Tensor, ends: &[usize], op: u32, entity: u32, carry: bool, opt: &mut AdamW) -> candle_core::Result<()> {
+        let mut state = Self::blank()?;
+        for end in ends {
+            let h = hidden.i((0, end - 1))?.detach();
+            state = self.mix(&h, &state, carry)?;
+        }
+        let row = state.unsqueeze(0)?;
+        let op_logits = self.op.forward(&row)?;
+        let entity_logits = self.entity.forward(&row)?;
+        let op_target = Tensor::new(&[op], &Device::Cpu)?;
+        let entity_target = Tensor::new(&[entity], &Device::Cpu)?;
+        let loss = (candle_nn::loss::cross_entropy(&op_logits, &op_target)? + candle_nn::loss::cross_entropy(&entity_logits, &entity_target)?)?;
+        opt.backward_step(&loss)
+    }
+}
+
+fn seeded_linear(varmap: &mut VarMap, prefix: &str, out: usize, inp: usize, rng: &mut StdRng) -> Result<Linear> {
+    let weight = varmap.get((out, inp), &format!("{prefix}.weight"), Init::Const(0.0), DType::F32, &Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let bias = varmap.get((out,), &format!("{prefix}.bias"), Init::Const(0.0), DType::F32, &Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let values: Vec<f32> = (0..out * inp).map(|_| rng.gen_range(-0.02..0.02)).collect();
+    varmap.set_one(format!("{prefix}.weight"), Tensor::from_vec(values, (out, inp), &Device::Cpu)?).map_err(|error| anyhow::anyhow!("{error}"))?;
+    varmap.set_one(format!("{prefix}.bias"), Tensor::zeros((out,), DType::F32, &Device::Cpu)?).map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(Linear::new(weight, Some(bias)))
+}
+
+fn word_spans(sentence: &str) -> Vec<(String, usize)> {
+    let mut spans = Vec::new();
+    let mut start = 0usize;
+    for word in sentence.split_whitespace() {
+        let found = sentence[start..].find(word).unwrap_or(0);
+        let at = start + found;
+        spans.push((word.to_string(), at + word.len()));
+        start = at + word.len();
+    }
+    spans
+}
+
+fn word_ends(sentence: &str) -> Vec<usize> {
+    word_spans(sentence).into_iter().map(|(_, end)| end).collect()
 }
 
 fn entity_word(entity: Entity) -> &'static str {

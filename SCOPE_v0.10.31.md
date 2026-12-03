@@ -189,6 +189,11 @@ The intermediate step is the result. On both negation sentences, the frontier sa
 
 Pooled did separate mode. `the night sky is dark` finished as `is`. `is the night sky dark` finished as `query`. The frontier finished the question as `is not`. Nothing is promoted. The ordinary file stays the reference.
 
+## Next, not scored
+
+`retain` freezes the ordinary backbone. Frontier and temporal each receive the same 8,970 extra weights and the same training sentences for 20 steps. Frontier reads the current word state and forgets it. Temporal keeps a state across words and can revise it. The loss is the completed sentence only. `not` is not a rule. The six evaluation sentences are not in the training rows. The sentence is encoded once, and the word table is encoded once. Prefixes are not reprocessed. The ordinary file is not replaced.
+
+
 
 
 
