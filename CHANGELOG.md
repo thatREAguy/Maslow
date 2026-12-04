@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.38 — 2026-12-03
+
+`induce` stores examples and does not admit a rule document. A group is kept only when three entities share a relation, a context, and an outcome, and no live negation is stored. Two such groups appear. A pair and a singleton do not. A held-out entity already in the context gets a derived sentence, and that sentence is not stored. One negation removes only its group. Reload recomputes both states. A marked copy is still not an independent source. The reader was not opened. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.37 — 2026-12-03
 
 The current target is steps 1 through 4. Scale and INT4 are later. `target` admits a supplied rule document after the facts, withdraws it, restores it, and reloads those states. One witness does not fire. An induced document is not stored. A candidate drafted from the facts does not fire. A neural-stamped proposal shares the ledger, is not a rule witness, and does not open the reader. The training machine printed that same pass. Neural opens were 0. Nothing is promoted. This is not a 99.4% result.
