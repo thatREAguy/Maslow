@@ -1,0 +1,9 @@
+support bonds|connects 1
+absent forge|connects|pin/jack
+support consists wholly in|made-of 2
+projected pebble|made-of|mica
+missing conductivity path forge provides a conductive path between pin and jack
+fired conductivity path wire provides a conductive path between tap and nut
+not-stored
+consistent copper||conducts|electricity
+standing copper||does-not-conduct|electricity unverified

@@ -1,0 +1,23 @@
+support bonds|connects 2
+support consists wholly in|made-of 2
+support retains|holds-heat 1
+projected forge|connects|pin/jack
+projected pebble|made-of|mica
+absent box|holds-heat|heat
+fired conductivity path forge provides a conductive path between pin and jack
+fired conductivity path wire provides a conductive path between tap and nut
+not-recalled forge connects pin and jack
+not-stored
+recall kiln bonds post and lug
+consistent copper||conducts|electricity
+standing copper||does-not-conduct|electricity unverified
+live copper||does-not-conduct|electricity 1
+proposals-unverified
+closed inbox/anvil-bonds.txt
+closed inbox/basalt-consists.txt
+closed inbox/box-retains.txt
+closed inbox/crate-retains.txt
+closed inbox/forge-bonds.txt
+closed inbox/granite-consists.txt
+closed inbox/kiln-bonds.txt
+closed inbox/pebble-consists.txt

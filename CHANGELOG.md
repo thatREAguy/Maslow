@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.45 — 2026-12-04
+
+`equate` maps an unfamiliar span onto an existing pattern only after two verified bindings. One binding does not transfer. The mapped fact is not stored. One opposing witness no longer contradicts a fact or blocks a path. The alignment procedure is supplied, not induced. The sandbox reader was untrained. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.44 — 2026-12-04
 
 The same 16 inputs are the control. The training machine kept the structural result and cut the second reads from 3 to 1. Opposed chalk facts were not recalled. One withdrawn witness was unverified, and the kiln path dropped. The two unrecognized sentences were recalled without a second reading. The fourteen proposals were the same as v0.10.43 and did not use the file vocabulary. The rule is still supplied. Nothing is promoted. This is not a 99.4% result.

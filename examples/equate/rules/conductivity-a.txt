@@ -1,0 +1,9 @@
+rule conductivity
+when made-of ?object ?material
+when conducts ?material electricity
+when connects ?object ?left/?right
+permit conducts
+block does-not-conduct ?material electricity
+subject object
+emit {object} provides a conductive path between {left} and {right}
+then the circuit between {left} and {right} is closed

@@ -5,7 +5,7 @@
 use crate::foundation::{canonical_document, BoundClaim, Session, LEADING_PARAMETERS, LEADING_READER};
 use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 const RULES: &str = "maslow_v0136_rules.json";
@@ -52,6 +52,7 @@ enum Pat {
     Pair(String, String),
 }
 
+#[derive(Clone)]
 struct Fact {
     entity: String,
     relation: String,
@@ -209,10 +210,10 @@ fn evaluate(session: &Session, rules: &[Rule]) -> Result<Vec<Outcome>> {
         bail!("a rule was marked as induced");
     }
     let facts = facts_of(session);
-    Ok(rules.iter().map(|rule| evaluate_rule(&facts, session, rule)).collect())
+    Ok(rules.iter().map(|rule| evaluate_rule(&facts, session, rule, &[])).collect())
 }
 
-fn evaluate_rule(facts: &[Fact], session: &Session, rule: &Rule) -> Outcome {
+fn evaluate_rule(facts: &[Fact], session: &Session, rule: &Rule, extras: &[Fact]) -> Outcome {
     let mut paths = Vec::new();
     let mut then = Vec::new();
     let mut refused = Vec::new();
@@ -221,8 +222,8 @@ fn evaluate_rule(facts: &[Fact], session: &Session, rule: &Rule) -> Outcome {
     for binding in satisfy(facts, &partial) {
         let Some(subject) = binding.get(&rule.subject).cloned() else { continue };
         let permit = rule.when.get(rule.permit);
-        let permit_live = permit.and_then(|clause| live_of(session, clause, &binding)).unwrap_or(0);
-        let block_live = live_of(session, &rule.block, &binding).unwrap_or(0);
+        let permit_live = permit.and_then(|clause| live_of(session, extras, clause, &binding)).unwrap_or(0);
+        let block_live = live_of(session, extras, &rule.block, &binding).unwrap_or(0);
         if permit_live >= 2 && block_live < 2 {
             let path = fill(&rule.emit, &binding);
             let next = fill(&rule.then_emit, &binding);
@@ -294,10 +295,14 @@ fn unify(binding: &BTreeMap<String, String>, pat: &Pat, value: &str) -> Option<B
     }
 }
 
-fn live_of(session: &Session, clause: &Clause, binding: &BTreeMap<String, String>) -> Option<usize> {
+fn live_of(session: &Session, extras: &[Fact], clause: &Clause, binding: &BTreeMap<String, String>) -> Option<usize> {
     let entity = concrete(&clause.entity, binding)?;
     let outcome = concrete(&clause.outcome, binding)?;
-    Some(session.live_witnesses(&entity, "", &clause.relation, &outcome))
+    let stored = session.live_witnesses(&entity, "", &clause.relation, &outcome);
+    if stored > 0 {
+        return Some(stored);
+    }
+    Some(extras.iter().find(|fact| fact.entity == entity && fact.relation == clause.relation && fact.outcome == outcome).map(|fact| fact.live).unwrap_or(0))
 }
 
 fn concrete(pat: &Pat, binding: &BTreeMap<String, String>) -> Option<String> {
@@ -510,6 +515,127 @@ pub fn document_claims(bytes: &[u8]) -> Vec<BoundClaim> {
     claims_from(bytes, &supplied_bundle().patterns)
 }
 
+/// A repeated unfamiliar span seen with two or more verified bindings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Association {
+    pub span: String,
+    pub relation: String,
+    pub support: usize,
+}
+
+/// A structural reading of an unfamiliar sentence. It is not stored.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Projection {
+    pub entity: String,
+    pub relation: String,
+    pub outcome: String,
+    pub span: String,
+}
+
+pub fn associations(session: &Session) -> Vec<Association> {
+    let mut found: Vec<Association> = support_of(session).into_iter().map(|((span, relation), support)| Association { span, relation, support }).collect();
+    found.sort_by(|one, other| one.span.cmp(&other.span).then(one.relation.cmp(&other.relation)));
+    found
+}
+
+pub fn projections(session: &Session) -> Vec<Projection> {
+    let support = support_of(session);
+    let mut found = Vec::new();
+    for (sentence, live) in unfamiliar(session) {
+        if live < 2 {
+            continue;
+        }
+        let ready: Vec<Hit> = align_all(&sentence).into_iter().filter(|hit| support.get(&(hit.span.clone(), hit.relation.clone())).copied().unwrap_or(0) >= 2).collect();
+        if ready.len() != 1 {
+            continue;
+        }
+        let hit = &ready[0];
+        found.push(Projection { entity: hit.entity.clone(), relation: hit.relation.clone(), outcome: hit.outcome.clone(), span: hit.span.clone() });
+    }
+    found.sort_by(|one, other| one.entity.cmp(&other.entity).then(one.relation.cmp(&other.relation)).then(one.outcome.cmp(&other.outcome)));
+    found.dedup();
+    found
+}
+
+fn projected_facts(session: &Session) -> Vec<Fact> {
+    projections(session).into_iter().map(|item| Fact { entity: item.entity, relation: item.relation, outcome: item.outcome, live: 2 }).collect()
+}
+
+struct Hit {
+    span: String,
+    relation: String,
+    entity: String,
+    outcome: String,
+    binding: String,
+}
+
+fn unfamiliar(session: &Session) -> Vec<(String, usize)> {
+    session.facts().into_iter().filter(|fact| fact.2 == "unparsed" && fact.4 == "consistent").map(|fact| (fact.0.clone(), session.live_witnesses(&fact.0, &fact.1, &fact.2, &fact.3))).collect()
+}
+
+fn support_of(session: &Session) -> BTreeMap<(String, String), usize> {
+    let mut groups: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+    for (sentence, live) in unfamiliar(session) {
+        if live < 2 {
+            continue;
+        }
+        for hit in align_all(&sentence) {
+            if session.standing(&hit.entity, "", &hit.relation, &hit.outcome) == Some("consistent") {
+                groups.entry((hit.span, hit.relation)).or_default().insert(hit.binding);
+            }
+        }
+    }
+    groups.into_iter().map(|(key, bindings)| (key, bindings.len())).collect()
+}
+
+fn align_all(sentence: &str) -> Vec<Hit> {
+    supplied_bundle().patterns.iter().filter_map(|pattern| align_one(sentence, pattern)).collect()
+}
+
+fn align_one(sentence: &str, pattern: &Pattern) -> Option<Hit> {
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    if words.len() != pattern.form.len() {
+        return None;
+    }
+    let mut binding = BTreeMap::new();
+    let mut span = Vec::new();
+    let mut open = false;
+    let mut closed = false;
+    for (slot, word) in pattern.form.iter().zip(words.iter()) {
+        if let Some(name) = slot.strip_prefix('?') {
+            if !token(word) || binding.get(name).is_some_and(|found| found != word) {
+                return None;
+            }
+            if open {
+                open = false;
+                closed = true;
+            }
+            binding.insert(name.to_string(), (*word).to_string());
+        } else if slot == word {
+            if open {
+                open = false;
+                closed = true;
+            }
+        } else if closed {
+            return None;
+        } else {
+            open = true;
+            span.push((*word).to_string());
+        }
+    }
+    if span.is_empty() {
+        return None;
+    }
+    let entity = fill(&pattern.entity, &binding);
+    let outcome = fill(&pattern.outcome, &binding);
+    if entity.contains('{') || outcome.contains('{') || entity.is_empty() || outcome.is_empty() {
+        return None;
+    }
+    let relation = pattern.relation.clone();
+    let key = format!("{entity}\0{relation}\0{outcome}");
+    Some(Hit { span: span.join(" "), relation, entity, outcome, binding: key })
+}
+
 /// Rules with two live witnesses only. A drafted or once-witnessed rule does not fire.
 pub fn fire(session: &Session) -> Result<Vec<Fired>> {
     let mut rules = Vec::new();
@@ -521,7 +647,10 @@ pub fn fire(session: &Session) -> Result<Vec<Fired>> {
         rules.push(rule);
     }
     rules.sort_by(|one, other| one.name.cmp(&other.name));
-    Ok(evaluate(session, &rules)?.into_iter().map(fired_from).collect())
+    let extras = projected_facts(session);
+    let mut facts = facts_of(session);
+    facts.extend(extras.iter().cloned());
+    Ok(rules.iter().map(|rule| evaluate_rule(&facts, session, rule, &extras)).map(fired_from).collect())
 }
 
 pub fn rule_rows(session: &Session) -> Vec<RuleRow> {

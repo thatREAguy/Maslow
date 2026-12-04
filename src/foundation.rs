@@ -786,26 +786,26 @@ fn opposed(relation: &str) -> Option<&'static str> {
 }
 
 fn oppose_bound(records: &mut [Record]) {
+    let live: Vec<usize> = records.iter().map(live_files).collect();
+    let mut by_key = BTreeMap::new();
+    for (index, record) in records.iter().enumerate() {
+        by_key.insert((record.entity.clone(), record.context.clone(), record.relation.clone(), record.outcome.clone()), live[index]);
+    }
     for index in 0..records.len() {
         let Some(other) = opposed(&records[index].relation) else { continue };
-        let entity = records[index].entity.clone();
-        let context = records[index].context.clone();
-        let outcome = records[index].outcome.clone();
-        let opposed_live = records.iter().any(|record| record.entity == entity && record.context == context && record.relation == other && record.outcome == outcome && live_files(record) > 0);
-        if !opposed_live && records[index].standing == "contradicted" {
+        let opposed_live = by_key.get(&(records[index].entity.clone(), records[index].context.clone(), other.to_string(), records[index].outcome.clone())).copied().unwrap_or(0);
+        if opposed_live < 2 && records[index].standing == "contradicted" {
             records[index].standing = witness_standing(&records[index]);
         }
     }
     let mut contested = Vec::new();
     for index in 0..records.len() {
         let Some(other) = opposed(&records[index].relation) else { continue };
-        if live_files(&records[index]) == 0 {
+        if live[index] < 2 {
             continue;
         }
-        let entity = records[index].entity.clone();
-        let context = records[index].context.clone();
-        let outcome = records[index].outcome.clone();
-        if records.iter().any(|record| record.entity == entity && record.context == context && record.relation == other && record.outcome == outcome && live_files(record) > 0) {
+        let opposed_live = by_key.get(&(records[index].entity.clone(), records[index].context.clone(), other.to_string(), records[index].outcome.clone())).copied().unwrap_or(0);
+        if opposed_live >= 2 {
             contested.push(index);
         }
     }
