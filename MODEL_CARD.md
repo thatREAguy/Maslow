@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.55, not promoted. The training machine ran `govern`. Screening dropped one proposal. Held-out agreement admitted another. Negation withdrew it. Restart rebuilt that status from the ledgers alone. This is not autonomous learning. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.56, not promoted and not yet run on the training machine. `evolve` keeps discovery and validation in one memory. Withdrawing discovery invalidates the rule even though validation remains. This is not autonomous learning. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:

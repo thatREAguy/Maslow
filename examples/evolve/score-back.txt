@@ -1,0 +1,5 @@
+admitted 1
+correct n0731 is open at market
+absent n0732 is open at market
+prediction-count 1
+stored-false
