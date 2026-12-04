@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.57 — 2026-12-04
 
-`link` opens the locked reader once, for a sentence the grammar cannot answer. The training machine has not run it. The proposal is kept and is not a witness. Supplied documents, not the proposal, place the sentence in the evolving memory. A contradicted rule is screened. The admitted rule predicts an unseen sentence and does not store it. Restart restores that state without the checkpoint. A new negation blocks the prediction. Withdrawn discovery bytes do not return. New document hashes do. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`link` opened the locked reader once, for a sentence the grammar cannot answer. The training machine kept that result. The trained reader proposed `snow|night|is not|green`. The proposal was kept and was not a witness. Supplied documents, not the proposal, placed the sentence in the evolving memory. A contradicted rule was screened. The admitted rule predicted an unseen sentence and did not store it. Restart restored that state without the checkpoint. A new negation blocked the prediction. Withdrawn discovery bytes did not return. New document hashes did. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.56 — 2026-12-04
 
