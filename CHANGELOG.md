@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.44 — 2026-12-04
 
-The same 16 inputs are the control. Opposed conducts facts are `contradicted` and are not recalled. One withdrawn witness is now `unverified`, so recall and the rule agree. Two evidence files can retain an unrecognized sentence without a new grammar, and that sentence is not read again. One insufficient fact is still read again. The sandbox checkpoint was untrained. The rule is still supplied. Nothing is promoted. This is not a 99.4% result.
+The same 16 inputs are the control. The training machine kept the structural result and cut the second reads from 3 to 1. Opposed chalk facts were not recalled. One withdrawn witness was unverified, and the kiln path dropped. The two unrecognized sentences were recalled without a second reading. The fourteen proposals were the same as v0.10.43 and did not use the file vocabulary. The rule is still supplied. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.43 — 2026-12-04
 

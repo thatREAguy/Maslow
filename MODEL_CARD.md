@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.44, not promoted and not yet run on the training machine. The v0.10.43 inputs are the control. Opposed facts are not recalled. A withdrawn witness is unverified. An unrecognized sentence can be retained from two evidence files. The rule is still supplied. The sandbox check used an untrained checkpoint. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.44, not promoted. The training machine repeated the 16-input control. Opposed facts were not recalled. A withdrawn witness was unverified. Two unrecognized sentences were recalled without a second reading. The fourteen proposals were unchanged and did not use the file vocabulary. The rule is still supplied. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
