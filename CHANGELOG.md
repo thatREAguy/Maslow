@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.58 — 2026-12-04
+
+`assist` measures whether a reading preserves the words of an unfamiliar sentence. The training machine has not run it. The interpretation is the frame `entity is outcome at context`, including `is not`. There is no sentence table. The closed-class proposal is kept and is not a witness. A pointer over the same checkpoint copies attended tokens, adds no parameter, and is not stored. Accuracy is an exact field match, counted after the frame is stored. A match the frame did not already have is not admitted. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.57 — 2026-12-04
 
 `link` opened the locked reader once, for a sentence the grammar cannot answer. The training machine kept that result. The trained reader proposed `snow|night|is not|green`. The proposal was kept and was not a witness. Supplied documents, not the proposal, placed the sentence in the evolving memory. A contradicted rule was screened. The admitted rule predicted an unseen sentence and did not store it. Restart restored that state without the checkpoint. A new negation blocked the prediction. Withdrawn discovery bytes did not return. New document hashes did. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.

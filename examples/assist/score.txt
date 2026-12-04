@@ -1,0 +1,8 @@
+quartz is hot at dawn	quartz	dawn	is	hot
+mica is shut at frost	mica	frost	is	shut
+basalt is dark at dusk	basalt	dusk	is	dark
+slate is not open at market	slate	market	is not	open
+the quartz at dawn is hot	quartz	dawn	is	hot
+the mica at frost is shut	mica	frost	is	shut
+hot basalt at dusk	basalt	dusk	is	dark
+feldspar under noon is cold	feldspar	noon	is	cold

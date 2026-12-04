@@ -1063,6 +1063,13 @@ pub fn field_confidence(peaks: [f32; 5]) -> f32 {
     peaks.into_iter().reduce(f32::min).unwrap_or(0.0)
 }
 
+pub struct Pointed {
+    pub entity: String,
+    pub context: String,
+    pub relation: String,
+    pub outcome: String,
+}
+
 pub struct LocalModel {
     model: TypedTransformer,
 }
@@ -1076,6 +1083,10 @@ impl LocalModel {
 
     pub fn parameters(&self) -> usize {
         self.model.parameter_count()
+    }
+
+    pub fn forwards(&self) -> u64 {
+        self.model.forward_count()
     }
 
     pub fn read(&self, sentence: &str) -> Result<LocalReading> {
@@ -1099,6 +1110,13 @@ impl LocalModel {
 
     pub fn role_focus(&self, sentence: &str) -> Result<RoleFocus> {
         self.model.focus(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    /// Copies the tokens the existing role pointers attend to.
+    /// It does not add a parameter and it does not write a checkpoint.
+    pub fn point(&self, sentence: &str) -> Result<Pointed> {
+        let (entity, context, relation, outcome) = self.model.point_fields(sentence).map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok(Pointed { entity, context, relation, outcome })
     }
 }
 
@@ -1133,6 +1151,17 @@ impl TypedTransformer {
         let (operation, operation_mass) = top_word(sentence, weights.first().map(Vec::as_slice).unwrap_or(&[]), len);
         let (entity, entity_mass) = top_word(sentence, weights.get(1).map(Vec::as_slice).unwrap_or(&[]), len);
         Ok(RoleFocus { operation, operation_mass, entity, entity_mass })
+    }
+
+    fn point_fields(&self, sentence: &str) -> candle_core::Result<(String, String, String, String)> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1.squeeze(0)?.to_vec2::<f32>()?;
+        let len = lengths[0];
+        let word = |row: usize| top_word(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len).0;
+        let operation = word(0);
+        let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
+        Ok((word(1), word(3), relation, word(4)))
     }
 }
 
