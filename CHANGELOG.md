@@ -9,9 +9,13 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.51 — 2026-12-04
+
+`condition` looks for a relationship between retained facts. The training machine has not run it. The target relationship is not named in the search. A redundant fact is dropped. A conflicting outcome blocks the prediction. Withdrawing one supporting fact removes it. Restart recomputes it. The prediction is not stored. The reader is not opened. The search is programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.50 — 2026-12-04
 
-`within` keeps `sheds-heat` at support 2, 1, and 0 while `holds-heat` stays at 2. A support-1 cue blocks the stronger reading. The training machine has not run it. The restarted session admits the replacement documents and withdraws the conflict. The path returns there and is not stored. The heat rule is unchanged. The check is programmed. The sandbox reader was untrained. Nothing is promoted. This is not a 99.4% result.
+`within` keeps `sheds-heat` at support 2, 1, and 0 while `holds-heat` stays at 2. The training machine kept that result. A support-1 cue blocked the stronger reading. The restarted session restored the evidence and cleared the conflict. The path returned there and was not stored. The sixteen proposals were the same as v0.10.47. The check is programmed. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.49 — 2026-12-04
 

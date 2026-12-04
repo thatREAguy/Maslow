@@ -1,0 +1,11 @@
+predict n0105 is open at market
+absent n0103 is open at market
+absent n0104 is open at market
+absent n0101 is open at market
+absent n0102 is open at market
+atom-count 2
+atom is|dawn|hot
+atom is|frost|shut
+not-atom is|storm|cold
+blocked 0
+stored-false

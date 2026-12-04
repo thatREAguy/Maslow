@@ -14,7 +14,7 @@ Programming a rule into Maslow is not Maslow learning a rule.
 | Cross-domain synthesis | Demonstrated inside the tested commands. Step 1 |
 | Generalized inference | A controlled demonstration. The rules were supplied |
 | Persistent rule acquisition | Measured in v0.10.37. A supplied document, not an induced rule |
-| Evidence-based rule induction | Measured in v0.10.38 as recurrence. The bias is programmed. The particular rule is not in the grouper. Not autonomous learning |
+| Evidence-based rule induction | `condition` v0.10.51. Shared facts, not recurrence alone. The search is programmed. Not autonomous learning |
 | Integrated adaptive learning | Measured as `bridge` in v0.10.41. The reader opens only for unresolved input. A proposal is not support. Recall does not reopen it. Not a completed unification |
 | Cross-domain scale past 10,000 facts | Later. Not this target |
 | INT4 deployment | Later. Not this target |
@@ -27,8 +27,8 @@ The foundation standing inconsistency remains open. One live witness can leave `
 |---|---|---|
 | 1 | Cross-domain synthesis | Done within the experimental scope |
 | 2 | Persistent rule acquisition | Measured as `target`. A supplied document, not an induced rule |
-| 3 | Evidence-based rule induction | Measured as `induce`. Recurrence only. Not autonomous learning. This is the next focus after v0.10.50. Not begun |
-| 4 | Unify neural acquisition and structural retention | `within` v0.10.50 tests support 2, 1, and 0. Restoration is inside the restarted session. Not yet run on the training machine |
+| 3 | Evidence-based rule induction | `condition` v0.10.51 predicts from shared facts. The search is programmed. Not autonomous learning. Not yet run on the training machine |
+| 4 | Unify neural acquisition and structural retention | Measured as `within` v0.10.50. Support 2, 1, and 0. Restoration ran inside the restarted session |
 | 5 | Scale cumulative learning from 10 to 100 to 1,000 to 10,000 and above | Later |
 | 6 | Scarce activation and INT4 | Later |
 

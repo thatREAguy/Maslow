@@ -1,0 +1,8 @@
+conflict/n0106-hot-a.txt
+conflict/n0106-hot-b.txt
+conflict/n0106-shut-a.txt
+conflict/n0106-shut-b.txt
+conflict/n0106-cold-a.txt
+conflict/n0106-cold-b.txt
+conflict/n0106-other-a.txt
+conflict/n0106-other-b.txt
