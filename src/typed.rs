@@ -133,6 +133,10 @@ struct TypedTransformer {
 
 impl TypedTransformer {
     fn new(device: &Device) -> candle_core::Result<Self> {
+        Self::new_width(device, 256)
+    }
+
+    fn new_width(device: &Device, ffn_inner: usize) -> candle_core::Result<Self> {
         let d_model = 64;
         let vocab = 256;
         let max_seq = 32;
@@ -151,8 +155,8 @@ impl TypedTransformer {
             attn_k: linear(d_model, d_model, vb.pp("k"))?,
             attn_v: linear(d_model, d_model, vb.pp("v"))?,
             attn_out: linear(d_model, d_model, vb.pp("o"))?,
-            ffn1: linear(d_model, d_model * 4, vb.pp("ffn1"))?,
-            ffn2: linear(d_model * 4, d_model, vb.pp("ffn2"))?,
+            ffn1: linear(d_model, ffn_inner, vb.pp("ffn1"))?,
+            ffn2: linear(ffn_inner, d_model, vb.pp("ffn2"))?,
             norm1: LayerNorm::new(norm_weight.clone(), norm_bias.clone(), 1e-5),
             norm2: LayerNorm::new(norm_weight, norm_bias, 1e-5),
             head_op: linear(d_model, 4, vb.pp("head_op"))?,
@@ -200,6 +204,14 @@ impl TypedTransformer {
 
     fn with_local(device: &Device) -> candle_core::Result<Self> {
         let mut model = Self::with_roles(device)?;
+        model.local_store = true;
+        Ok(model)
+    }
+
+    fn with_wide(device: &Device) -> candle_core::Result<Self> {
+        let mut model = Self::new_width(device, 512)?;
+        let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, device);
+        model.role_q = Some(vb.get_with_hints((5, 64), "role_q", Init::Const(0.0))?);
         model.local_store = true;
         Ok(model)
     }
@@ -252,6 +264,36 @@ impl TypedTransformer {
 
     fn write_tensor(&mut self, name: &str, value: &Tensor) -> candle_core::Result<()> {
         self.varmap.set_one(name, value)
+    }
+
+    fn tensor_names(&self) -> Vec<String> {
+        let data = self.varmap.data().lock().expect("varmap");
+        data.keys().cloned().collect()
+    }
+
+    fn graft_from(&mut self, source: &Self) -> candle_core::Result<()> {
+        for name in source.tensor_names() {
+            let src = source.read_tensor(&name)?;
+            let dst = self.read_tensor(&name)?;
+            if src.dims() == dst.dims() {
+                self.write_tensor(&name, &src)?;
+                continue;
+            }
+            let joined = if src.rank() == 1 && dst.rank() == 1 && dst.dim(0)? > src.dim(0)? {
+                let extra = dst.narrow(0, src.dim(0)?, dst.dim(0)? - src.dim(0)?)?;
+                Tensor::cat(&[&src, &extra], 0)?
+            } else if src.rank() == 2 && dst.dim(0)? > src.dim(0)? && dst.dim(1)? == src.dim(1)? {
+                let extra = dst.narrow(0, src.dim(0)?, dst.dim(0)? - src.dim(0)?)?;
+                Tensor::cat(&[&src, &extra], 0)?
+            } else if src.rank() == 2 && dst.dim(1)? > src.dim(1)? && dst.dim(0)? == src.dim(0)? {
+                let extra = dst.narrow(1, src.dim(1)?, dst.dim(1)? - src.dim(1)?)?;
+                Tensor::cat(&[&src, &extra], 1)?
+            } else {
+                candle_core::bail!("the widened tensor {name} does not contain the locked tensor");
+            };
+            self.write_tensor(&name, &joined)?;
+        }
+        Ok(())
     }
 
     fn save_weights(&self, path: &Path) -> candle_core::Result<()> {
@@ -481,6 +523,28 @@ impl TypedTransformer {
         let class_loss = self.class_loss(&registers, targets)?;
         let point_loss = (pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?;
         class_loss + (point_loss * lambda)?
+    }
+
+    fn loss_pointers(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        Ok((pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?)
+    }
+
+    fn loss_match(&self, sentences: &[&str], teacher: &Tensor) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let student = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let teacher = teacher.detach();
+        let gap = ((teacher.clone() + 1e-8)?.log()? - (student + 1e-8)?.log()?)?;
+        (teacher * gap)?.mean_all()
+    }
+
+    fn pointer_batch(&self, sentences: &[&str]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        Ok(self.role_bundle(&ids, &hidden, &lengths)?.1)
     }
 
     fn class_loss(&self, registers: &Tensor, targets: &[[u32; 5]]) -> candle_core::Result<Tensor> {
@@ -1287,6 +1351,110 @@ pub fn train_side(source: &Path, dest: &Path, drills: &[Drill], steps: u32, wind
 /// Continues the existing corpus with the operation cue. No added sentence. No added parameter.
 pub fn warm_operation(source: &Path, dest: &Path, steps: u32) -> Result<SideNote> {
     train_side(source, dest, &[], steps, 32, true, false)
+}
+
+pub struct SpanRow {
+    pub sentence: String,
+    pub entity: String,
+    pub context: String,
+    pub outcome: String,
+}
+
+pub const WIDE_PARAMETERS: usize = 103_259;
+
+fn span_batch(rows: &[SpanRow], cursor: &mut usize) -> (Vec<String>, Vec<[(usize, usize); 3]>, Vec<Vec<(usize, usize)>>) {
+    let mut sentences = Vec::with_capacity(BATCH);
+    let mut spans = Vec::with_capacity(BATCH);
+    let mut cues = Vec::with_capacity(BATCH);
+    for _ in 0..BATCH {
+        let row = &rows[*cursor % rows.len()];
+        *cursor += 1;
+        sentences.push(row.sentence.clone());
+        spans.push([marked(&row.sentence, &row.entity), marked(&row.sentence, &row.context), marked(&row.sentence, &row.outcome)]);
+        cues.push(vec![operation_cue(&row.sentence)]);
+    }
+    (sentences, spans, cues)
+}
+
+/// Pointer spans only. The closed-class head is not trained, because these words are not its labels.
+pub fn train_balanced(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32, wide: bool) -> Result<SideNote> {
+    if source == dest || rows.is_empty() {
+        anyhow::bail!("the balanced lesson needs its own file and at least one sentence");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = if wide { TypedTransformer::with_wide(&Device::Cpu)? } else { TypedTransformer::with_local(&Device::Cpu)? };
+    if wide {
+        let mut locked = TypedTransformer::with_local(&Device::Cpu)?;
+        locked.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.graft_from(&locked).map_err(|error| anyhow::anyhow!("{error}"))?;
+        drop(locked);
+    } else {
+        model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    let parameters = model.parameter_count();
+    if wide && parameters != WIDE_PARAMETERS {
+        anyhow::bail!("the widened reader has {parameters} parameters, not {WIDE_PARAMETERS}");
+    }
+    if !wide && parameters != ROLE_PARAMS {
+        anyhow::bail!("the baseline reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, cues) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_pointers(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// The student matches the widened pointer. It does not receive the span labels.
+pub fn distill_balanced(teacher_path: &Path, source: &Path, dest: &Path, sentences: &[String], steps: u32) -> Result<SideNote> {
+    if teacher_path == dest || source == dest || sentences.is_empty() {
+        anyhow::bail!("distillation needs a separate student file");
+    }
+    let before = std::fs::read(source)?;
+    let teacher_before = std::fs::read(teacher_path)?;
+    let teacher = {
+        let mut model = TypedTransformer::with_wide(&Device::Cpu)?;
+        model.load_weights(teacher_path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model
+    };
+    let mut student = TypedTransformer::with_local(&Device::Cpu)?;
+    student.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = student.parameter_count();
+    if parameters != ROLE_PARAMS || teacher.parameter_count() != WIDE_PARAMETERS {
+        anyhow::bail!("distillation expected {ROLE_PARAMS} and {WIDE_PARAMETERS}");
+    }
+    let mut opt = student.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let mut batch = Vec::with_capacity(BATCH);
+        for _ in 0..BATCH {
+            batch.push(sentences[cursor % sentences.len()].as_str());
+            cursor += 1;
+        }
+        let shown = teacher.pointer_batch(&batch).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let loss = student.loss_match(&batch, &shown).map_err(|error| anyhow::anyhow!("{error}"))?;
+        student.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    student.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    if std::fs::read(teacher_path)? != teacher_before {
+        anyhow::bail!("distillation wrote the widened file");
+    }
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+pub fn split_balanced(path: &Path, sentence: &str, wide: bool) -> Result<(FieldPoint, FieldPoint)> {
+    let mut model = if wide { TypedTransformer::with_wide(&Device::Cpu)? } else { TypedTransformer::with_local(&Device::Cpu)? };
+    model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.point_split(sentence).map_err(|error| anyhow::anyhow!("{error}"))
 }
 
 pub fn read_side(path: &Path, sentence: &str, window: usize, lexical_operation: bool) -> Result<LocalReading> {

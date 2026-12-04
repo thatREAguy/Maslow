@@ -1,0 +1,10 @@
+quartz is hot at dawn	quartz	dawn	is	hot
+at dawn the mica is pale	mica	dawn	is	pale
+pebble is firm at market	pebble	market	is	firm
+the tile is shut at frost	tile	frost	is	shut
+quartz is not hot at dawn	quartz	dawn	is not	hot
+mica is not pale at frost	mica	frost	is not	pale
+the pebble is not firm at storm	pebble	storm	is not	firm
+tile is not shut at market	tile	market	is not	shut
+hot quartz at dawn	quartz	dawn	none	hot
+pale mica under frost	mica	frost	none	pale

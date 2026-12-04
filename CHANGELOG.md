@@ -9,9 +9,13 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.60 — 2026-12-04
+
+`balance` trains one lesson of 8 assertions and 8 negations at 70,235 and at 103,259 parameters, then distills the wider pointer back to 70,235. The training machine has not run it. The closed-class head is not trained. Distillation does not receive the span labels. The held-out set is 4 assertions and 4 negations, so always predicting `is` scores 4/8 on relation and 0/4 on negation. The wider file is not promoted. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.59 — 2026-12-04
 
-`warm` continues the locked reader for 40 steps on the existing 35 sentences, including the operation cue. On the training machine the locked sum repeated entity 1/8, context 5/8, relation 0/8, outcome 1/8. The mean alone, with no new step, raised relation to 3/8. After the warm the mean was relation 6/8 and outcome 0/8. Six of those relations are the word `is`. The negation was read as `is`. No full sentence matched. The side file stays at 70,235 parameters and is not promoted. Widening the feed-forward net is not justified by this run. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`warm` continues the locked reader for 40 steps on the existing 35 sentences, including the operation cue. On the training machine the locked sum repeated entity 1/8, context 5/8, relation 0/8, outcome 1/8. The mean alone, with no new step, raised relation to 3/8. After the warm the mean was relation 6/8 and outcome 0/8. Seven of those eight sentences are assertions, so always predicting `is` scores 7/8. The warm was below that line, and the negation was read as `is`. No full sentence matched. The side file stays at 70,235 parameters and is not promoted. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.58 — 2026-12-04
 

@@ -15,7 +15,7 @@ Programming a rule into Maslow is not Maslow learning a rule.
 | Generalized inference | A controlled demonstration. The rules were supplied |
 | Persistent rule acquisition | Measured in v0.10.37. A supplied document, not an induced rule |
 | Evidence-based rule induction | Measured as `evolve` v0.10.56. `link` v0.10.57 joined one reader opening. Not autonomous learning |
-| Integrated adaptive learning | `warm` v0.10.59 measured. Mean relation 6/8, outcome 0/8, full 0/8, negation missed. Not a completed unification |
+| Integrated adaptive learning | `balance` v0.10.60 compares 70,235 and 103,259 on one balanced lesson. Not yet run on the training machine. Not a completed unification |
 | Cross-domain scale past 10,000 facts | Later. Not this target |
 | INT4 deployment | Later. Not this target |
 
@@ -28,7 +28,7 @@ The foundation standing inconsistency remains open. One live witness can leave `
 | 1 | Cross-domain synthesis | Done within the experimental scope |
 | 2 | Persistent rule acquisition | Measured as `target`. A supplied document, not an induced rule |
 | 3 | Evidence-based rule induction | Measured as `evolve` v0.10.56. Discovery withdrawal held. Not autonomous learning |
-| 4 | Unify neural acquisition and structural retention | `warm` v0.10.59 measured. Capacity was not increased. Relation rose under the mean and the full sentence stayed 0/8 |
+| 4 | Unify neural acquisition and structural retention | `balance` v0.10.60. The v0.10.59 relation score was below a constant `is`. Width is compared and not promoted. Not yet run on the training machine |
 | 5 | Scale cumulative learning from 10 to 100 to 1,000 to 10,000 and above | Later |
 | 6 | Scarce activation and INT4 | Later |
 

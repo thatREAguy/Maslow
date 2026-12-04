@@ -1,0 +1,16 @@
+kiln is warm at hearth	kiln	hearth	warm
+at the hearth the kiln is warm	kiln	hearth	warm
+anvil is cold at forge	anvil	forge	cold
+wool is damp at marsh	wool	marsh	damp
+the cloak is dry at cellar	cloak	cellar	dry
+hinge is dull at forge	hinge	forge	dull
+the ladle is bright at hearth	ladle	hearth	bright
+cloak is warm by the hearth	cloak	hearth	warm
+kiln is not cold at hearth	kiln	hearth	cold
+the anvil is not warm at forge	anvil	forge	warm
+wool is not dry at marsh	wool	marsh	dry
+wool at marsh is not dry	wool	marsh	dry
+cloak is not damp at cellar	cloak	cellar	damp
+the hinge is not bright at forge	hinge	forge	bright
+ladle is not dull at hearth	ladle	hearth	dull
+cloak is not cold by hearth	cloak	hearth	cold

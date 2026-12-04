@@ -23,7 +23,7 @@ Forty steps. Overlap 0. Side file 70,235. Leading bytes unchanged.
 
 The locked sum repeats the v0.10.58 pointer. Dividing by word length, with no new step, raised relation from 0/8 to 3/8 and lowered context from 5/8 to 4/8. The byte sum still scores relation 0/8 after the warm. The mean does not.
 
-Warm mean operations were `is is is is is is dusk is`. Six hits are the word `is`. `slate is not open at market` was read as `is`, not `not`. `hot basalt at dusk` has no copula, and the pointer stayed on `dusk`. Outcome fell from 1/8 to 0/8. Context fell from 5/8 to 3/8 under the mean. No full sentence matched. This is not a reason to widen the feed-forward net. Nothing is promoted.
+Warm mean operations were `is is is is is is dusk is`. Six hits are the word `is`. Seven of the eight sentences are assertions, so always predicting `is` scores 7/8 on relation. The warm mean was 6/8, below that line. `slate is not open at market` was read as `is`, not `not`. `hot basalt at dusk` has no copula, and the pointer stayed on `dusk`. Outcome fell from 1/8 to 0/8. Context fell from 5/8 to 3/8 under the mean. No full sentence matched. This is not polarity, and it is not a reason to widen the feed-forward net on that set alone. Nothing is promoted.
 
 ## Sandbox boundary
 

@@ -867,6 +867,8 @@ fn main() -> anyhow::Result<()> {
         Some("assist-reload") => maslow::assist::reload(std::path::Path::new(".")),
         Some("warm") => maslow::warm::run(std::path::Path::new(".")),
         Some("warm-read") => maslow::warm::read(std::path::Path::new(".")),
+        Some("balance") => maslow::balance::run(std::path::Path::new(".")),
+        Some("balance-read") => maslow::balance::read(std::path::Path::new(".")),
         Some("meta") => maslow::meta::run(std::path::Path::new(".")),
         Some("sift") => maslow::select::run(std::path::Path::new(".")),
         Some("bridge") => maslow::bridge::run(std::path::Path::new(".")),
