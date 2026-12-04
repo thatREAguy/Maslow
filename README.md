@@ -23,6 +23,7 @@ These measurements are not interchangeable. The first is a scored paraphrase che
 - **10,000+** structural fact records tested
 - **1.5 µs** median structural recall latency
 - **0** additional neural parameters required for corrective retention and structural generalization
+- **ARC-AGI:** not measured. There is no task score and no FLOP/dollar figure. Maslow has not been run on ARC-AGI.
 
 These results were achieved on a consumer-grade Lenovo IdeaPad Slim 3 (15AMN8, model 82XQ) with approximately 6 GB of RAM (5.8 GB usable).
 
