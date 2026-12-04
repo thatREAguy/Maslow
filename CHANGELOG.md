@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.43 — 2026-12-04
 
-`outside` reads unfamiliar sentences and corrections from files. The expected lines stay out of the admit path. New entities are retained through the existing binder. An unseen construction and a one-witness fact are not recalled. A contradiction leaves the subject undetermined, and a block refuses another. The derived path is not stored. One withdrawn witness drops that path while the foundation standing stays consistent. Restart keeps both the verified fact and the withdrawn count. The sandbox reader was untrained. Nothing is promoted. This is not a 99.4% result.
+`outside` reads unfamiliar sentences and corrections from files. The training machine kept the structural result: the kiln path was emitted and not stored, `cup` was refused, and `pebble` and `tile` were undetermined. One withdrawn witness dropped the kiln path. Fourteen reader proposals were kept and none used the file vocabulary. The corrections and the rule were supplied, not induced. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.42 — 2026-12-03
 
