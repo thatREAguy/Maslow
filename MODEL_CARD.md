@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.38, not promoted. The training machine ran `induce` with the reader closed. Stored examples formed two groups of three. A pair did not. A held-out sentence was derived and not stored. One negation removed only its group. Source independence is not solved. Neural opens were 0. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.39, not promoted and not yet run on the training machine. `meta` does not change the locked reader. A separate 360-parameter attention model learned a two-context flip that a static map missed, and a support check refused contradictions. It is not joined to the ledger. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
