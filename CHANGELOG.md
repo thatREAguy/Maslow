@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.59 — 2026-12-04
 
-`warm` continues the locked reader for 40 steps on the existing 35 sentences, including the operation cue. The training machine has not run it. The eight evaluation sentences are not in that lesson. A mean over bytes is scored beside the byte sum. Relation stays empty unless the operation word is `is` or `not`. The side file stays at 70,235 parameters and is not promoted. Widening the feed-forward net is later. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`warm` continues the locked reader for 40 steps on the existing 35 sentences, including the operation cue. On the training machine the locked sum repeated entity 1/8, context 5/8, relation 0/8, outcome 1/8. The mean alone, with no new step, raised relation to 3/8. After the warm the mean was relation 6/8 and outcome 0/8. Six of those relations are the word `is`. The negation was read as `is`. No full sentence matched. The side file stays at 70,235 parameters and is not promoted. Widening the feed-forward net is not justified by this run. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.58 — 2026-12-04
 
