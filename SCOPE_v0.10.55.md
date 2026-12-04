@@ -1,6 +1,6 @@
 # Maslow v0.10.55 — One path
 
-**Status:** implemented. The training machine has not pasted this run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. The reader is not opened. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+**Status:** measured on the training machine. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. The reader was not opened. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
 
 Discovery, contradiction screening, and held-out acceptance run in one function. The same function rebuilds the rule status from the saved ledgers. Reload does not read the evidence files. `condition`, `blind`, `oppose`, `split`, and the older `unify` command are unchanged.
 
@@ -19,3 +19,11 @@ Screening removes a fact when the same entity, context, and outcome are also sto
 Restart loads only the ledgers. The evidence directories are already gone. Admitted was 1 and predicted was 1. After the negation, admitted was 0. After those documents were withdrawn, predicted was 3. The one-witness ledger admitted 0. Forwards were 0. No rule document was stored. Parameters stayed 70,235.
 
 The screen, the count of two, and the conflict test are programmed. This path does not discover them. Source independence remains unresolved.
+
+## Training machine
+
+Release build finished in 53.81 seconds, with no command-name warning. The lines matched the sandbox.
+
+The unscreened proposal contained three rules, including `cold at dawn` and `open at frost` predicting `shut at storm`. Screening dropped that rule. Two remained. One was admitted and one was rejected. The prediction was `n0631 is open at market`. It was not stored. The negation withdrew the rule: admitted 0 and predictions 0. Withdrawing those documents admitted the rule again and predicted `n0631`, `n0641`, and `n0642`. Withdrawing one acceptance entity rejected the proposal again.
+
+Restart used the ledgers after the evidence files were gone. Admitted was 1 and predicted was 1. After the negation, admitted was 0 and predicted was 0. Restored predicted was 3. The one-witness ledger admitted 0. Forwards were 0. No rule document was stored. Parameters stayed 70,235. This run did not include the test suite. Nothing is promoted.
