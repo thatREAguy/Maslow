@@ -462,6 +462,146 @@ fn load_bundle(path: &Path) -> Result<Bundle> {
     Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
 }
 
+/// A conclusion from a rule that was admitted and still has two live witnesses.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fired {
+    pub rule: String,
+    pub paths: Vec<String>,
+    pub then_lines: Vec<String>,
+    pub refused: Vec<String>,
+    pub undetermined: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleRow {
+    pub name: String,
+    pub live: usize,
+    pub firing: &'static str,
+    pub foundation: String,
+}
+
+/// Admit a fact document or a rule document. The source is the document hash.
+/// `induced` is refused. The same bytes are not a second witness.
+pub fn admit_document(session: &mut Session, bytes: &[u8]) -> Option<String> {
+    let text = canonical_document(bytes)?;
+    if text.lines().any(|line| line == "induced") {
+        return None;
+    }
+    if text.lines().any(|line| line.starts_with("rule ")) {
+        let body = text.lines().filter(|line| *line != "witness" && *line != "restore").collect::<Vec<_>>().join("\n");
+        let rule = parse_rule(&body)?;
+        let claim = BoundClaim { entity: rule.name, context: String::new(), relation: "rule".into(), outcome: body };
+        return session.note_bound(bytes, &[claim]);
+    }
+    let claims = claims_from(bytes, &supplied_bundle().patterns);
+    session.note_bound(bytes, &claims)
+}
+
+/// Rules with two live witnesses only. A drafted or once-witnessed rule does not fire.
+pub fn fire(session: &Session) -> Result<Vec<Fired>> {
+    let mut rules = Vec::new();
+    for fact in session.facts() {
+        if fact.2 != "rule" || session.live_witnesses(&fact.0, "", "rule", &fact.3) < 2 {
+            continue;
+        }
+        let Some(rule) = parse_rule(&fact.3) else { bail!("an admitted rule could not be read") };
+        rules.push(rule);
+    }
+    rules.sort_by(|one, other| one.name.cmp(&other.name));
+    Ok(evaluate(session, &rules)?.into_iter().map(fired_from).collect())
+}
+
+pub fn rule_rows(session: &Session) -> Vec<RuleRow> {
+    let mut rows: Vec<RuleRow> = session
+        .facts()
+        .into_iter()
+        .filter(|fact| fact.2 == "rule")
+        .map(|fact| {
+            let live = session.live_witnesses(&fact.0, "", "rule", &fact.3);
+            RuleRow {
+                name: fact.0,
+                live,
+                firing: if live >= 2 { "consistent" } else { "unverified" },
+                foundation: fact.4,
+            }
+        })
+        .collect();
+    rows.sort_by(|one, other| one.name.cmp(&other.name));
+    rows.dedup_by(|one, other| one.name == other.name);
+    rows
+}
+
+fn fired_from(item: Outcome) -> Fired {
+    Fired { rule: item.rule, paths: item.paths, then_lines: item.then, refused: item.refused, undetermined: item.undetermined }
+}
+
+fn parse_rule(body: &str) -> Option<Rule> {
+    let mut name = None;
+    let mut when = Vec::new();
+    let mut permit = None;
+    let mut block = None;
+    let mut subject = None;
+    let mut emit = None;
+    let mut then_emit = None;
+    for line in body.lines() {
+        let line = line.trim();
+        if line.is_empty() || line == "witness" || line == "restore" {
+            continue;
+        }
+        if line == "induced" {
+            return None;
+        } else if let Some(rest) = line.strip_prefix("rule ") {
+            name = Some(rest.trim().to_string());
+        } else if let Some(rest) = line.strip_prefix("when ") {
+            when.push(parse_clause(rest)?);
+        } else if let Some(rest) = line.strip_prefix("permit ") {
+            permit = Some(rest.trim().to_string());
+        } else if let Some(rest) = line.strip_prefix("block ") {
+            block = Some(parse_clause(rest)?);
+        } else if let Some(rest) = line.strip_prefix("subject ") {
+            subject = Some(rest.trim().to_string());
+        } else if let Some(rest) = line.strip_prefix("emit ") {
+            emit = Some(rest.to_string());
+        } else if let Some(rest) = line.strip_prefix("then ") {
+            then_emit = Some(rest.to_string());
+        } else {
+            return None;
+        }
+    }
+    let permit = permit?;
+    let permit_index = when.iter().position(|clause| clause.relation == permit)?;
+    Some(Rule { name: name?, supplied: true, when, permit: permit_index, block: block?, subject: subject?, emit: emit?, then_emit: then_emit? })
+}
+
+fn parse_clause(rest: &str) -> Option<Clause> {
+    let parts: Vec<&str> = rest.split_whitespace().collect();
+    if parts.len() != 3 {
+        return None;
+    }
+    Some(Clause { relation: parts[0].to_string(), entity: pat(parts[1])?, outcome: pat(parts[2])? })
+}
+
+fn pat(token: &str) -> Option<Pat> {
+    if let Some((left, right)) = token.split_once('/') {
+        let left = left.strip_prefix('?')?;
+        let right = right.strip_prefix('?')?;
+        if left.is_empty() || right.is_empty() {
+            return None;
+        }
+        return Some(Pat::Pair(left.to_string(), right.to_string()));
+    }
+    if let Some(name) = token.strip_prefix('?') {
+        if name.is_empty() {
+            return None;
+        }
+        return Some(Pat::Var(name.to_string()));
+    }
+    if token.is_empty() {
+        return None;
+    }
+    Some(Pat::Lit(token.to_string()))
+}
+
 fn spawn(exe: &Path, root: &Path, command: &str) -> Result<String> {
     let child = std::process::Command::new(exe).arg(command).current_dir(root).output()?;
     let text = format!("{}{}", String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));

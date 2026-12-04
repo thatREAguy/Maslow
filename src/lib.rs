@@ -29,6 +29,7 @@ pub mod across;
 pub mod domains;
 pub mod recombine;
 pub mod apply;
+pub mod target;
 pub mod route;
 pub mod fieldscore;
 pub mod ladder;
