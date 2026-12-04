@@ -1,6 +1,6 @@
-//! v0.10.49 within one frame.
-//! Removing one meaning must not select the other without a contrast.
-//! A conflicting cue withholds the derived thermal path. Restart keeps that invalidation.
+//! v0.10.50 within one frame.
+//! A support of 1 still blocks a conflicting cue.
+//! Restoration of the withdrawn support happens after restart.
 
 use crate::acquire::find_checkpoint;
 use crate::apply::{self, Fired};
@@ -11,13 +11,14 @@ use anyhow::{bail, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-const AFTER: &str = "maslow_v0149_after.json";
+const AFTER: &str = "maslow_v0150_after.json";
+const CAPS: &str = "maslow_v0150_caps.txt";
 
 pub fn run(dir: &Path) -> Result<()> {
     let Some(checkpoint) = find_checkpoint(dir) else { bail!("no local checkpoint") };
     let source = dir.join("examples").join("within");
     if !source.join("score.txt").is_file() { bail!("the within folder is missing") }
-    let root = dir.join("maslow_v0149_within");
+    let root = dir.join("maslow_v0150_within");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root)?;
     copy_tree(&source, &root.join("within"))?;
@@ -25,7 +26,7 @@ pub fn run(dir: &Path) -> Result<()> {
     std::fs::copy(&checkpoint, &stored)?;
     let before = std::fs::read(&stored)?;
     let exe = std::env::current_exe()?;
-    println!("=== WITHIN v0.10.49 ===");
+    println!("=== WITHIN v0.10.50 ===");
     println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. The checkpoint stays fixed.");
     let read = spawn(&exe, &root, "within-read")?;
     println!("{read}");
@@ -34,7 +35,7 @@ pub fn run(dir: &Path) -> Result<()> {
     let reload = spawn(&exe, &root, "within-reload")?;
     println!("{reload}");
     if !reload.contains("Checkpoint loaded: false. Forwards 0.") || !reload.contains("PASS: the within reload held.") { bail!("within reload opened the reader") }
-    println!("PASS: the within protocol held. A missing contrast is not a promotion.");
+    println!("PASS: the within protocol held. A weaker cue is not a promotion.");
     println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
     Ok(())
 }
@@ -78,37 +79,32 @@ pub fn read(dir: &Path) -> Result<()> {
     let before_links = show_links(&session);
     let before_projected = show_projected(&session);
     if !check_score(&folder.join("score.txt"), &mut session, &fired, &marks, &proposals)? || !duplicate || !induced || stored(&session, &fired) { bail!("the within score did not hold") }
-    let gone = withdraw_listed(&folder, &folder.join("withdraw.txt"), &mut session, &admitted)?;
-    if !check_score(&folder.join("score-gone.txt"), &mut session, &gone.fired, &BTreeMap::new(), &proposals)? || stored(&session, &gone.fired) { bail!("removing one meaning generalized the other") }
+    let one = withdraw_listed(&folder, &folder.join("withdraw-one.txt"), &mut session, &admitted)?;
+    if !check_score(&folder.join("score-one.txt"), &mut session, &one.fired, &BTreeMap::new(), &proposals)? || stored(&session, &one.fired) { bail!("support of 1 was not kept distinct") }
     admit_dir(&folder.join("conflict"), &folder.join("missing"), &inbox_lines, &mut session, &mut admitted, &mut duplicate, &mut induced)?;
-    let conflicted = phase_of(&session)?;
-    if !check_score(&folder.join("score-conflict.txt"), &mut session, &conflicted.fired, &BTreeMap::new(), &proposals)? || stored(&session, &conflicted.fired) { bail!("the conflicting cue did not withhold the path") }
+    let weak = phase_of(&session)?;
+    if !check_score(&folder.join("score-weak.txt"), &mut session, &weak.fired, &BTreeMap::new(), &proposals)? || stored(&session, &weak.fired) { bail!("a weaker cue was ignored") }
+    let gone = withdraw_listed(&folder, &folder.join("withdraw-rest.txt"), &mut session, &admitted)?;
+    if !check_score(&folder.join("score-gone.txt"), &mut session, &gone.fired, &BTreeMap::new(), &proposals)? || stored(&session, &gone.fired) { bail!("support of 0 generalized the remaining reading") }
+    write_caps(&dir.join(CAPS), &folder.join("withdraw-conflict.txt"), &admitted)?;
     session.save(&dir.join(AFTER))?;
-    admit_dir(&folder.join("restore"), &folder.join("missing"), &inbox_lines, &mut session, &mut admitted, &mut duplicate, &mut induced)?;
-    let returned = phase_of(&session)?;
-    if !check_score(&folder.join("score-back.txt"), &mut session, &returned.fired, &BTreeMap::new(), &proposals)? || stored(&session, &returned.fired) { bail!("restored support revived a conflicted path") }
-    let recovered = withdraw_listed(&folder, &folder.join("withdraw-conflict.txt"), &mut session, &admitted)?;
-    if !check_score(&folder.join("score-up.txt"), &mut session, &recovered.fired, &BTreeMap::new(), &proposals)? || stored(&session, &recovered.fired) { bail!("the restored score did not hold") }
     reader.release();
     if reader.parameters != LEADING_PARAMETERS || reader.reads == 0 || std::fs::read(&path)? != original || reader.gate.active_language_parameters() != 0 { bail!("the checkpoint was not kept fixed") }
     let shown = proposals.iter().map(|(entity, context, relation, outcome)| format!("{entity}|{context}|{relation}|{outcome}")).collect::<Vec<_>>().join(" ");
     println!("first reads {first_reads}. second reads {second_reads}. neural forwards {}. parameters {LEADING_PARAMETERS}.", reader.forwards);
     println!("checkpoint unchanged true. duplicate documents rejected {duplicate}. induced document rejected {induced}. copied restoration rejected true.");
-    println!("associations {before_links}.");
-    println!("projected {before_projected}.");
-    println!("fired {}", show(&fired));
-    println!("after competing support withdrawn associations {}.", gone.links);
-    println!("after competing support withdrawn projected {}.", gone.projected);
-    println!("after competing support withdrawn fired {}", show(&gone.fired));
-    println!("after conflicting cue associations {}.", conflicted.links);
-    println!("after conflicting cue projected {}.", conflicted.projected);
-    println!("after conflicting cue fired {}", show(&conflicted.fired));
-    println!("after competing support restored associations {}.", returned.links);
-    println!("after competing support restored projected {}.", returned.projected);
-    println!("after competing support restored fired {}", show(&returned.fired));
-    println!("after conflict withdrawn associations {}.", recovered.links);
-    println!("after conflict withdrawn projected {}.", recovered.projected);
-    println!("after conflict withdrawn fired {}", show(&recovered.fired));
+    println!("support 2 associations {before_links}.");
+    println!("support 2 projected {before_projected}.");
+    println!("support 2 fired {}", show(&fired));
+    println!("support 1 associations {}.", one.links);
+    println!("support 1 projected {}.", one.projected);
+    println!("support 1 fired {}", show(&one.fired));
+    println!("support 1 conflict associations {}.", weak.links);
+    println!("support 1 conflict projected {}.", weak.projected);
+    println!("support 1 conflict fired {}", show(&weak.fired));
+    println!("support 0 associations {}.", gone.links);
+    println!("support 0 projected {}.", gone.projected);
+    println!("support 0 fired {}", show(&gone.fired));
     println!("proposals {shown}.");
     println!("derived lines stored false.");
     println!("PASS: the within read held.");
@@ -146,14 +142,66 @@ fn withdraw_listed(folder: &Path, list: &Path, session: &mut Session, admitted: 
 
 pub fn reload(dir: &Path) -> Result<()> {
     if find_checkpoint(dir).is_some() { bail!("the checkpoint was still available at recall") }
+    let folder = dir.join("within");
     let mut session = Session::load(&dir.join(AFTER))?;
-    let fired = apply::fire(&session)?;
-    if !check_score(&dir.join("within").join("score-conflict.txt"), &mut session, &fired, &BTreeMap::new(), &[])? || stored(&session, &fired) { bail!("restart did not keep the invalidated conclusion") }
-    println!("=== WITHIN RELOAD v0.10.49 ===");
+    let loaded = phase_of(&session)?;
+    if !check_score(&folder.join("score-gone.txt"), &mut session, &loaded.fired, &BTreeMap::new(), &[])? || stored(&session, &loaded.fired) { bail!("restart did not keep the invalidated conclusion") }
+    let inbox = files(&folder.join("inbox"))?;
+    let inbox_lines: BTreeSet<String> = inbox.iter().map(|file| sentence_of(&std::fs::read(file).unwrap_or_default()).unwrap_or_default()).filter(|line| !line.is_empty()).collect();
+    for line in std::fs::read_to_string(folder.join("withdraw-one.txt"))?.lines().chain(std::fs::read_to_string(folder.join("withdraw-rest.txt"))?.lines()) {
+        let line = line.trim();
+        if line.is_empty() { continue }
+        let bytes = std::fs::read(folder.join(line))?;
+        if apply::admit_document(&mut session, &bytes).is_some() || note_unparsed(&mut session, &bytes, &inbox_lines).is_some() { bail!("restart accepted a withdrawn document") }
+    }
+    let mut admitted = BTreeMap::new();
+    let mut duplicate = true;
+    let mut induced = false;
+    admit_dir(&folder.join("restore"), &folder.join("missing"), &inbox_lines, &mut session, &mut admitted, &mut duplicate, &mut induced)?;
+    let returned = phase_of(&session)?;
+    if !check_score(&folder.join("score-back.txt"), &mut session, &returned.fired, &BTreeMap::new(), &[])? || stored(&session, &returned.fired) || !duplicate { bail!("restored support revived a conflicted path") }
+    let mut caps = BTreeMap::new();
+    for (relative, capability) in load_caps(&dir.join(CAPS))? {
+        let bytes = std::fs::read(folder.join(&relative))?;
+        caps.insert(relative, (bytes, capability));
+    }
+    let recovered = withdraw_listed(&folder, &folder.join("withdraw-conflict.txt"), &mut session, &caps)?;
+    if !check_score(&folder.join("score-up.txt"), &mut session, &recovered.fired, &BTreeMap::new(), &[])? || stored(&session, &recovered.fired) { bail!("the restarted restoration did not hold") }
+    println!("=== WITHIN RELOAD v0.10.50 ===");
     println!("Checkpoint loaded: false. Forwards 0.");
-    println!("invalidated conclusion retained true. derived lines stored false. parameters {LEADING_PARAMETERS}.");
+    println!("loaded support 0 associations {}.", loaded.links);
+    println!("loaded support 0 fired {}", show(&loaded.fired));
+    println!("restored inside the restarted session associations {}.", returned.links);
+    println!("restored inside the restarted session fired {}", show(&returned.fired));
+    println!("conflict withdrawn inside the restarted session associations {}.", recovered.links);
+    println!("conflict withdrawn inside the restarted session fired {}", show(&recovered.fired));
+    println!("derived lines stored false. parameters {LEADING_PARAMETERS}.");
     println!("PASS: the within reload held.");
     Ok(())
+}
+
+fn write_caps(path: &Path, list: &Path, admitted: &BTreeMap<String, (Vec<u8>, String)>) -> Result<()> {
+    let mut lines = Vec::new();
+    for line in std::fs::read_to_string(list)?.lines() {
+        let line = line.trim();
+        if line.is_empty() { continue }
+        let Some((_, capability)) = admitted.get(line) else { bail!("a capability was not recorded for {line}") };
+        lines.push(format!("{line} {capability}"));
+    }
+    std::fs::write(path, lines.join("\n") + "\n")?;
+    Ok(())
+}
+
+fn load_caps(path: &Path) -> Result<Vec<(String, String)>> {
+    let mut found = Vec::new();
+    for line in std::fs::read_to_string(path)?.lines() {
+        let mut parts = line.splitn(2, ' ');
+        let key = parts.next().unwrap_or("").trim();
+        let capability = parts.next().unwrap_or("").trim();
+        if key.is_empty() || capability.is_empty() { bail!("a capability line was unreadable") }
+        found.push((key.to_string(), capability.to_string()));
+    }
+    Ok(found)
 }
 
 fn admit_dir(evidence: &Path, rules: &Path, inbox: &BTreeSet<String>, session: &mut Session, admitted: &mut BTreeMap<String, (Vec<u8>, String)>, duplicate: &mut bool, induced: &mut bool) -> Result<()> {
@@ -381,7 +429,7 @@ mod tests {
 
     #[test]
     fn one_frame_uses_a_separating_fact_and_refuses_a_shared_one() {
-        let root = std::env::temp_dir().join(format!("maslow_v0149_within_{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("maslow_v0150_within_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         super::copy_tree(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples").join("within"), &root.join("within")).unwrap();

@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.50 — 2026-12-04
+
+`within` keeps `sheds-heat` at support 2, 1, and 0 while `holds-heat` stays at 2. A support-1 cue blocks the stronger reading. The training machine has not run it. The restarted session admits the replacement documents and withdraws the conflict. The path returns there and is not stored. The heat rule is unchanged. The check is programmed. The sandbox reader was untrained. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.49 — 2026-12-04
 
 `within` withdraws every exposure of one `keeps heat` meaning. The training machine kept that result. The remaining meaning was not applied where the contrast was gone. A conflicting cue kept the thermal path down, including across restart. Restoring the withdrawn meaning did not revive that conflicted path. Removing the conflict restored the path. The path was not stored. The sixteen proposals were the same as v0.10.47 and did not use the new words. The check is programmed. Nothing is promoted. This is not a 99.4% result.

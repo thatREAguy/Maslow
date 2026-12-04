@@ -2,12 +2,11 @@ support keeps|holds-heat 2
 nosupport keeps|sheds-heat
 absent cloak|holds-heat|heat
 absent cloak|sheds-heat|heat
-absent tile|holds-heat|heat
-absent tile|sheds-heat|heat
+absent wool|holds-heat|heat
+absent felt|holds-heat|heat
 absent grate|holds-heat|heat
 absent grate|sheds-heat|heat
 absent pan|holds-heat|heat
-absent stone|holds-heat|heat
 missing heat path hood provides a thermal path to brow
 missing heat then brow is warmed
 undetermined heat hood

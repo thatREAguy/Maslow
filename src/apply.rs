@@ -584,13 +584,19 @@ fn choose(session: &Session, support: &BTreeMap<(String, String, String), usize>
         return group.iter().find(|hit| count(hit) >= 2).cloned();
     }
     let mut matched = Vec::new();
+    let mut blocked = false;
     let mut seen = BTreeSet::new();
     for hit in group {
-        if seen.insert(hit.relation.clone()) && count(hit) >= 2 && cue_matches(session, hit, group) {
+        if !seen.insert(hit.relation.clone()) || !cue_matches(session, hit, group) {
+            continue;
+        }
+        if count(hit) >= 2 {
             matched.push(hit.clone());
+        } else if count(hit) >= 1 {
+            blocked = true;
         }
     }
-    if matched.len() == 1 { matched.pop() } else { None }
+    if blocked || matched.len() != 1 { None } else { matched.pop() }
 }
 
 fn cue_matches(session: &Session, hit: &Hit, group: &[Hit]) -> bool {
