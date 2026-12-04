@@ -1,0 +1,9 @@
+proposed 2
+admitted 0
+rejected 1
+withdrawn 1
+absent n0631 is open at market
+absent n0636 is open at market
+absent n0637 is open at dawn
+prediction-count 0
+stored-false

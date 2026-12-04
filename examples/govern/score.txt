@@ -1,0 +1,12 @@
+proposed 2
+screen-dropped is|storm|shut
+admitted 1
+rejected 1
+withdrawn 0
+correct n0631 is open at market
+absent n0632 is open at market
+absent n0633 is shut at storm
+absent n0636 is open at market
+absent n0637 is open at dawn
+prediction-count 1
+stored-false

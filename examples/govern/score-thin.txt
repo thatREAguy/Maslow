@@ -1,0 +1,6 @@
+proposed 2
+admitted 0
+rejected 2
+withdrawn 0
+prediction-count 0
+stored-false

@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.55 — 2026-12-04
+
+`govern` runs screening, proposal, and held-out acceptance in one function. The training machine has not run it. A contradicted premise drops one proposal. An explicit `is not` rejects another. A different outcome and an explicit `is not` withdraw the admitted rule. Reload rebuilds that status from the ledgers after the evidence files are gone. `condition`, `blind`, `oppose`, `split`, and the older `unify` command are unchanged. The command is not named `split` or `unify`. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.54 — 2026-12-04
 
 `split` keeps the v0.10.51 search as a proposal. The training machine kept that result. A proposal is admitted only when two held-out entities agree and none disagrees. One proposal was rejected. `n0541 is shut at market` withdrew the admitted rule. That fact is not `is not`, and the opposition table was not used. Withdrawing one held-out supporter removed the admission. The rule was not stored. Restart recomputed it. The older ladder command of the same name is now `ladder-split`. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.

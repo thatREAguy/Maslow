@@ -1,0 +1,7 @@
+admitted 1
+withdrawn 0
+correct n0631 is open at market
+correct n0641 is open at market
+correct n0642 is open at market
+prediction-count 3
+stored-false

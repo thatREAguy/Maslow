@@ -1,0 +1,4 @@
+negation/n0641-other-a.txt
+negation/n0641-other-b.txt
+negation/n0642-not-a.txt
+negation/n0642-not-b.txt
