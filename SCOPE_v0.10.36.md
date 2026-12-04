@@ -18,7 +18,7 @@ The grammar parser still does not accept these sentences. They enter through `no
 
 ## Boundary
 
-The rules were written by the command. The architecture applied them. It did not acquire them. Two templates are not general reasoning. Nothing is promoted.
+The rules were written by the command. The architecture applied them. It did not acquire them. Two templates are not general reasoning. The roadmap lock stops further handcoded rules here. Persistent rule acquisition is next and is not started. Nothing is promoted.
 
 ## Training machine
 

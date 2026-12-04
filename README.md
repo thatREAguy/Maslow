@@ -115,7 +115,7 @@ Details are in [MODEL_CARD.md](MODEL_CARD.md). `ARCHITECTURE.md` and `NEXT_PHASE
 
 ## Project status
 
-The locked research tip is **v0.10.36**. The training machine ran `apply` with the reader closed. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.36.md`. The v0.9.4.7 reader stays in service. No candidate has been promoted. The v0.10.1 deployment targets are not achieved.
+The locked research tip is **v0.10.36**. The training machine ran `apply` with the reader closed. See [CHANGELOG.md](CHANGELOG.md), `SCOPE_v0.10.36.md`, and [ROADMAP_LOCK.md](ROADMAP_LOCK.md). The next experiment is persistent rule acquisition. It is not started. The v0.9.4.7 reader stays in service. No candidate has been promoted. The v0.10.1 deployment targets are not achieved.
 
 Language training is in progress. Model weights, checkpoints, and runtime experience or structure files are not committed.
 

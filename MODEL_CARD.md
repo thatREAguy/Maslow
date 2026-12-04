@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.36, not promoted. The training machine ran `apply` with the reader closed. One binder applied a supplied conductivity rule and a supplied heat rule. The binder did not name the materials. A rule marked induced is refused. One copper witness removed only the conductive path. The conclusions were not stored. Neural opens were 0. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.36, not promoted. The training machine ran `apply` with the reader closed. One binder applied a supplied conductivity rule and a supplied heat rule. The binder did not name the materials. A rule marked induced is refused. One copper witness removed only the conductive path. The conclusions were not stored. Neural opens were 0. The roadmap lock says the next experiment is persistent rule acquisition, not another programmed rule. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:

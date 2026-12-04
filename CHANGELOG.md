@@ -7,6 +7,8 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
 - Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
 
+The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Cross-domain synthesis stays inside its measured scope. Persistent rule acquisition is next and is not started. A programmed rule is not an acquired rule. The reader is unchanged.
+
 ## v0.10.36 — 2026-12-03
 
 `apply` puts the join in one binder. Conductivity and heat are supplied rules, and the binder does not name the materials. A rule marked induced is refused. Reload applies the rule file. A repeated document is not a second witness. One copper witness removes the conductive path and leaves the thermal path. The grammar parser did not acquire the sentences. The training machine printed that same pass. Neural opens were 0. Nothing is promoted. This is not a 99.4% result.
