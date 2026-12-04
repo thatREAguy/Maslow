@@ -547,10 +547,7 @@ pub fn projections(session: &Session) -> Vec<Projection> {
         }
         let mut frames: BTreeMap<(String, String), Vec<Hit>> = BTreeMap::new();
         for hit in align_all(&sentence) {
-            let count = support.get(&(hit.span.clone(), hit.relation.clone(), hit.shape.clone())).copied().unwrap_or(0);
-            if count >= 1 {
-                frames.entry((hit.span.clone(), hit.shape.clone())).or_default().push(hit);
-            }
+            frames.entry((hit.span.clone(), hit.shape.clone())).or_default().push(hit);
         }
         for group in frames.into_values() {
             if let Some(hit) = choose(session, &support, &group) {
@@ -589,20 +586,26 @@ fn choose(session: &Session, support: &BTreeMap<(String, String, String), usize>
     let mut matched = Vec::new();
     let mut seen = BTreeSet::new();
     for hit in group {
-        if seen.insert(hit.relation.clone()) && cue_matches(session, hit, group) {
+        if seen.insert(hit.relation.clone()) && count(hit) >= 2 && cue_matches(session, hit, group) {
             matched.push(hit.clone());
         }
     }
-    if matched.len() == 1 && count(&matched[0]) >= 2 { matched.pop() } else { None }
+    if matched.len() == 1 { matched.pop() } else { None }
 }
 
 fn cue_matches(session: &Session, hit: &Hit, group: &[Hit]) -> bool {
     let ours = exposure_entities(session, &hit.span, &hit.relation, &hit.shape);
+    if ours.is_empty() {
+        return false;
+    }
     let mut rivals = BTreeSet::new();
     for other in group {
         if other.relation != hit.relation {
             rivals.extend(exposure_entities(session, &other.span, &other.relation, &other.shape));
         }
+    }
+    if rivals.is_empty() {
+        return false;
     }
     let cues = exclusive_cues(session, &ours, &rivals, &hit.relation);
     if cues.is_empty() {

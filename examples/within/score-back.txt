@@ -1,0 +1,10 @@
+support keeps|holds-heat 2
+support keeps|sheds-heat 2
+absent cloak|holds-heat|heat
+absent cloak|sheds-heat|heat
+reading grate|sheds-heat|heat|keeps
+missing heat path hood provides a thermal path to brow
+missing heat then brow is warmed
+undetermined heat hood
+refused heat screen
+not-stored

@@ -1,0 +1,11 @@
+support keeps|holds-heat 2
+nosupport keeps|sheds-heat
+absent cloak|holds-heat|heat
+absent cloak|sheds-heat|heat
+absent tile|holds-heat|heat
+live cloak||touches|frost 2
+missing heat path hood provides a thermal path to brow
+missing heat then brow is warmed
+undetermined heat hood
+undetermined heat screen
+not-stored
