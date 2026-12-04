@@ -85,7 +85,7 @@ These are not one implementation. The declared rule is two live witnesses. The f
 | 2 | Remove the conclusion when its support is withdrawn | Demonstrated only for full retraction of a parsed foundation fact. One remaining witness did not remove it. |
 | 3 | Generalize across unfamiliar entities and relationship types | Measured as v0.10.33 `across`. Structural ids and the three existing relations. Not a new relation type. |
 | 4 | Combine three or more domains | Measured as v0.10.34 `domains`. The path and the circuit were not stored. One witness of any domain removed both. |
-| 5 | Induce a new inference rule from validated experience | Pending. v0.10.36 applies two supplied rules with one binder. It refuses a rule marked induced. |
+| 5 | Induce a new inference rule from validated experience | Pending. v0.10.36 measured two supplied rules in one binder. It refuses a rule marked induced. It does not acquire a rule. |
 | 6 | Scale the join past 10,000 facts | Pending. |
 
 The neural reader stays the 70,235-parameter v0.9.4.7 file. No parameter is added for a later stage. Nothing is promoted.
