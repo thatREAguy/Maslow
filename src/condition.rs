@@ -12,17 +12,17 @@ const AFTER: &str = "maslow_v0151_after.json";
 const LEAST: usize = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Atom {
+pub(crate) struct Atom {
     relation: String,
     context: String,
     outcome: String,
 }
 
 #[derive(Clone, Debug)]
-struct Found {
+pub(crate) struct Found {
     when: Vec<Atom>,
     then: Atom,
-    blocked: bool,
+    pub(crate) blocked: bool,
 }
 
 pub fn run(dir: &Path) -> Result<()> {
@@ -99,7 +99,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn discover(session: &Session) -> Vec<Found> {
+pub(crate) fn discover(session: &Session) -> Vec<Found> {
     let facts = supported(session);
     let mut by_then: BTreeMap<Atom, BTreeSet<String>> = BTreeMap::new();
     for fact in &facts {
@@ -128,7 +128,7 @@ fn discover(session: &Session) -> Vec<Found> {
     found
 }
 
-fn predict(session: &Session, found: &[Found]) -> Vec<String> {
+pub(crate) fn predict(session: &Session, found: &[Found]) -> Vec<String> {
     let facts = supported(session);
     let mut lines = Vec::new();
     let entities: BTreeSet<String> = facts.iter().map(|fact| fact.entity.clone()).collect();
@@ -144,7 +144,7 @@ fn predict(session: &Session, found: &[Found]) -> Vec<String> {
     lines
 }
 
-fn singles(session: &Session) -> usize {
+pub(crate) fn singles(session: &Session) -> usize {
     let facts = supported(session);
     let mut by_then: BTreeMap<Atom, BTreeSet<String>> = BTreeMap::new();
     for fact in &facts {
@@ -258,7 +258,7 @@ fn show(found: &[Found], predicted: &[String]) -> String {
     format!("{} => {}", show_when(found), predicted.join(" "))
 }
 
-fn show_when(found: &[Found]) -> String {
+pub(crate) fn show_when(found: &[Found]) -> String {
     if found.is_empty() { return "none".into() }
     found.iter().map(|item| {
         let when = item.when.iter().map(|atom| format!("{}|{}|{}", atom.relation, atom.context, atom.outcome)).collect::<Vec<_>>().join(" ");
