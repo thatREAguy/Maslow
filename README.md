@@ -42,7 +42,7 @@ The central thesis of Maslow is simple: learning may be computationally expensiv
 
 The reader's role pointers can miss the word they are meant to read. On `blue stays on the day sky`, the entity role attended to `stays` rather than `sky` (0.813 on the replay file, 0.453 on the leading reader). On `blue by day is the sky`, both selected `sky`. On `day snow keeps not green`, the operation role selected `green`, not `not`. After further position training, the entity mass on that first sentence rose to 0.849 on `stays`, and the operation role still did not select `not`. See `SCOPE_v0.10.31.md`, lines 111 and 115. Planned work is to test whether this is a capacity limit of the 70,235-parameter reader and the 32-byte window, before trying more training recipes. That test has not been run.
 
-Source: Maslow v0.10.40 ([https://github.com/thatREAguy/Maslow](https://github.com/thatREAguy/Maslow)), alongside reported experimental results. v0.10.40 `sift` is implemented and has not been run on the training machine.
+Source: Maslow v0.10.40 ([https://github.com/thatREAguy/Maslow](https://github.com/thatREAguy/Maslow)), alongside reported experimental results. The training machine ran `sift` with the reader closed.
 
 Maslow is a public research project in Rust: a neuro-symbolic architecture implemented with Hugging Face Candle. A small language model interprets unfamiliar wording, and validated knowledge is retained in a structural fact ledger so later recall does not re-run the network. New facts can be entered and retrieved without fine-tuning the reader, which is continual learning without retraining, and that is how the project aims to reduce inference cost once knowledge has been checked. The implemented networks run on CPU, and the current-results figures were measured on consumer hardware with low RAM. When evidence conflicts or a fact is missing, Maslow refuses instead of guessing. Weights are trained from scratch in this repository; they are not derived from a pretrained model. The code is licensed under the [Apache License, Version 2.0](LICENSE). The weights will be released under the same license. None are published yet, because language training is in progress.
 
@@ -124,7 +124,7 @@ Details are in [MODEL_CARD.md](MODEL_CARD.md). `ARCHITECTURE.md` and `NEXT_PHASE
 
 ## Project status
 
-The locked research tip is **v0.10.40**. `sift` is implemented and has not been run on the training machine. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.40.md`. The v0.9.4.7 reader stays in service. No candidate has been promoted. The v0.10.1 deployment targets are not achieved.
+The locked research tip is **v0.10.40**. The training machine ran `sift` with the reader closed. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.40.md`. The v0.9.4.7 reader stays in service. No candidate has been promoted. The v0.10.1 deployment targets are not achieved.
 
 Language training is in progress. Model weights, checkpoints, and runtime experience or structure files are not committed.
 

@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.40 — 2026-12-03
 
-`sift` keeps the locked reader closed and scores three controls on mixed support. Across five seeds the static map is 1000/1000 on seen, unseen-pair, and unseen-context episodes. A learned uniform pool scores 575, 0, and 507. Attention scores 998, 0, and 414. On the unseen context its mass is 0.29 relevant, 0.28 competing, and 0.43 unrelated. Attention does not select, and it is not necessary. The labels still supply the outcome. Nothing is promoted. This is not a 99.4% result.
+`sift` keeps the locked reader closed and scores three controls on mixed support. Across five seeds the static map is 1000/1000 on seen, unseen-pair, and unseen-context episodes. A learned uniform pool scores 575, 0, and 507. Attention scores 998, 0, and 414. On the unseen context its mass is 0.29 relevant, 0.28 competing, and 0.43 unrelated. Attention does not select, and it is not necessary. The labels still supply the outcome. The training machine printed that same pass. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.39 — 2026-12-03
 
