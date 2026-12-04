@@ -241,9 +241,10 @@ fn check_score(path: &Path, session: &mut Session, fired: &[Fired], marks: &BTre
             "not-stored" => !stored(session, fired),
             "not-recalled" => session.ask(rest).map(|step| step.decision != "reconstructed" || step.surface != rest).unwrap_or(true),
             "proposals-unverified" => !proposals.is_empty() && proposals.iter().all(|(entity, context, relation, outcome)| {
+                // A neural proposal is not evidence. A later conflicting proposal may mark the same key contradicted. Later evidence may make it consistent.
                 let standing = session.standing(entity, context, relation, outcome).unwrap_or("");
                 let live = session.live_witnesses(entity, context, relation, outcome);
-                (live == 0 && standing == "unverified") || (live >= 2 && standing == "consistent")
+                standing == "unverified" || standing == "contradicted" || (standing == "consistent" && live >= 2)
             }),
             "closed" | "reopen" => marks.get(rest).copied() == Some(kind),
             _ => false,
