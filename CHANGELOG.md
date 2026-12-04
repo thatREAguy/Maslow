@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.54 — 2026-12-04
+
+`split` keeps the v0.10.51 search as a proposal. The training machine has not run it. A proposal is admitted only when two held-out entities agree and none disagrees. One proposal is rejected. `n0541 is shut at market` withdraws the admitted rule. That fact is not `is not`, and the opposition table is not used. Withdrawing one held-out supporter removes the admission. The rule is not stored. Restart recomputes it. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.53 — 2026-12-04
 
 `oppose` applies one `is` / `is not` check before the frozen search and again at application. The training machine has not run it. An explicit negation blocks the prediction. A contradicted premise does not support or activate a rule. Withdrawing the negation restores the prediction and, for a training premise, the rule. The v0.10.52 benchmark is unchanged. Predictions are not stored. The reader is not opened. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.

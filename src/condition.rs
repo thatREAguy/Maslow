@@ -13,15 +13,15 @@ const LEAST: usize = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Atom {
-    relation: String,
-    context: String,
-    outcome: String,
+    pub(crate) relation: String,
+    pub(crate) context: String,
+    pub(crate) outcome: String,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct Found {
-    when: Vec<Atom>,
-    then: Atom,
+    pub(crate) when: Vec<Atom>,
+    pub(crate) then: Atom,
     pub(crate) blocked: bool,
 }
 

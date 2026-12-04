@@ -1,0 +1,10 @@
+proposed 2
+admitted 1
+rejected 1
+withdrawn 0
+correct n0531 is open at market
+correct n0535 is open at market
+absent n0532 is open at market
+absent n0533 is shut at storm
+prediction-count 2
+stored-false
