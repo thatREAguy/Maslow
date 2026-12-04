@@ -13,7 +13,7 @@ Programming a rule into Maslow is not Maslow learning a rule.
 | Persistent structural knowledge | Demonstrated inside the tested commands |
 | Cross-domain synthesis | Demonstrated inside the tested commands. Step 1 |
 | Generalized inference | A controlled demonstration. The rules were supplied |
-| Persistent rule acquisition | Begun in v0.10.37. A supplied document, not an induced rule |
+| Persistent rule acquisition | Measured in v0.10.37. A supplied document, not an induced rule |
 | Evidence-based rule induction | Begun only as a negative. The candidate did not fire. Not achieved |
 | Integrated adaptive learning | Begun only as one ledger. The reader did not propose the facts. Not unified |
 | Cross-domain scale past 10,000 facts | Later. Not this target |
@@ -26,7 +26,7 @@ The foundation standing inconsistency remains open. One live witness can leave `
 | Step | Objective | Status |
 |---|---|---|
 | 1 | Cross-domain synthesis | Done within the experimental scope |
-| 2 | Persistent rule acquisition | Implemented as `target`. Sandbox passed. The training machine has not pasted it |
+| 2 | Persistent rule acquisition | Measured as `target`. A supplied document, not an induced rule |
 | 3 | Evidence-based rule induction | Not achieved. v0.10.37 drafts a candidate and does not fire it |
 | 4 | Unify neural acquisition and structural retention | Not achieved. A neural-stamped proposal shares the ledger and is not a rule witness. The reader was not opened |
 | 5 | Scale cumulative learning from 10 to 100 to 1,000 to 10,000 and above | Later |

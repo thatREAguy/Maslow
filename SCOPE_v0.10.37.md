@@ -1,6 +1,6 @@
 # Maslow v0.10.37 — Steps 2 through 4
 
-**Status:** implemented. The sandbox command passed with the reader closed. The training machine has not pasted this run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. No candidate is promoted. This is not a 99.4% result.
+**Status:** measured on the training machine. The printed checks match the sandbox run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. No candidate is promoted. This is not a 99.4% result.
 
 The current target is steps 1 through 4. Step 1 stays the measured cross-domain work. Scale and INT4 are later. The reader is not opened.
 
@@ -23,3 +23,25 @@ A candidate replaces the stored tokens with variables. It has no witnesses. It i
 ## Boundary
 
 No new domain rule was written into the applicator. The two rule texts are supplied documents. Nothing is promoted.
+
+## Training machine
+
+Release build finished in 45.71 seconds. `target` then printed:
+
+| Check | Result |
+|---|---|
+| Before any rule | Facts retained. Rules 0. Conclusions false |
+| One rule witness | Firing unverified. Live witnesses 1. Conclusions false |
+| Provenance | Duplicate document false. Copied withdrawal false. The source is the document hash |
+| Conductivity admitted | Conclusions true. Heat still absent |
+| Heat admitted | Thermal true. Conductive kept. Stored false |
+| Step 3 | Candidate witnesses 0. Candidate fired false. Induction false |
+| Step 4 | Neural facts 1. Neural opens 0. Checkpoint loaded false. The proposal is not a rule witness |
+| Conductivity withdrawn | Firing unverified. Foundation standing stayed `consistent`. Live witnesses 1. Conductive false. Thermal kept. Facts kept |
+| Conductivity restored | Firing consistent. Live witnesses 2. Conductive true. Thermal kept |
+| Induced document | Not stored |
+| Ledger | 9 records |
+| Reader | Opens 0. Forwards 0. Parameters 70,235 |
+| Reload | Facts only, conclusions false. Both rules, conclusions true. Withdrawn, conductive false and thermal true. Restored, both true. Neural facts kept 1. Checkpoint loaded false |
+
+This run did not include the test suite. Nothing is promoted.
