@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.42 — 2026-12-03
+
+`close` keeps the first reading of `quartz is blue` and does not treat it as evidence. Two supplied documents retain the correction. The same input and `what is quartz` are recalled without a second reading. The sentence `quartz is blue beside the hot lamp at dawn` is derived and not stored. One withdrawn correction witness drops it. The sandbox proposal came from an untrained checkpoint. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.41 — 2026-12-03
 
 `bridge` recalls a retained fact without the reader, then opens the locked reader once for `quartz is blue`. The training machine mapped that sentence to `snow|night|is|blue`. Standing stayed unverified, witnesses were 0, and it was not recalled. The induced groups stayed 2, then 1 after the denial. The held-out sentences were not stored. Reload did not open the reader. The proposal was not verified or corrected against a document. Nothing is promoted. This is not a 99.4% result.

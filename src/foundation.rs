@@ -211,7 +211,10 @@ impl Session {
         if let Some(found) = relation_query(&self.ledger, sentence) {
             return Some(found);
         }
-        loose_query(&self.ledger, sentence)
+        if let Some(found) = loose_query(&self.ledger, sentence) {
+            return Some(found);
+        }
+        bound_recall(&self.ledger, sentence)
     }
 
     pub fn admit_evidence(&mut self, sentence: &str) -> bool {
@@ -854,6 +857,23 @@ fn known_relation(relation: &str) -> bool {
     !relation.is_empty() && relation.split('+').all(|part| RELS.contains(&part))
 }
 
+fn bound_recall(ledger: &Ledger, sentence: &str) -> Option<Structural> {
+    let consistent: Vec<&Record> = ledger.records.iter().filter(|record| record.standing == "consistent").collect();
+    for record in &consistent {
+        let surface = render_record(record);
+        if sentence == surface {
+            return Some(Structural { decision: "reconstructed", surface, conflict: String::new(), weights_loaded: false });
+        }
+    }
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    let ["what", "is", entity] = words.as_slice() else { return None };
+    let hits: Vec<&Record> = consistent.into_iter().filter(|record| record.entity == *entity && record.relation == "is" && record.context.is_empty()).collect();
+    if hits.len() != 1 {
+        return None;
+    }
+    Some(Structural { decision: "reconstructed", surface: render_record(hits[0]), conflict: String::new(), weights_loaded: false })
+}
+
 fn loose_query(ledger: &Ledger, sentence: &str) -> Option<Structural> {
     let words: Vec<&str> = sentence.split_whitespace().collect();
     let (entity, context) = match words.as_slice() {
@@ -867,6 +887,9 @@ fn loose_query(ledger: &Ledger, sentence: &str) -> Option<Structural> {
         ledger.by_place.get(&format!("{entity}|{context}")).map(|indexes| indexes.iter().map(|index| &ledger.records[*index]).collect()).unwrap_or_default()
     };
     if matched.is_empty() {
+        if let Some(found) = bound_recall(ledger, sentence) {
+            return Some(found);
+        }
         return Some(Structural { decision: "missing", surface: String::new(), conflict: String::new(), weights_loaded: false });
     }
     let said: Vec<String> = matched.iter().filter(|record| record.standing == "consistent" && (record.relation == "is" || record.relation == "is not")).map(|record| render_record(record)).collect();
