@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.39 — 2026-12-03
 
-`meta` leaves the locked heads in place and trains a separate 360-parameter attention model. A static context map scores 200/200 on copy episodes and 0/200 on flip episodes. The attention candidate scores 200/200 on both. A contradiction in the query context is refused 200/200. The flip rule is not in that refusal. The reader was not opened. The candidate is not promoted. This is not a 99.4% result.
+`meta` leaves the locked heads in place and trains a separate 360-parameter attention model. A static context map scores 200/200 on copy episodes and 0/200 on flip episodes. The attention candidate scores 200/200 on both. A contradiction in the query context is refused 200/200. The flip rule is not in that refusal. The training machine printed that same pass. Neural opens were 0. The candidate is not promoted. This is not a 99.4% result.
 
 ## v0.10.38 — 2026-12-03
 
