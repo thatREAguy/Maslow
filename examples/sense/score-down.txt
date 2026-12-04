@@ -1,0 +1,16 @@
+support joins|connects 1
+support bonds|connects 2
+support carry|does-not-conduct 2
+absent forge|connects|pin/jack
+reading hinge|connects|pin/jack|bonds
+reading hinge|touches|shelf|bonds
+noreading hinge|connects|shelf|bonds
+reading mica|does-not-conduct|electricity|carry
+noreading tin|conducts|electricity|carry
+noreading wax|touches|jar|seals
+missing conductivity path forge provides a conductive path between pin and jack
+fired conductivity path hinge provides a conductive path between pin and jack
+undetermined conductivity slate
+refused conductivity plug
+not-stored
+live anvil joins left and right||unparsed|kept 1

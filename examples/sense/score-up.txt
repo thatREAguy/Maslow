@@ -1,0 +1,12 @@
+support joins|connects 2
+reading forge|connects|pin/jack|joins
+reading hinge|touches|shelf|bonds
+noreading wax|touches|jar|seals
+noreading tin|conducts|electricity|carry
+fired conductivity path forge provides a conductive path between pin and jack
+fired conductivity path hinge provides a conductive path between pin and jack
+missing conductivity path slate provides a conductive path between red and blue
+undetermined conductivity slate
+refused conductivity plug
+not-stored
+live anvil joins left and right||unparsed|kept 2

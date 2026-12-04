@@ -533,7 +533,7 @@ pub struct Projection {
 }
 
 pub fn associations(session: &Session) -> Vec<Association> {
-    let mut found: Vec<Association> = support_of(session).into_iter().map(|((span, relation), support)| Association { span, relation, support }).collect();
+    let mut found: Vec<Association> = support_of(session).into_iter().map(|((span, relation, _), support)| Association { span, relation, support }).collect();
     found.sort_by(|one, other| one.span.cmp(&other.span).then(one.relation.cmp(&other.relation)));
     found
 }
@@ -545,7 +545,7 @@ pub fn projections(session: &Session) -> Vec<Projection> {
         if live < 2 {
             continue;
         }
-        let ready: Vec<Hit> = align_all(&sentence).into_iter().filter(|hit| support.get(&(hit.span.clone(), hit.relation.clone())).copied().unwrap_or(0) >= 2).collect();
+        let ready: Vec<Hit> = align_all(&sentence).into_iter().filter(|hit| support.get(&(hit.span.clone(), hit.relation.clone(), hit.shape.clone())).copied().unwrap_or(0) >= 2).collect();
         if ready.len() != 1 {
             continue;
         }
@@ -564,6 +564,7 @@ fn projected_facts(session: &Session) -> Vec<Fact> {
 struct Hit {
     span: String,
     relation: String,
+    shape: String,
     entity: String,
     outcome: String,
     binding: String,
@@ -573,15 +574,15 @@ fn unfamiliar(session: &Session) -> Vec<(String, usize)> {
     session.facts().into_iter().filter(|fact| fact.2 == "unparsed" && fact.4 == "consistent").map(|fact| (fact.0.clone(), session.live_witnesses(&fact.0, &fact.1, &fact.2, &fact.3))).collect()
 }
 
-fn support_of(session: &Session) -> BTreeMap<(String, String), usize> {
-    let mut groups: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+fn support_of(session: &Session) -> BTreeMap<(String, String, String), usize> {
+    let mut groups: BTreeMap<(String, String, String), BTreeSet<String>> = BTreeMap::new();
     for (sentence, live) in unfamiliar(session) {
         if live < 2 {
             continue;
         }
         for hit in align_all(&sentence) {
             if session.standing(&hit.entity, "", &hit.relation, &hit.outcome) == Some("consistent") {
-                groups.entry((hit.span, hit.relation)).or_default().insert(hit.binding);
+                groups.entry((hit.span, hit.relation, hit.shape)).or_default().insert(hit.binding);
             }
         }
     }
@@ -632,8 +633,9 @@ fn align_one(sentence: &str, pattern: &Pattern) -> Option<Hit> {
         return None;
     }
     let relation = pattern.relation.clone();
+    let shape = pattern.form.join(" ");
     let key = format!("{entity}\0{relation}\0{outcome}");
-    Some(Hit { span: span.join(" "), relation, entity, outcome, binding: key })
+    Some(Hit { span: span.join(" "), relation, shape, entity, outcome, binding: key })
 }
 
 /// Rules with two live witnesses only. A drafted or once-witnessed rule does not fire.

@@ -36,6 +36,7 @@ pub mod select;
 pub mod bridge;
 pub mod close;
 pub mod equate;
+pub mod sense;
 pub mod outside;
 pub mod route;
 pub mod fieldscore;
