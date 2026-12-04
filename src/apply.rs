@@ -545,14 +545,20 @@ pub fn projections(session: &Session) -> Vec<Projection> {
         if live < 2 {
             continue;
         }
-        let ready: Vec<Hit> = align_all(&sentence).into_iter().filter(|hit| support.get(&(hit.span.clone(), hit.relation.clone(), hit.shape.clone())).copied().unwrap_or(0) >= 2).collect();
-        if ready.len() != 1 {
-            continue;
+        let mut frames: BTreeMap<(String, String), Vec<Hit>> = BTreeMap::new();
+        for hit in align_all(&sentence) {
+            let count = support.get(&(hit.span.clone(), hit.relation.clone(), hit.shape.clone())).copied().unwrap_or(0);
+            if count >= 1 {
+                frames.entry((hit.span.clone(), hit.shape.clone())).or_default().push(hit);
+            }
         }
-        let hit = &ready[0];
-        found.push(Projection { entity: hit.entity.clone(), relation: hit.relation.clone(), outcome: hit.outcome.clone(), span: hit.span.clone() });
+        for group in frames.into_values() {
+            if let Some(hit) = choose(session, &support, &group) {
+                found.push(Projection { entity: hit.entity, relation: hit.relation, outcome: hit.outcome, span: hit.span });
+            }
+        }
     }
-    found.sort_by(|one, other| one.entity.cmp(&other.entity).then(one.relation.cmp(&other.relation)).then(one.outcome.cmp(&other.outcome)));
+    found.sort_by(|one, other| one.entity.cmp(&other.entity).then(one.relation.cmp(&other.relation)).then(one.outcome.cmp(&other.outcome)).then(one.span.cmp(&other.span)));
     found.dedup();
     found
 }
@@ -561,6 +567,7 @@ fn projected_facts(session: &Session) -> Vec<Fact> {
     projections(session).into_iter().map(|item| Fact { entity: item.entity, relation: item.relation, outcome: item.outcome, live: 2 }).collect()
 }
 
+#[derive(Clone)]
 struct Hit {
     span: String,
     relation: String,
@@ -568,6 +575,78 @@ struct Hit {
     entity: String,
     outcome: String,
     binding: String,
+}
+
+fn choose(session: &Session, support: &BTreeMap<(String, String, String), usize>, group: &[Hit]) -> Option<Hit> {
+    let mut relations = BTreeSet::new();
+    for hit in group {
+        relations.insert(hit.relation.clone());
+    }
+    let count = |hit: &Hit| support.get(&(hit.span.clone(), hit.relation.clone(), hit.shape.clone())).copied().unwrap_or(0);
+    if relations.len() <= 1 {
+        return group.iter().find(|hit| count(hit) >= 2).cloned();
+    }
+    let mut matched = Vec::new();
+    let mut seen = BTreeSet::new();
+    for hit in group {
+        if seen.insert(hit.relation.clone()) && cue_matches(session, hit, group) {
+            matched.push(hit.clone());
+        }
+    }
+    if matched.len() == 1 && count(&matched[0]) >= 2 { matched.pop() } else { None }
+}
+
+fn cue_matches(session: &Session, hit: &Hit, group: &[Hit]) -> bool {
+    let ours = exposure_entities(session, &hit.span, &hit.relation, &hit.shape);
+    let mut rivals = BTreeSet::new();
+    for other in group {
+        if other.relation != hit.relation {
+            rivals.extend(exposure_entities(session, &other.span, &other.relation, &other.shape));
+        }
+    }
+    let cues = exclusive_cues(session, &ours, &rivals, &hit.relation);
+    if cues.is_empty() {
+        return false;
+    }
+    let held = surroundings(session, &hit.entity);
+    cues.iter().any(|cue| held.contains(cue))
+}
+
+fn exposure_entities(session: &Session, span: &str, relation: &str, shape: &str) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for (sentence, live) in unfamiliar(session) {
+        if live < 2 {
+            continue;
+        }
+        for hit in align_all(&sentence) {
+            if hit.span == span && hit.relation == relation && hit.shape == shape && session.standing(&hit.entity, "", &hit.relation, &hit.outcome) == Some("consistent") {
+                found.insert(hit.entity);
+            }
+        }
+    }
+    found
+}
+
+fn surroundings(session: &Session, entity: &str) -> BTreeSet<(String, String)> {
+    session.facts().into_iter().filter(|fact| fact.0 == entity && fact.4 == "consistent" && fact.2 != "unparsed").map(|fact| (fact.2, fact.3)).collect()
+}
+
+fn exclusive_cues(session: &Session, ours: &BTreeSet<String>, rivals: &BTreeSet<String>, relation: &str) -> BTreeSet<(String, String)> {
+    let mut common: Option<BTreeSet<(String, String)>> = None;
+    for entity in ours {
+        let mut here = surroundings(session, entity);
+        here.retain(|(found, _)| found != relation);
+        common = Some(match common {
+            None => here,
+            Some(kept) => kept.intersection(&here).cloned().collect(),
+        });
+    }
+    let mut common = common.unwrap_or_default();
+    for entity in rivals {
+        let theirs = surroundings(session, entity);
+        common.retain(|fact| !theirs.contains(fact));
+    }
+    common
 }
 
 fn unfamiliar(session: &Session) -> Vec<(String, usize)> {
@@ -600,6 +679,7 @@ fn align_one(sentence: &str, pattern: &Pattern) -> Option<Hit> {
     }
     let mut binding = BTreeMap::new();
     let mut span = Vec::new();
+    let mut marks = Vec::new();
     let mut open = false;
     let mut closed = false;
     for (slot, word) in pattern.form.iter().zip(words.iter()) {
@@ -612,16 +692,19 @@ fn align_one(sentence: &str, pattern: &Pattern) -> Option<Hit> {
                 closed = true;
             }
             binding.insert(name.to_string(), (*word).to_string());
+            marks.push("V");
         } else if slot == word {
             if open {
                 open = false;
                 closed = true;
             }
+            marks.push("L");
         } else if closed {
             return None;
         } else {
             open = true;
             span.push((*word).to_string());
+            marks.push("M");
         }
     }
     if span.is_empty() {
@@ -633,9 +716,33 @@ fn align_one(sentence: &str, pattern: &Pattern) -> Option<Hit> {
         return None;
     }
     let relation = pattern.relation.clone();
-    let shape = pattern.form.join(" ");
+    let shape = frame_of(&marks, &words);
     let key = format!("{entity}\0{relation}\0{outcome}");
     Some(Hit { span: span.join(" "), relation, shape, entity, outcome, binding: key })
+}
+
+fn frame_of(marks: &[&str], words: &[&str]) -> String {
+    let mut out = Vec::new();
+    let mut misses = 0usize;
+    for (index, mark) in marks.iter().enumerate() {
+        if *mark == "M" {
+            misses += 1;
+            continue;
+        }
+        if misses > 0 {
+            out.push(format!("M{misses}"));
+            misses = 0;
+        }
+        if *mark == "V" {
+            out.push("V".into());
+        } else {
+            out.push(format!("L:{}", words[index]));
+        }
+    }
+    if misses > 0 {
+        out.push(format!("M{misses}"));
+    }
+    out.join(" ")
 }
 
 /// Rules with two live witnesses only. A drafted or once-witnessed rule does not fire.

@@ -1,0 +1,12 @@
+support keeps|holds-heat 2
+reading cloak|holds-heat|heat|keeps
+absent cloak|sheds-heat|heat
+reading grate|sheds-heat|heat|keeps
+absent stone|holds-heat|heat
+absent pan|holds-heat|heat
+absent pan|sheds-heat|heat
+absent tile|holds-heat|heat
+undetermined conductivity slate
+refused conductivity plug
+not-stored
+live felt keeps heat||unparsed|kept 2

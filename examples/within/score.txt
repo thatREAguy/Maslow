@@ -1,0 +1,57 @@
+support keeps|holds-heat 2
+support keeps|sheds-heat 2
+reading cloak|holds-heat|heat|keeps
+absent cloak|sheds-heat|heat
+reading grate|sheds-heat|heat|keeps
+absent grate|holds-heat|heat
+absent stone|holds-heat|heat
+absent stone|sheds-heat|heat
+absent pan|holds-heat|heat
+absent pan|sheds-heat|heat
+absent tile|holds-heat|heat
+absent tile|sheds-heat|heat
+reading hinge|connects|pin/jack|bonds
+reading hinge|touches|shelf|bonds
+noreading hinge|connects|shelf|bonds
+reading drum|connects|port/vent|seals
+noreading wax|touches|jar|seals
+noreading wax|connects|jar|seals
+reading tin|conducts|electricity|carries
+reading tin|does-not-conduct|electricity|carry
+noreading tin|conducts|electricity|carry
+reading mica|does-not-conduct|electricity|carry
+noreading latch|connects|peg/hole|bond
+support bond|connects 1
+undetermined conductivity slate
+refused conductivity plug
+not-stored
+live felt keeps heat||unparsed|kept 2
+proposals-unverified
+closed inbox/cap-seals.txt
+closed inbox/clamp-board.txt
+closed inbox/clamp-bonds.txt
+closed inbox/cloak-keeps.txt
+closed inbox/copper-carries.txt
+closed inbox/cork-denies.txt
+closed inbox/drum-seals.txt
+closed inbox/felt-keeps.txt
+closed inbox/grate-keeps.txt
+closed inbox/hinge-bonds.txt
+closed inbox/hinge-shelf.txt
+closed inbox/latch-bonds.txt
+closed inbox/latch-plate.txt
+closed inbox/lid-seals.txt
+closed inbox/mesh-keeps.txt
+closed inbox/mica-denies.txt
+closed inbox/near.txt
+closed inbox/pan-keeps.txt
+closed inbox/reversed.txt
+closed inbox/rubber-denies.txt
+closed inbox/silver-carries.txt
+closed inbox/stone-keeps.txt
+closed inbox/tile-keeps.txt
+closed inbox/tin-carries.txt
+closed inbox/tin-denies.txt
+closed inbox/vent-keeps.txt
+closed inbox/wax-seals.txt
+closed inbox/wool-keeps.txt

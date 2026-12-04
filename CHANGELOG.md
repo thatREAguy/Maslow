@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.47 — 2026-12-04
+
+`within` asks one programmed frame to choose between two readings. A surrounding fact that separates the exposures selects one. A shared fact, both facts, or neither fact does not. Withdrawing one reading does not assign the holdout to the other. The earlier negative controls stay. Zero second readings are literal recall. The projections are separate. The sandbox reader was untrained. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.46 — 2026-12-04
 
 `sense` keeps a learned span inside a programmed pattern. The training machine kept that result. A second pattern, a negation, and a reversed role did not inherit the span. One near-miss binding did not transfer. Withdrawing support dropped the forge path. The same bytes did not restore it, and a new document did. Zero second readings were literal recall of witnessed sentences. The projections were a separate result. Thirteen reader proposals were kept and none used the file vocabulary. This is not unrestricted contextual comprehension. Nothing is promoted. This is not a 99.4% result.
