@@ -23,7 +23,7 @@ These measurements are not interchangeable. The first is a scored paraphrase che
 - **10,000+** structural fact records tested
 - **1.5 µs** median structural recall latency
 - **0** additional neural parameters required for corrective retention and structural generalization
-- **ARC-AGI:** not measured. There is no task score and no FLOP/dollar figure. Maslow has not been run on ARC-AGI.
+- **ARC-AGI public evaluation: 0/400 tasks, 0/419 pairs.** Maslow submitted no grid. Attempts 0. Neural forwards 0. FLOPs 0. Dollar cost was not metered, so FLOP/dollar is undefined. Scored from [fchollet/ARC-AGI](https://github.com/fchollet/ARC-AGI) `data/evaluation` on 2026-12-03. Test outputs were used only for exact-match scoring. A copy-input control was also 0/400, and no task repeats one training output, so that control was 0/400. An oracle that submits the true grid scores 400/400, so the zero is not a scorer failure. This is the public evaluation set, not the hidden test.
 
 These results were achieved on a consumer-grade Lenovo IdeaPad Slim 3 (15AMN8, model 82XQ) with approximately 6 GB of RAM (5.8 GB usable).
 

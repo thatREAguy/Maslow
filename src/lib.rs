@@ -34,6 +34,7 @@ pub mod induce;
 pub mod meta;
 pub mod select;
 pub mod bridge;
+pub mod arcagi;
 pub mod route;
 pub mod fieldscore;
 pub mod ladder;

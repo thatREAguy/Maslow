@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.41 — 2026-12-03
 
-`bridge` recalls a retained fact without the reader, then opens the locked reader once for `quartz is blue`. The training machine mapped that sentence to `snow|night|is|blue`. Standing stayed unverified, witnesses were 0, and it was not recalled. The induced groups stayed 2, then 1 after the denial. The held-out sentences were not stored. Reload did not open the reader. The proposal was not verified or corrected against a document. Nothing is promoted. This is not a 99.4% result.
+`bridge` recalls a retained fact without the reader, then opens the locked reader once for `quartz is blue`. The training machine mapped that sentence to `snow|night|is|blue`. Standing stayed unverified, witnesses were 0, and it was not recalled. The induced groups stayed 2, then 1 after the denial. The held-out sentences were not stored. Reload did not open the reader. The proposal was not verified or corrected against a document. The public ARC-AGI evaluation was scored separately: Maslow submitted no grid, 0/400 tasks and 0/419 pairs. Neural forwards were 0. Dollar cost was not metered. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.40 — 2026-12-03
 
