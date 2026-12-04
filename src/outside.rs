@@ -12,7 +12,7 @@ use anyhow::{bail, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-const AFTER: &str = "maslow_v0143_after.json";
+const AFTER: &str = "maslow_v0144_after.json";
 
 pub fn run(dir: &Path) -> Result<()> {
     let Some(checkpoint) = find_checkpoint(dir) else {
@@ -22,7 +22,7 @@ pub fn run(dir: &Path) -> Result<()> {
     if !source.join("score.txt").is_file() {
         bail!("the outside folder is missing");
     }
-    let root = dir.join("maslow_v0143_outside");
+    let root = dir.join("maslow_v0144_outside");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root)?;
     copy_tree(&source, &root.join("outside"))?;
@@ -30,7 +30,7 @@ pub fn run(dir: &Path) -> Result<()> {
     std::fs::copy(&checkpoint, &stored)?;
     let before = std::fs::read(&stored)?;
     let exe = std::env::current_exe()?;
-    println!("=== OUTSIDE v0.10.43 ===");
+    println!("=== OUTSIDE v0.10.44 ===");
     println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. The checkpoint stays fixed.");
     let read = spawn(&exe, &root, "outside-read")?;
     println!("{read}");
@@ -72,6 +72,7 @@ pub fn read(dir: &Path) -> Result<()> {
     let mut admitted: BTreeMap<String, (Vec<u8>, String)> = BTreeMap::new();
     let mut duplicate = true;
     let mut induced = false;
+    let inbox_lines: BTreeSet<String> = inbox.iter().map(|file| sentence_of(&std::fs::read(file).unwrap_or_default()).unwrap_or_default()).filter(|line| !line.is_empty()).collect();
     for file in files(&folder.join("evidence"))?.into_iter().chain(files(&folder.join("rules"))?) {
         let bytes = std::fs::read(&file)?;
         let relative = rel_key(&folder, &file);
@@ -79,20 +80,35 @@ pub fn read(dir: &Path) -> Result<()> {
             if apply::admit_document(&mut session, &bytes).is_some() {
                 duplicate = false;
             }
-            admitted.insert(relative, (bytes, capability));
+            admitted.insert(relative.clone(), (bytes.clone(), capability));
         } else if std::str::from_utf8(&bytes).unwrap_or("").contains("induced") {
             induced = true;
+        }
+        if let Some(text) = crate::foundation::canonical_document(&bytes) {
+            for line in text.lines() {
+                if inbox_lines.contains(line) && apply::document_claims(line.as_bytes()).is_empty() {
+                    let claim = crate::foundation::BoundClaim { entity: line.to_string(), context: String::new(), relation: "unparsed".into(), outcome: "kept".into() };
+                    if let Some(capability) = session.note_bound(&bytes, &[claim]) {
+                        admitted.entry(relative.clone()).or_insert((bytes.clone(), capability));
+                    }
+                    let _ = session.note_alias(line, "", "unparsed", "kept", line);
+                }
+            }
         }
     }
     let mut marks = BTreeMap::new();
     for file in &inbox {
         let bytes = std::fs::read(file)?;
         let relative = rel_key(&folder, file);
-        if resolved(&session, &bytes) {
+        if settled(&session, &bytes) {
             let sentence = sentence_of(&bytes)?;
-            let recalled = session.ask(&sentence).ok_or_else(|| anyhow::anyhow!("a verified sentence was not recalled"))?;
-            if recalled.surface != sentence || recalled.weights_loaded {
-                bail!("structural recall missed {sentence}");
+            if verified(&session, &bytes) {
+                let recalled = session.ask(&sentence).ok_or_else(|| anyhow::anyhow!("a verified sentence was not recalled"))?;
+                if recalled.surface != sentence || recalled.weights_loaded {
+                    bail!("structural recall missed {sentence}");
+                }
+            } else if session.ask(&sentence).is_some_and(|step| step.decision == "reconstructed") {
+                bail!("a contested sentence was recalled: {sentence}");
             }
             marks.insert(relative, "closed");
         } else {
@@ -146,7 +162,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     if !check_score(&dir.join("outside").join("score-after.txt"), &mut session, &fired, &BTreeMap::new(), &[])? || stored(&session, &fired) {
         bail!("restart did not keep the ledger");
     }
-    println!("=== OUTSIDE RELOAD v0.10.43 ===");
+    println!("=== OUTSIDE RELOAD v0.10.44 ===");
     println!("Checkpoint loaded: false. Forwards 0.");
     println!("verified and withdrawn state retained true. derived lines stored false. parameters {LEADING_PARAMETERS}.");
     println!("PASS: the outside reload held.");
@@ -214,6 +230,29 @@ fn preserve(session: &mut Session, reading: &crate::compiler::LocalReading) -> R
     Ok(true)
 }
 
+fn settled(session: &Session, bytes: &[u8]) -> bool {
+    let claims = claims_of(session, bytes);
+    !claims.is_empty() && claims.iter().all(|(entity, context, relation, outcome)| matches!(session.standing(entity, context, relation, outcome), Some("consistent" | "contradicted")))
+}
+
+fn verified(session: &Session, bytes: &[u8]) -> bool {
+    let claims = claims_of(session, bytes);
+    !claims.is_empty() && claims.iter().all(|(entity, context, relation, outcome)| session.standing(entity, context, relation, outcome) == Some("consistent"))
+}
+
+fn claims_of(session: &Session, bytes: &[u8]) -> Vec<(String, String, String, String)> {
+    let parsed = apply::document_claims(bytes);
+    if !parsed.is_empty() {
+        return parsed.into_iter().map(|claim| (claim.entity, claim.context, claim.relation, claim.outcome)).collect();
+    }
+    let Ok(sentence) = sentence_of(bytes) else { return Vec::new() };
+    if session.standing(&sentence, "", "unparsed", "kept").is_some() {
+        vec![(sentence, String::new(), "unparsed".into(), "kept".into())]
+    } else {
+        Vec::new()
+    }
+}
+
 fn resolved(session: &Session, bytes: &[u8]) -> bool {
     let claims = apply::document_claims(bytes);
     !claims.is_empty() && claims.iter().all(|claim| session.standing(&claim.entity, &claim.context, &claim.relation, &claim.outcome) == Some("consistent"))
@@ -256,6 +295,7 @@ fn check_score(path: &Path, session: &mut Session, fired: &[Fired], marks: &BTre
                 live_is(session, key, count)
             }
             "recall" => session.ask(rest).is_some_and(|step| step.surface == rest && !step.weights_loaded),
+            "not-recalled" => session.ask(rest).map(|step| step.decision != "reconstructed" || step.surface != rest).unwrap_or(true),
             "unclaimed" => apply::document_claims(rest.as_bytes()).is_empty(),
             "fired" => fired_has(fired, rest, true),
             "missing" => fired_has(fired, rest, false),

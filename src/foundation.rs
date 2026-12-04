@@ -616,6 +616,7 @@ fn adjudicate(records: &mut [Record]) {
         restamp_members(records, key, &slot_members);
     }
     judge_claims(records, &members);
+    oppose_bound(records);
     mark_retracted(records, &members);
 }
 
@@ -629,6 +630,7 @@ fn adjudicate_keys(ledger: &mut Ledger, keys: &BTreeSet<String>) {
         restamp_members(&mut ledger.records, key, slot_members);
     }
     judge_claims(&mut ledger.records, &members);
+    oppose_bound(&mut ledger.records);
     mark_retracted(&mut ledger.records, &members);
 }
 
@@ -723,7 +725,7 @@ fn restamp_members(records: &mut [Record], key: &str, members: &[usize]) {
         let record = &mut records[*index];
         if supports == 0 {
             if record.standing != "contradicted" {
-                record.standing = if source_count(record) >= 2 { "consistent".into() } else { "unverified".into() };
+                record.standing = witness_standing(record);
             }
             continue;
         }
@@ -756,6 +758,61 @@ fn standing_after(kept_unverified: bool, sources: usize, computed: &str) -> Stri
         "unverified".to_string()
     } else {
         computed.to_string()
+    }
+}
+
+fn witness_standing(record: &Record) -> String {
+    if retracted(record) {
+        "retracted".into()
+    } else if live_files(record) >= 2 {
+        "consistent".into()
+    } else {
+        "unverified".into()
+    }
+}
+
+fn live_files(record: &Record) -> usize {
+    record.sources.iter().filter(|source| source.starts_with("file:") && !record.retractions.iter().any(|found| found == *source)).count()
+}
+
+fn opposed(relation: &str) -> Option<&'static str> {
+    match relation {
+        "conducts" => Some("does-not-conduct"),
+        "does-not-conduct" => Some("conducts"),
+        "holds-heat" => Some("sheds-heat"),
+        "sheds-heat" => Some("holds-heat"),
+        _ => None,
+    }
+}
+
+fn oppose_bound(records: &mut [Record]) {
+    for index in 0..records.len() {
+        let Some(other) = opposed(&records[index].relation) else { continue };
+        let entity = records[index].entity.clone();
+        let context = records[index].context.clone();
+        let outcome = records[index].outcome.clone();
+        let opposed_live = records.iter().any(|record| record.entity == entity && record.context == context && record.relation == other && record.outcome == outcome && live_files(record) > 0);
+        if !opposed_live && records[index].standing == "contradicted" {
+            records[index].standing = witness_standing(&records[index]);
+        }
+    }
+    let mut contested = Vec::new();
+    for index in 0..records.len() {
+        let Some(other) = opposed(&records[index].relation) else { continue };
+        if live_files(&records[index]) == 0 {
+            continue;
+        }
+        let entity = records[index].entity.clone();
+        let context = records[index].context.clone();
+        let outcome = records[index].outcome.clone();
+        if records.iter().any(|record| record.entity == entity && record.context == context && record.relation == other && record.outcome == outcome && live_files(record) > 0) {
+            contested.push(index);
+        }
+    }
+    for index in contested {
+        if !retracted(&records[index]) {
+            records[index].standing = "contradicted".into();
+        }
     }
 }
 
@@ -1460,7 +1517,7 @@ fn recompute(mut records: Vec<Record>) -> Vec<Record> {
     for (record, supports) in records.iter_mut().zip(supports_by_record) {
         if supports == 0 {
             if record.standing != "contradicted" {
-                record.standing = if source_count(record) >= 2 { "consistent".into() } else { "unverified".into() };
+                record.standing = witness_standing(record);
             }
             continue;
         }

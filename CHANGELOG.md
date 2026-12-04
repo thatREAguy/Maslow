@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.44 — 2026-12-04
+
+The same 16 inputs are the control. Opposed conducts facts are `contradicted` and are not recalled. One withdrawn witness is now `unverified`, so recall and the rule agree. Two evidence files can retain an unrecognized sentence without a new grammar, and that sentence is not read again. One insufficient fact is still read again. The sandbox checkpoint was untrained. The rule is still supplied. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.43 — 2026-12-04
 
 `outside` reads unfamiliar sentences and corrections from files. The training machine kept the structural result: the kiln path was emitted and not stored, `cup` was refused, and `pebble` and `tile` were undetermined. One withdrawn witness dropped the kiln path. Fourteen reader proposals were kept and none used the file vocabulary. The corrections and the rule were supplied, not induced. Nothing is promoted. This is not a 99.4% result.

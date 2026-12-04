@@ -1,8 +1,9 @@
 consistent basalt||made-of|schist
 live basalt||made-of|schist 2
 recall basalt is made of schist
-standing schist||conducts|electricity consistent
+standing schist||conducts|electricity unverified
 live schist||conducts|electricity 1
+not-recalled schist conducts electricity
 missing conductivity path kiln provides a conductive path between post and lug
 refused conductivity cup
 undetermined conductivity pebble

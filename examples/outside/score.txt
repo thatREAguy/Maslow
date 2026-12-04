@@ -7,10 +7,12 @@ consistent schist||conducts|electricity
 live schist||conducts|electricity 2
 live slate||conducts|electricity 1
 consistent resin||does-not-conduct|electricity
-consistent chalk||conducts|electricity
-consistent chalk||does-not-conduct|electricity
-unclaimed basalt consists wholly in schist
-unclaimed kiln bonds post and lug
+standing chalk||conducts|electricity contradicted
+standing chalk||does-not-conduct|electricity contradicted
+not-recalled chalk conducts electricity
+not-recalled chalk does not conduct electricity
+recall basalt consists wholly in schist
+recall kiln bonds post and lug
 fired conductivity path kiln provides a conductive path between post and lug
 fired conductivity then the circuit between post and lug is closed
 refused conductivity cup
@@ -32,5 +34,5 @@ closed inbox/schist-conducts.txt
 closed inbox/tile-connects.txt
 closed inbox/tile-made.txt
 reopen inbox/slate-conducts.txt
-reopen inbox/unseen-relation.txt
-reopen inbox/unseen-syntax.txt
+closed inbox/unseen-relation.txt
+closed inbox/unseen-syntax.txt
