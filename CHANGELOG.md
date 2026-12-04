@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.40 — 2026-12-03
+
+`sift` keeps the locked reader closed and scores three controls on mixed support. Across five seeds the static map is 1000/1000 on seen, unseen-pair, and unseen-context episodes. A learned uniform pool scores 575, 0, and 507. Attention scores 998, 0, and 414. On the unseen context its mass is 0.29 relevant, 0.28 competing, and 0.43 unrelated. Attention does not select, and it is not necessary. The labels still supply the outcome. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.39 — 2026-12-03
 
 `meta` leaves the locked heads in place and trains a separate 360-parameter attention model. A static context map scores 200/200 on copy episodes and 0/200 on flip episodes. The attention candidate scores 200/200 on both. A contradiction in the query context is refused 200/200. The flip rule is not in that refusal. The training machine printed that same pass. Neural opens were 0. The candidate is not promoted. This is not a 99.4% result.

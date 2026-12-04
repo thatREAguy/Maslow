@@ -842,6 +842,7 @@ fn main() -> anyhow::Result<()> {
         Some("induce-read") => maslow::induce::read(std::path::Path::new(".")),
         Some("induce-reload") => maslow::induce::reload(std::path::Path::new(".")),
         Some("meta") => maslow::meta::run(std::path::Path::new(".")),
+        Some("sift") => maslow::select::run(std::path::Path::new(".")),
         Some("scarcity") => maslow::scarcity::run(std::path::Path::new(".")),
         Some("session") => maslow::session::run(std::path::Path::new(".")),
         Some("acquire") => maslow::acquire::run(std::path::Path::new(".")),
