@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.47, not promoted and not yet run on the training machine. `within` chooses between two readings of one programmed frame when a surrounding fact separates them. A shared fact does not. This is not unrestricted contextual comprehension. Zero second readings are literal recall. The sandbox check used an untrained checkpoint. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.47, not promoted. The training machine ran `within`. One programmed frame chose between two readings when a surrounding fact separated them. A shared fact did not. Sixteen reader proposals did not use the file vocabulary. This is not unrestricted contextual comprehension. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:

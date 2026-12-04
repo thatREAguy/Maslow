@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.47 — 2026-12-04
 
-`within` asks one programmed frame to choose between two readings. A surrounding fact that separates the exposures selects one. A shared fact, both facts, or neither fact does not. Withdrawing one reading does not assign the holdout to the other. The earlier negative controls stay. Zero second readings are literal recall. The projections are separate. The sandbox reader was untrained. Nothing is promoted. This is not a 99.4% result.
+`within` asks one programmed frame to choose between two readings. The training machine kept that result. A separating fact selected `cloak` and `grate`. A shared fact, both facts, and neither fact did not. Withdrawing one reading did not assign `cloak` to the other. The earlier refusals stayed. Zero second readings were literal recall. Sixteen reader proposals were kept and none used the file vocabulary. This is not unrestricted contextual comprehension. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.46 — 2026-12-04
 
