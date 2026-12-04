@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.45 — 2026-12-04
 
-`equate` maps an unfamiliar span onto an existing pattern only after two verified bindings. One binding does not transfer. The mapped fact is not stored. One opposing witness no longer contradicts a fact or blocks a path. The alignment procedure is supplied, not induced. The sandbox reader was untrained. Nothing is promoted. This is not a 99.4% result.
+`equate` maps an unfamiliar span onto an existing pattern only after two verified bindings. The training machine kept that result: `bonds` and `consists wholly in` transferred, `retains` did not, and one withdrawn exposure dropped only the forge path. One opposing witness did not block the wire path. Seven reader proposals were kept and none used the file vocabulary. The alignment procedure is supplied, not induced. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.44 — 2026-12-04
 
