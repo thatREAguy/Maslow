@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.43 — 2026-12-04
+
+`outside` reads unfamiliar sentences and corrections from files. The expected lines stay out of the admit path. New entities are retained through the existing binder. An unseen construction and a one-witness fact are not recalled. A contradiction leaves the subject undetermined, and a block refuses another. The derived path is not stored. One withdrawn witness drops that path while the foundation standing stays consistent. Restart keeps both the verified fact and the withdrawn count. The sandbox reader was untrained. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.42 — 2026-12-03
 
 `close` keeps the first reading of `quartz is blue` and does not treat it as evidence. The training machine mapped that sentence to `snow|night|is|blue`, left it unverified, and kept it. Two supplied documents retain the correction. The same input and `what is quartz` are recalled without a second reading. The sentence `quartz is blue beside the hot lamp at dawn` is derived and not stored. One withdrawn correction witness drops it. Nothing is promoted. This is not a 99.4% result.

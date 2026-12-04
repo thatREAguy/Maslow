@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.42, not promoted. The training machine ran `close`. The locked reader mapped `quartz is blue` to `snow|night|is|blue` and that proposal stayed unverified. A supplied correction was recalled, including `what is quartz`, without a second reading. The derived sentence was not stored. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.43, not promoted and not yet run on the training machine. `outside` reads unfamiliar sentences and corrections from files. The expected lines are not in the admit path. The existing binder reuses the retained facts. The checkpoint stays fixed. The sandbox check used an untrained checkpoint. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:

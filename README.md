@@ -44,7 +44,7 @@ The reader's role pointers can miss the word they are meant to read. On `blue st
 
 In the v0.10.42 training-machine `close` run, the leading reader mapped `quartz is blue` to `snow|night|is|blue`. That proposal stayed unverified, with 0 witnesses, and was kept; it was not treated as evidence. The proposal is not the words of the input: `quartz` was not retained in it, and `night` is not in the sentence. See `SCOPE_v0.10.42.md`.
 
-Source: Maslow v0.10.42 ([https://github.com/thatREAguy/Maslow](https://github.com/thatREAguy/Maslow)), alongside reported experimental results. The training machine ran `close`. The reader kept an unverified proposal, and a supplied correction was recalled without a second reading.
+Source: Maslow v0.10.43 ([https://github.com/thatREAguy/Maslow](https://github.com/thatREAguy/Maslow)), alongside reported experimental results. v0.10.43 `outside` is implemented and has not been run on the training machine.
 
 Maslow is a public research project in Rust: a neuro-symbolic architecture implemented with Hugging Face Candle. A small language model interprets unfamiliar wording, and validated knowledge is retained in a structural fact ledger so later recall does not re-run the network. New facts can be entered and retrieved without fine-tuning the reader, which is continual learning without retraining, and that is how the project aims to reduce inference cost once knowledge has been checked. The implemented networks run on CPU, and the current-results figures were measured on consumer hardware with low RAM. When evidence conflicts or a fact is missing, Maslow refuses instead of guessing. Weights are trained from scratch in this repository; they are not derived from a pretrained model. The code is licensed under the [Apache License, Version 2.0](LICENSE). The weights will be released under the same license. None are published yet, because language training is in progress.
 
@@ -126,7 +126,7 @@ Details are in [MODEL_CARD.md](MODEL_CARD.md). `ARCHITECTURE.md` and `NEXT_PHASE
 
 ## Project status
 
-The locked research tip is **v0.10.42**. The training machine ran `close`. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.42.md`. The v0.9.4.7 reader stays in service. No candidate has been promoted. The v0.10.1 deployment targets are not achieved.
+The locked research tip is **v0.10.43**. `outside` is implemented and has not been run on the training machine. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.43.md`. The v0.9.4.7 reader stays in service. No candidate has been promoted. The v0.10.1 deployment targets are not achieved.
 
 Language training is in progress. Model weights, checkpoints, and runtime experience or structure files are not committed.
 
@@ -147,7 +147,7 @@ Current work is language training toward a public weight release under Apache-2.
 
 ## Versioning
 
-The Cargo package version is `0.1.0` (`Cargo.toml`). Research milestone versions, such as v0.10.42, are recorded in the `SCOPE_v*.md` files and in [CHANGELOG.md](CHANGELOG.md). Those two series are independent; a research lock does not bump the crate version.
+The Cargo package version is `0.1.0` (`Cargo.toml`). Research milestone versions, such as v0.10.43, are recorded in the `SCOPE_v*.md` files and in [CHANGELOG.md](CHANGELOG.md). Those two series are independent; a research lock does not bump the crate version.
 
 ## Citation
 
@@ -160,7 +160,7 @@ Please cite this repository if you use it. Metadata is in [CITATION.cff](CITATIO
   year   = {2026},
   url    = {https://github.com/thatREAguy/Maslow},
   license = {Apache-2.0},
-  version = {0.10.42}
+  version = {0.10.43}
 }
 ```
 

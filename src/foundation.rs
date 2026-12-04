@@ -439,6 +439,22 @@ impl Session {
         Some(capability)
     }
 
+    /// Remember a sentence that already parsed to a stored claim. This does not add a witness.
+    pub fn note_alias(&mut self, entity: &str, context: &str, relation: &str, outcome: &str, line: &str) -> bool {
+        let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        if line.is_empty() {
+            return false;
+        }
+        let Some(record) = self.ledger.records.iter_mut().find(|record| record.entity == entity && record.context == context && record.relation == relation && record.outcome == outcome) else {
+            return false;
+        };
+        if record.evidence.contains(&line) {
+            return false;
+        }
+        record.evidence.push(line);
+        true
+    }
+
     /// Withdrawal requires the capability returned when the document was admitted.
     pub fn withdraw(&mut self, bytes: &[u8], capability: &str) -> bool {
         if capability.is_empty() {
@@ -861,8 +877,9 @@ fn bound_recall(ledger: &Ledger, sentence: &str) -> Option<Structural> {
     let consistent: Vec<&Record> = ledger.records.iter().filter(|record| record.standing == "consistent").collect();
     for record in &consistent {
         let surface = render_record(record);
-        if sentence == surface {
-            return Some(Structural { decision: "reconstructed", surface, conflict: String::new(), weights_loaded: false });
+        if sentence == surface || record.evidence.iter().any(|line| line == sentence) {
+            let shown = if sentence == surface { surface } else { sentence.to_string() };
+            return Some(Structural { decision: "reconstructed", surface: shown, conflict: String::new(), weights_loaded: false });
         }
     }
     let words: Vec<&str> = sentence.split_whitespace().collect();

@@ -494,7 +494,20 @@ pub fn admit_document(session: &mut Session, bytes: &[u8]) -> Option<String> {
         return session.note_bound(bytes, &[claim]);
     }
     let claims = claims_from(bytes, &supplied_bundle().patterns);
-    session.note_bound(bytes, &claims)
+    let capability = session.note_bound(bytes, &claims)?;
+    if let Some(text) = canonical_document(bytes) {
+        for line in text.lines() {
+            if let Some(claim) = claim_line(line, &supplied_bundle().patterns) {
+                let _ = session.note_alias(&claim.entity, &claim.context, &claim.relation, &claim.outcome, line);
+            }
+        }
+    }
+    Some(capability)
+}
+
+/// Claims the existing pattern list can read. This does not store them.
+pub fn document_claims(bytes: &[u8]) -> Vec<BoundClaim> {
+    claims_from(bytes, &supplied_bundle().patterns)
 }
 
 /// Rules with two live witnesses only. A drafted or once-witnessed rule does not fire.

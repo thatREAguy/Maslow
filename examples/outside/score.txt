@@ -1,0 +1,36 @@
+consistent basalt||made-of|schist
+live basalt||made-of|schist 2
+recall basalt is made of schist
+consistent kiln||made-of|schist
+consistent kiln||connects|post/lug
+consistent schist||conducts|electricity
+live schist||conducts|electricity 2
+live slate||conducts|electricity 1
+consistent resin||does-not-conduct|electricity
+consistent chalk||conducts|electricity
+consistent chalk||does-not-conduct|electricity
+unclaimed basalt consists wholly in schist
+unclaimed kiln bonds post and lug
+fired conductivity path kiln provides a conductive path between post and lug
+fired conductivity then the circuit between post and lug is closed
+refused conductivity cup
+undetermined conductivity tile
+undetermined conductivity pebble
+not-stored
+proposals-unverified
+closed inbox/basalt-made.txt
+closed inbox/chalk-no.txt
+closed inbox/chalk-yes.txt
+closed inbox/cup-connects.txt
+closed inbox/cup-made.txt
+closed inbox/kiln-connects.txt
+closed inbox/kiln-made.txt
+closed inbox/pebble-connects.txt
+closed inbox/pebble-made.txt
+closed inbox/resin-block.txt
+closed inbox/schist-conducts.txt
+closed inbox/tile-connects.txt
+closed inbox/tile-made.txt
+reopen inbox/slate-conducts.txt
+reopen inbox/unseen-relation.txt
+reopen inbox/unseen-syntax.txt

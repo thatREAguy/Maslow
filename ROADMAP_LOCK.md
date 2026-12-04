@@ -28,7 +28,7 @@ The foundation standing inconsistency remains open. One live witness can leave `
 | 1 | Cross-domain synthesis | Done within the experimental scope |
 | 2 | Persistent rule acquisition | Measured as `target`. A supplied document, not an induced rule |
 | 3 | Evidence-based rule induction | Measured as `induce`. Recurrence only. Not autonomous learning |
-| 4 | Unify neural acquisition and structural retention | Measured as `close`. The proposal stayed unverified. A supplied correction was recalled without a second reading. Not an induced correction |
+| 4 | Unify neural acquisition and structural retention | `outside` keeps proposals and recalls supplied file corrections through the existing binder. Expected lines are not in the admit path. The training machine has not pasted it |
 | 5 | Scale cumulative learning from 10 to 100 to 1,000 to 10,000 and above | Later |
 | 6 | Scarce activation and INT4 | Later |
 
