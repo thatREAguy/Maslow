@@ -28,7 +28,7 @@ The foundation standing inconsistency remains open. One live witness can leave `
 | 1 | Cross-domain synthesis | Done within the experimental scope |
 | 2 | Persistent rule acquisition | Measured as `target`. A supplied document, not an induced rule |
 | 3 | Evidence-based rule induction | Measured as `induce`. Recurrence only. Not autonomous learning |
-| 4 | Unify neural acquisition and structural retention | `within` v0.10.49 withholds the remaining reading when the contrast is gone. Not run on the training machine |
+| 4 | Unify neural acquisition and structural retention | Measured as `within` v0.10.49. A missing contrast did not select the remaining reading. The check is programmed |
 | 5 | Scale cumulative learning from 10 to 100 to 1,000 to 10,000 and above | Later |
 | 6 | Scarce activation and INT4 | Later |
 

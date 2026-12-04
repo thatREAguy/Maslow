@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.49 — 2026-12-04
 
-`within` withdraws every exposure of one `keeps heat` meaning. The remaining meaning is not applied where the contrast is gone. A conflicting cue keeps the thermal path down, including across restart. Restoring the withdrawn meaning does not revive that conflicted path. Removing the conflict restores the path. The path is not stored. The check is programmed. The sandbox reader was untrained. Nothing is promoted. This is not a 99.4% result.
+`within` withdraws every exposure of one `keeps heat` meaning. The training machine kept that result. The remaining meaning was not applied where the contrast was gone. A conflicting cue kept the thermal path down, including across restart. Restoring the withdrawn meaning did not revive that conflicted path. Removing the conflict restored the path. The path was not stored. The sixteen proposals were the same as v0.10.47 and did not use the new words. The check is programmed. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.48 — 2026-12-04
 
