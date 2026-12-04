@@ -145,7 +145,7 @@ Current work is language training toward a public weight release under Apache-2.
 
 ## Versioning
 
-The Cargo package version is `0.1.0` (`Cargo.toml`). Research milestone versions, such as v0.10.31, are recorded in the `SCOPE_v*.md` files and in [CHANGELOG.md](CHANGELOG.md). Those two series are independent; a research lock does not bump the crate version.
+The Cargo package version is `0.1.0` (`Cargo.toml`). Research milestone versions, such as v0.10.36, are recorded in the `SCOPE_v*.md` files and in [CHANGELOG.md](CHANGELOG.md). Those two series are independent; a research lock does not bump the crate version.
 
 ## Citation
 
@@ -158,7 +158,7 @@ Please cite this repository if you use it. Metadata is in [CITATION.cff](CITATIO
   year   = {2026},
   url    = {https://github.com/thatREAguy/Maslow},
   license = {Apache-2.0},
-  version = {0.10.31}
+  version = {0.10.36}
 }
 ```
 
