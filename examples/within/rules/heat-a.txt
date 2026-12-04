@@ -1,0 +1,9 @@
+rule heat
+when made-of ?object ?material
+when holds-heat ?material heat
+when touches ?object ?surface
+permit holds-heat
+block sheds-heat ?material heat
+subject object
+emit {object} provides a thermal path to {surface}
+then {surface} is warmed

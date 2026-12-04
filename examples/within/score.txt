@@ -24,8 +24,15 @@ noreading latch|connects|peg/hole|bond
 support bond|connects 1
 undetermined conductivity slate
 refused conductivity plug
+fired heat path hood provides a thermal path to brow
+fired heat then brow is warmed
+missing heat path screen provides a thermal path to coil
+refused heat screen
+undetermined heat cover
+undetermined heat bowl
+undetermined heat mat
 not-stored
-live felt keeps heat||unparsed|kept 2
+live cloak||touches|hearth 2
 proposals-unverified
 closed inbox/cap-seals.txt
 closed inbox/clamp-board.txt

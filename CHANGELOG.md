@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.48 — 2026-12-04
+
+`within` passes the acquired heat reading through the existing heat rule. The training machine has not run it. `hood provides a thermal path to brow` is derived and not stored. A conflicting cue, a shared cue, and a missing cue withhold the conclusion. Withdrawing the `hearth` witness drops the path without dropping the `keeps` support and without reassigning it. The sandbox reader was untrained. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.47 — 2026-12-04
 
 `within` asks one programmed frame to choose between two readings. The training machine kept that result. A separating fact selected `cloak` and `grate`. A shared fact, both facts, and neither fact did not. Withdrawing one reading did not assign `cloak` to the other. The earlier refusals stayed. Zero second readings were literal recall. Sixteen reader proposals were kept and none used the file vocabulary. This is not unrestricted contextual comprehension. Nothing is promoted. This is not a 99.4% result.

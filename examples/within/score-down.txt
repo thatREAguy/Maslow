@@ -1,12 +1,21 @@
-support keeps|holds-heat 1
+support keeps|holds-heat 2
 support keeps|sheds-heat 2
 absent cloak|holds-heat|heat
-absent cloak|sheds-heat|heat
 reading grate|sheds-heat|heat|keeps
 absent pan|holds-heat|heat
 absent pan|sheds-heat|heat
 absent tile|holds-heat|heat
 undetermined conductivity slate
 refused conductivity plug
+support keeps|holds-heat 2
+absent cloak|holds-heat|heat
+reading grate|sheds-heat|heat|keeps
+missing heat path hood provides a thermal path to brow
+missing heat then brow is warmed
+undetermined heat hood
+refused heat screen
+undetermined heat cover
+undetermined heat bowl
+undetermined heat mat
+live cloak||touches|hearth 1
 not-stored
-live felt keeps heat||unparsed|kept 1

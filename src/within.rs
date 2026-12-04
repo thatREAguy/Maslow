@@ -1,6 +1,6 @@
-//! v0.10.47 within one frame.
-//! The same token frame can map to two relations.
-//! A surrounding fact that separates the exposures chooses one. A shared fact does not.
+//! v0.10.48 within one frame.
+//! The acquired heat reading is used by the existing heat rule.
+//! The conclusion is not stored. A missing cue or a conflicting cue withholds it.
 
 use crate::acquire::find_checkpoint;
 use crate::apply::{self, Fired};
@@ -11,13 +11,13 @@ use anyhow::{bail, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-const AFTER: &str = "maslow_v0147_after.json";
+const AFTER: &str = "maslow_v0148_after.json";
 
 pub fn run(dir: &Path) -> Result<()> {
     let Some(checkpoint) = find_checkpoint(dir) else { bail!("no local checkpoint") };
     let source = dir.join("examples").join("within");
     if !source.join("score.txt").is_file() { bail!("the within folder is missing") }
-    let root = dir.join("maslow_v0147_within");
+    let root = dir.join("maslow_v0148_within");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root)?;
     copy_tree(&source, &root.join("within"))?;
@@ -25,7 +25,7 @@ pub fn run(dir: &Path) -> Result<()> {
     std::fs::copy(&checkpoint, &stored)?;
     let before = std::fs::read(&stored)?;
     let exe = std::env::current_exe()?;
-    println!("=== WITHIN v0.10.47 ===");
+    println!("=== WITHIN v0.10.48 ===");
     println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. The checkpoint stays fixed.");
     let read = spawn(&exe, &root, "within-read")?;
     println!("{read}");
@@ -124,7 +124,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     let mut session = Session::load(&dir.join(AFTER))?;
     let fired = apply::fire(&session)?;
     if !check_score(&dir.join("within").join("score-up.txt"), &mut session, &fired, &BTreeMap::new(), &[])? || stored(&session, &fired) { bail!("restart did not keep the ledger") }
-    println!("=== WITHIN RELOAD v0.10.47 ===");
+    println!("=== WITHIN RELOAD v0.10.48 ===");
     println!("Checkpoint loaded: false. Forwards 0.");
     println!("restored association retained true. derived lines stored false. parameters {LEADING_PARAMETERS}.");
     println!("PASS: the within reload held.");
@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn one_frame_uses_a_separating_fact_and_refuses_a_shared_one() {
-        let root = std::env::temp_dir().join(format!("maslow_v0147_within_{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("maslow_v0148_within_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         super::copy_tree(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples").join("within"), &root.join("within")).unwrap();

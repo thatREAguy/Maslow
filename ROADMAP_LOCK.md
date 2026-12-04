@@ -28,7 +28,7 @@ The foundation standing inconsistency remains open. One live witness can leave `
 | 1 | Cross-domain synthesis | Done within the experimental scope |
 | 2 | Persistent rule acquisition | Measured as `target`. A supplied document, not an induced rule |
 | 3 | Evidence-based rule induction | Measured as `induce`. Recurrence only. Not autonomous learning |
-| 4 | Unify neural acquisition and structural retention | Measured as `within`. One programmed frame, chosen by a supplied surrounding-fact rule. Not unrestricted comprehension |
+| 4 | Unify neural acquisition and structural retention | `within` now derives a thermal path from the acquired reading and does not store it. The cue is not a cause. The training machine has not pasted v0.10.48 |
 | 5 | Scale cumulative learning from 10 to 100 to 1,000 to 10,000 and above | Later |
 | 6 | Scarce activation and INT4 | Later |
 
