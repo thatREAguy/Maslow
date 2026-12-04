@@ -1,0 +1,13 @@
+rule-count 1
+atom is|dawn|hot
+atom is|frost|shut
+not-atom is|storm|cold
+missing is|storm|shut
+correct n0410 is open at market
+refused n0411 is open at market
+refused n0412 is open at market
+refused n0413 is open at market
+refused n0414 is shut at storm
+refused n0415 is open at market
+prediction-count 1
+stored-false

@@ -1,0 +1,2 @@
+train/n0408-not-a.txt
+train/n0408-not-b.txt

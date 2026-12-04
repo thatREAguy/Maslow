@@ -33,6 +33,7 @@ pub mod target;
 pub mod induce;
 pub mod condition;
 pub mod blind;
+pub mod oppose;
 pub mod meta;
 pub mod select;
 pub mod bridge;

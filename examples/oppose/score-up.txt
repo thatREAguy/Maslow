@@ -1,0 +1,10 @@
+rule-count 1
+missing is|storm|shut
+correct n0410 is open at market
+correct n0411 is open at market
+correct n0412 is open at market
+refused n0413 is open at market
+refused n0414 is shut at storm
+refused n0415 is open at market
+prediction-count 3
+stored-false
