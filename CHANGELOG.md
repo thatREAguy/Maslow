@@ -9,9 +9,13 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.59 — 2026-12-04
+
+`warm` continues the locked reader for 40 steps on the existing 35 sentences, including the operation cue. The training machine has not run it. The eight evaluation sentences are not in that lesson. A mean over bytes is scored beside the byte sum. Relation stays empty unless the operation word is `is` or `not`. The side file stays at 70,235 parameters and is not promoted. Widening the feed-forward net is later. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.58 — 2026-12-04
 
-`assist` measures whether a reading preserves the words of an unfamiliar sentence. The training machine has not run it. The interpretation is the frame `entity is outcome at context`, including `is not`. There is no sentence table. The closed-class proposal is kept and is not a witness. A pointer over the same checkpoint copies attended tokens, adds no parameter, and is not stored. Accuracy is an exact field match, counted after the frame is stored. A match the frame did not already have is not admitted. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`assist` measures whether a reading preserves the words of an unfamiliar sentence. The training machine's pointer was 0/8 sentences: entity 1/8, context 5/8, relation 0/8, outcome 1/8. There is no sentence table. The closed-class proposal is kept and is not a witness. A pointer over the same checkpoint copies attended tokens, adds no parameter, and is not stored. The byte sum favors a longer word, and relation is empty unless that word is `is` or `not`. This is not evidence for a larger network. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.57 — 2026-12-04
 

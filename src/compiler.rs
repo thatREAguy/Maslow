@@ -53,6 +53,8 @@ pub use typed::LocalModel;
 pub use typed::LocalReading;
 pub use typed::field_confidence;
 pub use typed::train_side;
+pub use typed::trained_sentences;
+pub use typed::warm_operation;
 pub use typed::read_side;
 pub use typed::operation_cue;
 pub use typed::forced_operation;

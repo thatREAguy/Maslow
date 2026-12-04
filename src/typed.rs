@@ -1118,6 +1118,12 @@ impl LocalModel {
         let (entity, context, relation, outcome) = self.model.point_fields(sentence).map_err(|error| anyhow::anyhow!("{error}"))?;
         Ok(Pointed { entity, context, relation, outcome })
     }
+
+    /// One forward. Sum keeps the byte total. Mean divides by word length.
+    /// Neither reading is written.
+    pub fn point_split(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
+        self.model.point_split(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
 }
 
 pub fn write_untrained_local(path: &Path) -> Result<usize> {
@@ -1142,6 +1148,14 @@ pub struct RoleFocus {
     pub entity_mass: f32,
 }
 
+pub struct FieldPoint {
+    pub entity: String,
+    pub context: String,
+    pub relation: String,
+    pub outcome: String,
+    pub operation: String,
+}
+
 impl TypedTransformer {
     fn focus(&self, sentence: &str) -> candle_core::Result<RoleFocus> {
         let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
@@ -1163,9 +1177,27 @@ impl TypedTransformer {
         let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
         Ok((word(1), word(3), relation, word(4)))
     }
+
+    fn point_split(&self, sentence: &str) -> candle_core::Result<(FieldPoint, FieldPoint)> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1.squeeze(0)?.to_vec2::<f32>()?;
+        let len = lengths[0];
+        let pack = |average: bool| {
+            let word = |row: usize| top_word_scored(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let operation = word(0);
+            let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
+            FieldPoint { entity: word(1), context: word(3), relation, outcome: word(4), operation }
+        };
+        Ok((pack(false), pack(true)))
+    }
 }
 
 fn top_word(sentence: &str, weights: &[f32], len: usize) -> (String, f32) {
+    top_word_scored(sentence, weights, len, false)
+}
+
+fn top_word_scored(sentence: &str, weights: &[f32], len: usize, average: bool) -> (String, f32) {
     let mut best = (String::new(), f32::NEG_INFINITY);
     let bytes = sentence.as_bytes();
     let mut start = 0usize;
@@ -1180,9 +1212,10 @@ fn top_word(sentence: &str, weights: &[f32], len: usize) -> (String, f32) {
         while end < len && bytes[end] != b' ' {
             end += 1;
         }
-        let mass = weights.get(start..end).unwrap_or(&[]).iter().sum();
-        if mass > best.1 {
-            best = (sentence[start..end].to_string(), mass);
+        let mass = weights.get(start..end).unwrap_or(&[]).iter().sum::<f32>();
+        let score = if average && end > start { mass / (end - start) as f32 } else { mass };
+        if score > best.1 {
+            best = (sentence[start..end].to_string(), score);
         }
         start = end;
     }
@@ -1251,6 +1284,11 @@ pub fn train_side(source: &Path, dest: &Path, drills: &[Drill], steps: u32, wind
     Ok(SideNote { parameters, steps, window, source_unchanged: before == after })
 }
 
+/// Continues the existing corpus with the operation cue. No added sentence. No added parameter.
+pub fn warm_operation(source: &Path, dest: &Path, steps: u32) -> Result<SideNote> {
+    train_side(source, dest, &[], steps, 32, true, false)
+}
+
 pub fn read_side(path: &Path, sentence: &str, window: usize, lexical_operation: bool) -> Result<LocalReading> {
     let mut model = TypedTransformer::with_local(&Device::Cpu)?;
     model.op_local = lexical_operation;
@@ -1287,6 +1325,10 @@ fn training_rows() -> Vec<(String, [u32; 5], (usize, usize), (usize, usize), (us
             marked(item.sentence, value),
         )
     }).collect()
+}
+
+pub fn trained_sentences() -> Vec<&'static str> {
+    TRAINING.iter().map(|item| item.sentence).collect()
 }
 
 pub fn base_labels() -> Vec<(String, u32, u32)> {
