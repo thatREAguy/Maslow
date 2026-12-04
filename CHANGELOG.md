@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.52 — 2026-12-04
 
-`blind` freezes the v0.10.51 search and applies it to entities admitted after discovery. The training machine has not run it. Two rules are found. Unseen entities produce 2 correct predictions, 2 incorrect predictions, and 5 refusals. The incorrect predictions ignore an explicit `is not`. Withdrawing one consequent removes only that rule. Restart recomputes the rules before evaluation. Predictions are not stored. The reader is not opened. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`blind` freezes the v0.10.51 search and applies it to entities admitted after discovery. The training machine kept that result. Two rules were found. Unseen entities produced 2 correct predictions, 2 incorrect predictions, and 5 refusals. The incorrect predictions ignored an explicit `is not`. Withdrawing one consequent removed only that rule. Restart recomputed the rules before evaluation. Predictions were not stored. The reader was not opened. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.51 — 2026-12-04
 
