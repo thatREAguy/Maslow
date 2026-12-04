@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.38 — 2026-12-03
 
-`induce` stores examples and does not admit a rule document. A group is kept only when three entities share a relation, a context, and an outcome, and no live negation is stored. Two such groups appear. A pair and a singleton do not. A held-out entity already in the context gets a derived sentence, and that sentence is not stored. One negation removes only its group. Reload recomputes both states. A marked copy is still not an independent source. The reader was not opened. Nothing is promoted. This is not a 99.4% result.
+`induce` stores examples and does not admit a rule document. A group is kept only when three entities share a relation, a context, and an outcome, and no live negation is stored. Two such groups appear. A pair and a singleton do not. A held-out entity already in the context gets a derived sentence, and that sentence is not stored. One negation removes only its group. Reload recomputes both states. A marked copy is still not an independent source. The training machine printed that same pass. Neural opens were 0. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.37 — 2026-12-03
 
