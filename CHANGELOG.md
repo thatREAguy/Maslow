@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.54 — 2026-12-04
 
-`split` keeps the v0.10.51 search as a proposal. The training machine has not run it. A proposal is admitted only when two held-out entities agree and none disagrees. One proposal is rejected. `n0541 is shut at market` withdraws the admitted rule. That fact is not `is not`, and the opposition table is not used. Withdrawing one held-out supporter removes the admission. The rule is not stored. Restart recomputes it. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`split` keeps the v0.10.51 search as a proposal. The training machine kept that result. A proposal is admitted only when two held-out entities agree and none disagrees. One proposal was rejected. `n0541 is shut at market` withdrew the admitted rule. That fact is not `is not`, and the opposition table was not used. Withdrawing one held-out supporter removed the admission. The rule was not stored. Restart recomputed it. The older ladder command of the same name is now `ladder-split`. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.53 — 2026-12-04
 
