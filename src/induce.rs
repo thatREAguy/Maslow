@@ -11,6 +11,29 @@ const BEFORE: &str = "maslow_v0138_before.json";
 const AFTER: &str = "maslow_v0138_after.json";
 const SUPPORT: usize = 3;
 
+pub(crate) fn install(session: &mut Session) -> Result<()> {
+    for sentence in EXAMPLES {
+        let (first, second) = slips(sentence);
+        if session.note_external(&first).is_none() || session.note_external(&second).is_none() {
+            bail!("an example was not stored: {sentence}");
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn induction(session: &Session) -> (usize, Vec<String>) {
+    let found = discover(session);
+    (found.len(), predict(session, &found))
+}
+
+pub(crate) fn deny(session: &mut Session) -> Result<()> {
+    let (denial, slip) = slips(DENIAL);
+    if session.note_external(&denial).is_none() || session.note_external(&slip).is_none() {
+        bail!("the denial was not stored");
+    }
+    Ok(())
+}
+
 pub fn run(dir: &Path) -> Result<()> {
     let root = dir.join("maslow_v0138_induce");
     let _ = std::fs::remove_dir_all(&root);
@@ -103,8 +126,8 @@ const ANCHOR_ENTITY: &str = "n0001";
 const ANCHOR_CONTEXT: &str = "dawn";
 const ANCHOR_OUTCOME: &str = "hot";
 const DENIAL: &str = "n0006 is not hot at dawn";
-const HELD_HOT: &str = "n0005 is hot at dawn";
-const HELD_SHUT: &str = "n0014 is shut at market";
+pub(crate) const HELD_HOT: &str = "n0005 is hot at dawn";
+pub(crate) const HELD_SHUT: &str = "n0014 is shut at market";
 const HOT: Group = Group { relation: "is", context: "dawn", outcome: "hot" };
 const SHUT: Group = Group { relation: "is", context: "market", outcome: "shut" };
 
