@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.56 — 2026-12-04
 
-`evolve` keeps one structural memory. The training machine has not run it. Discovery and validation stay separate roles inside that memory. A later entity is predicted only while the rule is admitted. Restart withdraws the original discovery evidence without removing the validation evidence, and the rule is not admitted again from validation alone. Restoring the discovery claims from the ledger readmits it. The original bytes do not return. The reader is not opened. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`evolve` keeps one structural memory. The training machine kept that result. Discovery and validation stay separate roles inside that memory. A later entity was predicted only while the rule was admitted. Restart withdrew the original discovery evidence without removing the validation evidence, and the rule was not admitted again from validation alone. Restoring the discovery claims from the ledger readmitted it. The original bytes did not return. The reader was not opened. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.55 — 2026-12-04
 
