@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.42 — 2026-12-03
 
-`close` keeps the first reading of `quartz is blue` and does not treat it as evidence. Two supplied documents retain the correction. The same input and `what is quartz` are recalled without a second reading. The sentence `quartz is blue beside the hot lamp at dawn` is derived and not stored. One withdrawn correction witness drops it. The sandbox proposal came from an untrained checkpoint. Nothing is promoted. This is not a 99.4% result.
+`close` keeps the first reading of `quartz is blue` and does not treat it as evidence. The training machine mapped that sentence to `snow|night|is|blue`, left it unverified, and kept it. Two supplied documents retain the correction. The same input and `what is quartz` are recalled without a second reading. The sentence `quartz is blue beside the hot lamp at dawn` is derived and not stored. One withdrawn correction witness drops it. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.41 — 2026-12-03
 
