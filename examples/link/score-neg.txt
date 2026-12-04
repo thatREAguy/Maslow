@@ -1,0 +1,3 @@
+admitted 1
+prediction-count 0
+stored-false

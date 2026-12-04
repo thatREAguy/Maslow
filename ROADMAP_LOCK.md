@@ -14,8 +14,8 @@ Programming a rule into Maslow is not Maslow learning a rule.
 | Cross-domain synthesis | Demonstrated inside the tested commands. Step 1 |
 | Generalized inference | A controlled demonstration. The rules were supplied |
 | Persistent rule acquisition | Measured in v0.10.37. A supplied document, not an induced rule |
-| Evidence-based rule induction | Measured as `evolve` v0.10.56. One memory. Validation did not replace discovery. Not autonomous learning |
-| Integrated adaptive learning | Measured as `bridge` in v0.10.41. The reader opens only for unresolved input. A proposal is not support. Recall does not reopen it. Not a completed unification |
+| Evidence-based rule induction | Measured as `evolve` v0.10.56. `link` v0.10.57 joins one reader opening. Not yet run on the training machine. Not autonomous learning |
+| Integrated adaptive learning | `link` v0.10.57 opens the reader once and revises from memory. Not yet run on the training machine. Not a completed unification |
 | Cross-domain scale past 10,000 facts | Later. Not this target |
 | INT4 deployment | Later. Not this target |
 
@@ -28,7 +28,7 @@ The foundation standing inconsistency remains open. One live witness can leave `
 | 1 | Cross-domain synthesis | Done within the experimental scope |
 | 2 | Persistent rule acquisition | Measured as `target`. A supplied document, not an induced rule |
 | 3 | Evidence-based rule induction | Measured as `evolve` v0.10.56. Discovery withdrawal held. Not autonomous learning |
-| 4 | Unify neural acquisition and structural retention | Measured as `within` v0.10.50. Support 2, 1, and 0. Restoration ran inside the restarted session |
+| 4 | Unify neural acquisition and structural retention | `link` v0.10.57. One opening, then revision without the checkpoint. Not yet run on the training machine |
 | 5 | Scale cumulative learning from 10 to 100 to 1,000 to 10,000 and above | Later |
 | 6 | Scarce activation and INT4 | Later |
 

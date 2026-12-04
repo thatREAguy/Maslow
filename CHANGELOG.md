@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.57 — 2026-12-04
+
+`link` opens the locked reader once, for a sentence the grammar cannot answer. The training machine has not run it. The proposal is kept and is not a witness. Supplied documents, not the proposal, place the sentence in the evolving memory. A contradicted rule is screened. The admitted rule predicts an unseen sentence and does not store it. Restart restores that state without the checkpoint. A new negation blocks the prediction. Withdrawn discovery bytes do not return. New document hashes do. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.56 — 2026-12-04
 
 `evolve` keeps one structural memory. The training machine kept that result. Discovery and validation stay separate roles inside that memory. A later entity was predicted only while the rule was admitted. Restart withdrew the original discovery evidence without removing the validation evidence, and the rule was not admitted again from validation alone. Restoring the discovery claims from the ledger readmitted it. The original bytes did not return. The reader was not opened. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
