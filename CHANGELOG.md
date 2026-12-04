@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.51 — 2026-12-04
 
-`condition` looks for a relationship between retained facts. The training machine has not run it. The target relationship is not named in the search. A redundant fact is dropped. A conflicting outcome blocks the prediction. Withdrawing one supporting fact removes it. Restart recomputes it. The prediction is not stored. The reader is not opened. The search is programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`condition` looks for a relationship between retained facts. The training machine kept that result. The target relationship was not named in the search. A redundant fact was dropped. A conflicting outcome blocked the prediction. Withdrawing one supporting fact removed it. Restart recomputed it. The prediction was not stored. The reader was not opened. The search is programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.50 — 2026-12-04
 
