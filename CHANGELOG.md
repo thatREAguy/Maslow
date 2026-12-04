@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.48 — 2026-12-04
 
-`within` passes the acquired heat reading through the existing heat rule. The training machine has not run it. `hood provides a thermal path to brow` is derived and not stored. A conflicting cue, a shared cue, and a missing cue withhold the conclusion. Withdrawing the `hearth` witness drops the path without dropping the `keeps` support and without reassigning it. The sandbox reader was untrained. Nothing is promoted. This is not a 99.4% result.
+`within` passes the acquired heat reading through the existing heat rule. The training machine kept that result. `hood provides a thermal path to brow` was derived and not stored. A conflicting cue, a shared cue, and a missing cue withheld the conclusion. Withdrawing the `hearth` witness dropped the path without dropping the `keeps` support and without reassigning it. The sixteen proposals were the same as v0.10.47 and did not use the new words. A cue is a correlation, not a cause. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.47 — 2026-12-04
 
