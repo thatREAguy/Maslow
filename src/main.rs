@@ -846,10 +846,6 @@ fn main() -> anyhow::Result<()> {
         Some("bridge") => maslow::bridge::run(std::path::Path::new(".")),
         Some("bridge-read") => maslow::bridge::read(std::path::Path::new(".")),
         Some("bridge-reload") => maslow::bridge::reload(std::path::Path::new(".")),
-        Some("arc") => {
-            let path = std::env::args().nth(2).unwrap_or_else(|| "arc-agi/evaluation".to_string());
-            maslow::arcagi::run(std::path::Path::new(&path))
-        }
         Some("scarcity") => maslow::scarcity::run(std::path::Path::new(".")),
         Some("session") => maslow::session::run(std::path::Path::new(".")),
         Some("acquire") => maslow::acquire::run(std::path::Path::new(".")),
