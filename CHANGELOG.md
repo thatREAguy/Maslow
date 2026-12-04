@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.46 — 2026-12-04
 
-`sense` keeps a learned span inside the frame that verified it. The same word can map to two relations without crossing those frames. A negation does not become the positive relation. A reversed role does not inherit the forward reading. One near-miss binding does not transfer. Withdrawing support drops the held-out path, the same bytes do not restore it, and a new document does. The sandbox reader was untrained. Nothing is promoted. This is not a 99.4% result.
+`sense` keeps a learned span inside a programmed pattern. The training machine kept that result. A second pattern, a negation, and a reversed role did not inherit the span. One near-miss binding did not transfer. Withdrawing support dropped the forge path. The same bytes did not restore it, and a new document did. Zero second readings were literal recall of witnessed sentences. The projections were a separate result. Thirteen reader proposals were kept and none used the file vocabulary. This is not unrestricted contextual comprehension. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.45 — 2026-12-04
 
