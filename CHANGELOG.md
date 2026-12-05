@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.69 — 2026-12-05
+
+`apart` keeps v0.10.68 as a reference. The training machine has not run it. An extra context excuses a contradiction only when no validator carries that atom. Application entities are admitted after the decision. The observations use fill and sound, not temperature or openness. The excuse is still programmed. It is not a discovered cause. Step 4 is next and is not this command. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.68 — 2026-12-05
 
 `exact` was run on the training machine. The frozen five-seed reference held: discovery 18/45, precision 0.40, recall 1.00, and 15 false refusals of 30 at each floor. Every discovered candidate was then judged without the expected rule. Reference seeds: 75 candidates, 15 admitted, 15 of 15 exact sentences. Unseen seeds: 75 candidates, 15 admitted, 15 of 15 exact sentences. Restart kept the last three. A global opposition rejected a candidate. An outside context did not. The outside context is a programmed distinction, not a discovered cause. Neural opens 0. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.

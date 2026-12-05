@@ -119,7 +119,7 @@ fn accept(session: &mut Session, discovery: &BTreeSet<String>, found: &[(String,
         let when = decode_many(when_key)?;
         let then = decode(then_key).ok_or_else(|| anyhow::anyhow!("a candidate did not decode"))?;
         let supporters = outsiders(session, discovery).into_iter().filter(|entity| holds(session, entity, &when, &then)).collect::<Vec<_>>();
-        let global = outsiders(session, discovery).into_iter().filter(|entity| global_conflict(session, entity, &when, &then)).count();
+        let global = outsiders(session, discovery).into_iter().filter(|entity| global_conflict(session, entity, when_key, then_key, &supporters)).count();
         if supporters.len() < 2 || global > 0 { continue; }
         let basis = discovery.iter().filter(|entity| holds(session, entity, &when, &then)).cloned().collect::<Vec<_>>();
         let first = document(&supporters[0], &when[0]);
@@ -167,17 +167,13 @@ fn holds(session: &Session, entity: &str, when: &[Clause], then: &Clause) -> boo
     when.iter().all(|clause| session.live_witnesses(entity, &clause.context, "is", &clause.outcome) >= 2) && session.live_witnesses(entity, &then.context, "is", &then.outcome) >= 2
 }
 
-fn global_conflict(session: &Session, entity: &str, when: &[Clause], then: &Clause) -> bool {
+fn global_conflict(session: &Session, entity: &str, when_key: &str, then_key: &str, supporters: &[String]) -> bool {
+    let Ok(when) = decode_many(when_key) else { return false };
+    let Some(then) = decode(then_key) else { return false };
     let opposed = flip(&then.outcome);
     let antecedents = when.iter().all(|clause| session.live_witnesses(entity, &clause.context, "is", &clause.outcome) >= 2);
     let blocked = session.live_witnesses(entity, &then.context, "is", opposed) >= 2;
-    antecedents && blocked && !outside(session, entity, when, then)
-}
-
-fn outside(session: &Session, entity: &str, when: &[Clause], then: &Clause) -> bool {
-    let mut contexts: BTreeSet<&str> = when.iter().map(|clause| clause.context.as_str()).collect();
-    contexts.insert(then.context.as_str());
-    session.facts().iter().any(|fact| fact.0 == entity && fact.2 != "rule" && !contexts.contains(fact.1.as_str()) && session.live_witnesses(&fact.0, &fact.1, &fact.2, &fact.3) >= 2)
+    antecedents && blocked && !session.separating_context(entity, when_key, then_key, supporters)
 }
 
 fn outsiders(session: &Session, discovery: &BTreeSet<String>) -> BTreeSet<String> {

@@ -23,9 +23,9 @@ const WATCHED: [&str; 3] = [
     "maslow_language.safetensors",
 ];
 const ENTITIES: [&str; 5] = ["oak", "kettle", "river", "bell", "lamp"];
-const ATTRS: [&str; 4] = ["hot", "cold", "open", "shut"];
+const ATTRS: [&str; 8] = ["hot", "cold", "open", "shut", "full", "empty", "loud", "quiet"];
 const RELS: [&str; 3] = ["holds", "blocks", "follows"];
-const CONTEXTS: [&str; 4] = ["dawn", "frost", "storm", "market"];
+const CONTEXTS: [&str; 8] = ["dawn", "frost", "storm", "market", "kiln", "forge", "mill", "yard"];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 struct Skeleton {
@@ -639,6 +639,13 @@ impl Session {
         true
     }
 
+    pub fn separating_context(&self, entity: &str, when_key: &str, then_key: &str, supporters: &[String]) -> bool {
+        let when: Vec<Clause> = when_key.split('+').filter_map(decode_clause).collect();
+        let Some(then) = decode_clause(then_key) else { return false };
+        let held: Vec<&str> = supporters.iter().map(String::as_str).collect();
+        separating_context(&self.ledger, entity, &when, &then, &held)
+    }
+
     pub fn save(&self, path: &Path) -> Result<()> {
         save_ledger(&self.ledger, path)
     }
@@ -1172,7 +1179,7 @@ fn licensed_at(ledger: &Ledger, floor: usize) -> Vec<(String, Clause)> {
         if !validated.is_empty() && validated.iter().any(|entity| !pattern_held(ledger, entity, &when, &then)) {
             continue;
         }
-        if !validated.is_empty() && entities.iter().any(|entity| !basis.contains(entity) && !validated.contains(entity) && contradicts_at(ledger, entity, &when, &then, floor)) {
+        if !validated.is_empty() && entities.iter().any(|entity| !basis.contains(entity) && !validated.contains(entity) && contradicts_at(ledger, entity, &when, &then, floor, &validated)) {
             continue;
         }
         for entity in &entities {
@@ -1190,21 +1197,33 @@ fn pattern_held(ledger: &Ledger, entity: &str, when: &[Clause], then: &Clause) -
     when.iter().all(|clause| clause_held(ledger, entity, clause)) && clause_held(ledger, entity, then)
 }
 
-fn contradicts_at(ledger: &Ledger, entity: &str, when: &[Clause], then: &Clause, floor: usize) -> bool {
+fn contradicts_at(ledger: &Ledger, entity: &str, when: &[Clause], then: &Clause, floor: usize, supporters: &[&str]) -> bool {
     if !(when.iter().all(|clause| clause_held(ledger, entity, clause)) && clause_blocked_at(ledger, entity, then, floor)) {
         return false;
     }
-    !outside_rule(ledger, entity, when, then)
+    !separating_context(ledger, entity, when, then, supporters)
 }
 
-/// An opposing fact that sits with some other supported context is not a global contradiction.
-fn outside_rule(ledger: &Ledger, entity: &str, when: &[Clause], then: &Clause) -> bool {
+/// An extra context excuses opposition only when no validator carries that same atom.
+fn separating_context(ledger: &Ledger, entity: &str, when: &[Clause], then: &Clause, supporters: &[&str]) -> bool {
+    if supporters.is_empty() {
+        return false;
+    }
     let mut contexts = BTreeSet::new();
     for clause in when {
         contexts.insert(clause.context.as_str());
     }
     contexts.insert(then.context.as_str());
-    ledger.records.iter().any(|record| record.entity == entity && record.relation != "rule" && !contexts.contains(record.context.as_str()) && live_files(record) >= 2)
+    ledger.records.iter().filter(|record| record.entity == entity && record.relation != "rule" && !contexts.contains(record.context.as_str()) && live_files(record) >= 2).any(|extra| {
+        supporters.iter().all(|supporter| !atom_held(ledger, supporter, &extra.context, &extra.relation, &extra.outcome))
+    })
+}
+
+fn atom_held(ledger: &Ledger, entity: &str, context: &str, relation: &str, outcome: &str) -> bool {
+    let Some(index) = ledger.by_identity.get(&format!("{entity}|{context}|{relation}|{outcome}")) else {
+        return false;
+    };
+    live_files(&ledger.records[*index]) >= 2
 }
 
 fn clause_held(ledger: &Ledger, entity: &str, clause: &Clause) -> bool {
@@ -1710,6 +1729,8 @@ fn attribute_family(value: &str) -> Option<&'static str> {
     match value {
         "hot" | "cold" => Some("temperature"),
         "open" | "shut" => Some("openness"),
+        "full" | "empty" => Some("fill"),
+        "loud" | "quiet" => Some("sound"),
         "blue" | "green" | "white" | "black" | "yellow" | "gray" | "orange" | "dark" => Some("color"),
         _ => None,
     }

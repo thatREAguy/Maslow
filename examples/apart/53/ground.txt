@@ -1,0 +1,9 @@
+rule is:forge:loud+is:kiln:full -> is:mill:quiet
+rule is:forge:loud+is:mill:quiet -> is:kiln:full
+rule is:kiln:full+is:mill:quiet -> is:forge:loud
+ask what is n8176 at mill
+answer n8176 is quiet at mill
+ask what is n8170 at mill
+answer n8170 is loud at mill
+ask what is n8177 at mill
+answer withheld

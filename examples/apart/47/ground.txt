@@ -1,0 +1,9 @@
+rule is:forge:empty+is:kiln:quiet -> is:mill:full
+rule is:forge:empty+is:mill:full -> is:kiln:quiet
+rule is:kiln:quiet+is:mill:full -> is:forge:empty
+ask what is n8146 at mill
+answer n8146 is full at mill
+ask what is n8140 at mill
+answer n8140 is empty at mill
+ask what is n8147 at mill
+answer withheld
