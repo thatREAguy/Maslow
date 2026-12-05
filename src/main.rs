@@ -943,6 +943,9 @@ fn main() -> anyhow::Result<()> {
         Some("habit") => maslow::habit::run(std::path::Path::new(".")),
         Some("habit-read") => maslow::habit::read(std::path::Path::new(".")),
         Some("habit-reload") => maslow::habit::reload(std::path::Path::new(".")),
+        Some("stream") => maslow::stream::run(std::path::Path::new(".")),
+        Some("stream-read") => maslow::stream::read(std::path::Path::new(".")),
+        Some("stream-reload") => maslow::stream::reload(std::path::Path::new(".")),
         Some("meta") => maslow::meta::run(std::path::Path::new(".")),
         Some("sift") => maslow::select::run(std::path::Path::new(".")),
         Some("bridge") => maslow::bridge::run(std::path::Path::new(".")),
@@ -1062,6 +1065,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe need");
             println!("  maslow.exe resolve");
             println!("  maslow.exe habit");
+            println!("  maslow.exe stream");
             println!("  maslow.exe pointers");
             println!("  maslow.exe pointers load");
             println!("  maslow.exe lambda");

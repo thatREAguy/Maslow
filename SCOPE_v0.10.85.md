@@ -1,6 +1,6 @@
 # Maslow v0.10.85 — Keep the resolution, not only the noun
 
-**Status:** implemented. Not yet run on the training machine. Not promoted. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. Not promoted. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. This is not a 99.4% result. This is not autonomous learning.
 
 The command is `habit`. `adapt` remains the v0.10.31 command. The frozen extension does not move. The evidence gate stays at two documents. `peg` still has more documents than `ann`, and the larger count does not choose the noun.
 
@@ -14,4 +14,6 @@ Restart loads no checkpoint. Forwards stay 0. The same clarification files deriv
 
 No parameter is added. Nothing is promoted.
 
-A local mechanism test on an untrained checkpoint passed these checks: no incorrect admission, the pattern transferred to two unseen sentences, a local conflict admitted nothing, held-out forwards fell after consolidation, withdrawal removed the transferred facts and kept a regression fact, and the leading checkpoint bytes did not change. That test is not the locked reader and it is not the training-machine result.
+The training machine reported: pattern `leftmost`, votes 4, conflicted 0. A contradictory naming blocked it. `peg` had 4 documents and `ann` had 2. The larger count was not selected. Two unseen sentences transferred (`elm`, `nib`) with the reader closed. One conflict admitted nothing. One uncovered sentence opened the reader and was not grounded. Held-out forwards were 4 before the pattern and 1 after. Evidenced but wrong was 0. The gate stayed at two documents. Reload reconstructed both transfers at votes 4, then votes fell to 1 and both transfers were missing. Forwards on reload were 0. The checkpoint bytes did not change. Fallback updates were 48, wall 790 ms. The only pattern the command can name is `leftmost`.
+
+A local mechanism test on an untrained checkpoint passed the same checks. That test is not the locked reader. The training-machine lines above are the locked-reader result. They are not a promotion.

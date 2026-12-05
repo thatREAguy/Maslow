@@ -66,6 +66,7 @@ pub mod repeat;
 pub mod need;
 pub mod resolve;
 pub mod habit;
+pub mod stream;
 pub mod meta;
 pub mod select;
 pub mod bridge;

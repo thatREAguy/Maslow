@@ -1,0 +1,15 @@
+solo is calm at pier	solo	pier	is	calm	structural
+ann or peg is warm at bay	ann	bay	is	warm	source
+fig or yam is pale at lip	fig	lip	is	pale	pattern
+yew by kit is bare at fen	kit	fen	is	bare	source
+mid or lo by is cool at quay	mid	quay	is	cool	clarify
+ivy by oak is cool at glen	oak	glen	is	cool	pattern
+oak is damp at wick lo do	oak	wick	is	damp	neural
+gem or pip is dark at rim	gem	rim	is	dark	clarify
+zeta plus ion is firm at dock	zeta	dock	is	firm	clarify
+elm or ash is damp at wick	elm	wick	is	damp	source
+brass is warm at quay	brass	quay	is	warm	gate
+pit near cow is firm at dock	pit	dock	is	firm	source
+rue by nib is mild at tar	nib	tar	is	mild	source
+ant near bee is firm at lock	ant	lock	is	firm	clarify
+jot rim gab is red at sea	jot	sea	is	red	clarify

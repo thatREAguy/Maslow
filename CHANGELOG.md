@@ -9,9 +9,13 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.86 — 2026-12-05
+
+`stream` is implemented and has not been run on the training machine. One unlabeled stream scores a closed pair of ends against the same corrections. A cue is kept only when two corrections agree on one end. `or` licenses the left noun. `by` licenses the right noun. One vote, two cues, an unknown cue, and two namings do not license a noun. The reader stays closed on those holds and on the licensed sentences. It opens only for a sentence the extension cannot name. The gate stays at two documents. Withdrawing the `or` clarifications drops that cue and keeps `by`. No parameter is added. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.85 — 2026-12-05
 
-`habit` is implemented and has not been run on the training machine. Corrected exposures can derive a leftmost-subject pattern. The pattern is read again from those exposures after restart. It is not stored as a noun and it is not applied to the regression ledger. Unseen sentences can use it without opening the reader. A conflict on one sentence does not delete the pattern. Withdrawing the source exposures drops the pattern and retracts the facts it admitted. The gate stays at two documents. No parameter is added. Nothing is promoted. This is not a 99.4% result.
+`habit` ran on the training machine. The pattern was `leftmost`, with 4 votes and 0 conflicts. A second naming blocked it. `peg` had 4 documents and `ann` had 2, and the larger count was not selected. `elm` and `nib` transferred with the reader closed. One conflict admitted nothing. One uncovered sentence opened the reader and was not grounded. Held-out forwards were 4 before the pattern and 1 after. Evidenced but wrong was 0. Reload kept both transfers, then dropped them when the votes fell to 1. Forwards on reload were 0. The only pattern name the command can emit is `leftmost`. The gate stayed at two documents. No parameter was added. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.84 — 2026-12-05
 
