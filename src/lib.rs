@@ -69,6 +69,7 @@ pub mod habit;
 pub mod stream;
 pub mod when;
 pub mod cause;
+pub mod space;
 pub mod meta;
 pub mod select;
 pub mod bridge;

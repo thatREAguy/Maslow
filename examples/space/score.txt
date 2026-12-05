@@ -1,0 +1,17 @@
+elm upon ash is damp at wick	elm	wick	is	damp	gate
+elm upon ash is damp at wick	elm	wick	is	damp	gate
+elm upon ash is damp at wick	elm	wick	is	damp	neural
+is damp at wick elm upon ash	elm	wick	is	damp	neural
+is damp at wick elm upon ash	elm	wick	is	damp	pattern
+ash upon elm is damp at wick	ash	wick	is	damp	pattern
+cow upon pit is firm at dock	cow	dock	is	firm	pattern
+cow upon pit hen is firm at dock	none	dock	is	firm	neural
+yew along kit ant is bare at fen	kit	fen	is	bare	neural
+yew along kit ant is bare at fen	kit	fen	is	bare	pattern
+is damp at wick elm upon ash	none	wick	is	damp	neural
+ash upon elm is damp at wick	ash	wick	is	damp	pattern
+ash upon elm is damp at wick	none	wick	is	damp	neural
+yew along kit ant is bare at fen	kit	fen	is	bare	pattern
+solo is calm at pier	solo	pier	is	calm	structural
+brass is warm at quay	brass	quay	is	warm	gate
+oak is damp at wick lo do	oak	wick	is	damp	neural

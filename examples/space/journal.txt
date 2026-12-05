@@ -1,0 +1,76 @@
+ask	elm upon ash is damp at wick
+doc	elm-a.txt
+doc	elm-b.txt
+doc	ash-a.txt
+doc	ash-copy.txt
+ask	elm upon ash is damp at wick
+doc	ash-b.txt
+ask	elm upon ash is damp at wick
+doc	ann-a.txt
+doc	ann-b.txt
+doc	peg-a.txt
+doc	peg-b.txt
+doc	peg-c.txt
+doc	peg-d.txt
+note	upon-ann.txt
+note	upon-ann-copy.txt
+ask	is damp at wick elm upon ash
+doc	fig-a.txt
+doc	fig-b.txt
+doc	yam-a.txt
+doc	yam-b.txt
+doc	yam-c.txt
+doc	yam-d.txt
+note	upon-fig.txt
+ask	is damp at wick elm upon ash
+ask	ash upon elm is damp at wick
+doc	cow-a.txt
+doc	cow-b.txt
+doc	pit-a.txt
+doc	pit-b.txt
+ask	cow upon pit is firm at dock
+doc	hen-a.txt
+doc	hen-b.txt
+ask	cow upon pit hen is firm at dock
+doc	gem-a.txt
+doc	gem-b.txt
+doc	pip-a.txt
+doc	pip-b.txt
+doc	jot-a.txt
+doc	jot-b.txt
+doc	nib-a.txt
+doc	nib-b.txt
+doc	rue-a.txt
+doc	rue-b.txt
+doc	bee-a.txt
+doc	bee-b.txt
+doc	yew-a.txt
+doc	yew-b.txt
+doc	kit-a.txt
+doc	kit-b.txt
+doc	ant-a.txt
+doc	ant-b.txt
+doc	ant-c.txt
+doc	ant-d.txt
+note	along-pip.txt
+note	along-pip-copy.txt
+ask	yew along kit ant is bare at fen
+note	along-rue.txt
+ask	yew along kit ant is bare at fen
+doc	elm-not-a.txt
+doc	elm-not-copy.txt
+doc	elm-not-b.txt
+ask	is damp at wick elm upon ash
+ask	ash upon elm is damp at wick
+doc	ash-not-a.txt
+doc	ash-not-b.txt
+ask	ash upon elm is damp at wick
+ask	yew along kit ant is bare at fen
+doc	solo-a.txt
+doc	solo-b.txt
+ask	solo is calm at pier
+doc	brass-a.txt
+ask	brass is warm at quay
+doc	oak-wick-a.txt
+doc	oak-wick-b.txt
+ask	oak is damp at wick lo do
