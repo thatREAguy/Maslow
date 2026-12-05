@@ -1,0 +1,17 @@
+ask	elm or ash is damp at wick
+ask	rue by nib is mild at tar
+note	or-ann.txt
+ask	gem or pip is dark at rim
+note	or-fig.txt
+ask	elm or ash is damp at wick
+ask	pit or cow is firm at dock
+note	by-kit.txt
+ask	jot by gab is red at sea
+note	by-bee.txt
+ask	ivy by oak is cool at glen
+note	or-ann-oppose.txt
+ask	elm or ash is damp at wick
+ask	ivy by oak is cool at glen
+ask	oak is damp at wick lo do
+ask	solo is calm at pier
+ask	brass is warm at quay

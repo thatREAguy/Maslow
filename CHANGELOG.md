@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.87 — 2026-12-05
+
+`when` is implemented and has not been run on the training machine. A cue rule does not exist at the first sentence. It appears only after two agreeing exposures, and it disappears when a contradictory naming arrives. Sentences of that cue open the reader before the rule and after it drops. They do not open the reader while the rule is held. The nouns it licensed are withdrawn immediately. The other cue stays. The gate stays at two documents. No parameter is added. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning. The v0.10.86 parent check that looked for `or` before `by` is corrected. Rerun `stream`. Its measurements do not change.
+
 ## v0.10.86 — 2026-12-05
 
 `stream` ran on the training machine. One unlabeled stream kept `or` as left and `by` as right. `fig` was licensed where the extension and the larger document count both said `yam`. `oak` at `glen` was licensed, and the extension agreed. One vote, two cues, an unknown cue, and two namings licensed nothing. Evidenced but wrong was 0. The locked reader opened once, on `oak is damp at wick lo do`, and abstained. It did not name `oak`. Neural forwards were 1. Reload kept both cues, then dropped `or` and kept `by`, with forwards 0. The child passed. The parent looked for `or` before `by` and rejected that reload. The check now matches the sorted cue order. The gate stayed at two documents. No parameter was added. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.

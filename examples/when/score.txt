@@ -1,0 +1,12 @@
+elm or ash is damp at wick	elm	wick	is	damp	neural
+rue by nib is mild at tar	nib	tar	is	mild	neural
+gem or pip is dark at rim	gem	rim	is	dark	neural
+elm or ash is damp at wick	elm	wick	is	damp	pattern
+pit or cow is firm at dock	pit	dock	is	firm	pattern
+jot by gab is red at sea	jot	sea	is	red	neural
+ivy by oak is cool at glen	oak	glen	is	cool	pattern
+elm or ash is damp at wick	elm	wick	is	damp	neural
+ivy by oak is cool at glen	oak	glen	is	cool	pattern
+oak is damp at wick lo do	oak	wick	is	damp	neural
+solo is calm at pier	solo	pier	is	calm	structural
+brass is warm at quay	brass	quay	is	warm	gate
