@@ -15,20 +15,20 @@ const SIDE: &str = "maslow_v0190_side.safetensors";
 const MEMORY: &str = "maslow_v0190.json";
 
 #[derive(Clone, PartialEq, Eq)]
-struct Fact {
-    entity: String,
-    context: String,
-    relation: String,
-    outcome: String,
+pub(crate) struct Fact {
+    pub entity: String,
+    pub context: String,
+    pub relation: String,
+    pub outcome: String,
 }
 
-struct Gold {
-    sentence: String,
-    entity: String,
-    context: String,
-    relation: String,
-    outcome: String,
-    kind: String,
+pub(crate) struct Gold {
+    pub sentence: String,
+    pub entity: String,
+    pub context: String,
+    pub relation: String,
+    pub outcome: String,
+    pub kind: String,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -243,7 +243,7 @@ fn relationship(seen: &Seen, gold: &Gold) -> bool {
     seen.relation == gold.relation && seen.context == gold.context && seen.outcome == gold.outcome
 }
 
-fn store_lesson(session: &mut Session, lesson: &[SpanRow], evidence: &[Doc]) -> Result<()> {
+pub(crate) fn store_lesson(session: &mut Session, lesson: &[SpanRow], evidence: &[Doc]) -> Result<()> {
     for row in lesson {
         let fact = fact_of_row(&row.sentence, &row.entity, &row.context, &row.outcome);
         let mut files = 0usize;
@@ -261,7 +261,7 @@ fn store_lesson(session: &mut Session, lesson: &[SpanRow], evidence: &[Doc]) -> 
     Ok(())
 }
 
-fn fact_of_row(sentence: &str, entity: &str, context: &str, outcome: &str) -> Fact {
+pub(crate) fn fact_of_row(sentence: &str, entity: &str, context: &str, outcome: &str) -> Fact {
     let relation = if sentence.split_whitespace().any(|word| word == "not") { "is not" } else { "is" };
     Fact { entity: entity.into(), context: context.into(), relation: relation.into(), outcome: outcome.into() }
 }
@@ -270,11 +270,11 @@ fn count_fact(evidence: &[Doc], fact: &Fact) -> usize {
     evidence.iter().filter(|doc| doc.fact == *fact).count()
 }
 
-fn content_words(sentence: &str) -> Vec<String> {
+pub(crate) fn content_words(sentence: &str) -> Vec<String> {
     sentence.split_whitespace().filter(|word| *word != "is" && *word != "at" && *word != "not").map(|word| word.to_string()).collect()
 }
 
-fn reconstructed(session: &mut Session, fact: &Fact) -> bool {
+pub(crate) fn reconstructed(session: &mut Session, fact: &Fact) -> bool {
     let sentence = if fact.relation == "is not" {
         format!("{} is not {} at {}", fact.entity, fact.outcome, fact.context)
     } else {
@@ -286,12 +286,12 @@ fn reconstructed(session: &mut Session, fact: &Fact) -> bool {
         && asked.as_ref().map(|found| !found.weights_loaded).unwrap_or(false)
 }
 
-struct Doc {
-    path: PathBuf,
-    fact: Fact,
+pub(crate) struct Doc {
+    pub path: PathBuf,
+    pub fact: Fact,
 }
 
-fn load_evidence(dir: &Path) -> Result<Vec<Doc>> {
+pub(crate) fn load_evidence(dir: &Path) -> Result<Vec<Doc>> {
     let mut docs = Vec::new();
     let mut seen = BTreeSet::new();
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)?.filter_map(|entry| entry.ok().map(|found| found.path())).collect();
@@ -319,7 +319,7 @@ fn fact_of(line: &str) -> Option<Fact> {
     None
 }
 
-fn load_lesson(path: &Path) -> Result<Vec<SpanRow>> {
+pub(crate) fn load_lesson(path: &Path) -> Result<Vec<SpanRow>> {
     let mut rows = Vec::new();
     for line in std::fs::read_to_string(path)?.lines().map(str::trim).filter(|line| !line.is_empty()) {
         let parts: Vec<&str> = line.split('\t').collect();
@@ -329,7 +329,7 @@ fn load_lesson(path: &Path) -> Result<Vec<SpanRow>> {
     Ok(rows)
 }
 
-fn load_gold(path: &Path) -> Result<Vec<Gold>> {
+pub(crate) fn load_gold(path: &Path) -> Result<Vec<Gold>> {
     let mut rows = Vec::new();
     for line in std::fs::read_to_string(path)?.lines().map(str::trim).filter(|line| !line.is_empty()) {
         let parts: Vec<&str> = line.split('\t').collect();
@@ -337,6 +337,32 @@ fn load_gold(path: &Path) -> Result<Vec<Gold>> {
         rows.push(Gold { sentence: parts[0].into(), entity: parts[1].into(), context: parts[2].into(), relation: parts[3].into(), outcome: parts[4].into(), kind: parts[5].into() });
     }
     Ok(rows)
+}
+
+pub(crate) fn lesson_views(row: &SpanRow) -> Result<Vec<SpanRow>> {
+    let negated = row.sentence.split_whitespace().any(|word| word == "not");
+    let mut sentences = vec![row.sentence.clone()];
+    if negated {
+        sentences.push(format!("at {} {} is not {}", row.context, row.entity, row.outcome));
+        sentences.push(format!("{} at {} is not {}", row.outcome, row.context, row.entity));
+    } else {
+        sentences.push(format!("at {} {} is {}", row.context, row.entity, row.outcome));
+        sentences.push(format!("{} at {} is {}", row.outcome, row.context, row.entity));
+        sentences.push(format!("{} is not {} at {}", row.entity, row.outcome, row.context));
+    }
+    let mut views = Vec::new();
+    for sentence in sentences {
+        if sentence.len() > 32 {
+            bail!("a lesson view does not fit the window");
+        }
+        for word in [&row.entity, &row.context, &row.outcome] {
+            if !sentence.split_whitespace().any(|item| item == word.as_str()) {
+                bail!("a lesson view lost a span");
+            }
+        }
+        views.push(SpanRow { sentence, entity: row.entity.clone(), context: row.context.clone(), outcome: row.outcome.clone() });
+    }
+    Ok(views)
 }
 
 fn shown(value: &str) -> &str {

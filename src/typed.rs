@@ -93,9 +93,22 @@ const BACKBONE: &[&str] = &[
 
 const TYPED_PARAMS: usize = 69_915;
 const ROLE_PARAMS: usize = TYPED_PARAMS + 5 * 64;
+/// The second block, at the same width. The locked reader stays one block.
+pub const DEEP_PARAMETERS: usize = ROLE_PARAMS + 49_728;
 const TRAIN_COUNT: usize = 35;
 const HELD_OUT_COUNT: usize = 4;
 const NEURAL_REQUESTS: usize = TRAIN_COUNT + HELD_OUT_COUNT + 2;
+
+struct Mix {
+    attn_q: Linear,
+    attn_k: Linear,
+    attn_v: Linear,
+    attn_out: Linear,
+    ffn1: Linear,
+    ffn2: Linear,
+    norm1: LayerNorm,
+    norm2: LayerNorm,
+}
 
 struct TypedTransformer {
     token_embed: Embedding,
@@ -129,6 +142,7 @@ struct TypedTransformer {
     max_seq: usize,
     forwards: std::cell::Cell<u64>,
     tokens: std::cell::Cell<u64>,
+    second: Option<Mix>,
 }
 
 impl TypedTransformer {
@@ -180,6 +194,7 @@ impl TypedTransformer {
             max_seq,
             forwards: std::cell::Cell::new(0),
             tokens: std::cell::Cell::new(0),
+            second: None,
         })
     }
 
@@ -205,6 +220,26 @@ impl TypedTransformer {
     fn with_local(device: &Device) -> candle_core::Result<Self> {
         let mut model = Self::with_roles(device)?;
         model.local_store = true;
+        Ok(model)
+    }
+
+    fn with_deep(device: &Device) -> candle_core::Result<Self> {
+        let mut model = Self::with_local(device)?;
+        let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, device);
+        let width = 64usize;
+        let inner = 256usize;
+        let norm_weight = Tensor::ones(width, DType::F32, device)?;
+        let norm_bias = Tensor::zeros(width, DType::F32, device)?;
+        model.second = Some(Mix {
+            attn_q: linear(width, width, vb.pp("b2q"))?,
+            attn_k: linear(width, width, vb.pp("b2k"))?,
+            attn_v: linear(width, width, vb.pp("b2v"))?,
+            attn_out: linear(width, width, vb.pp("b2o"))?,
+            ffn1: linear(width, inner, vb.pp("b2ffn1"))?,
+            ffn2: linear(inner, width, vb.pp("b2ffn2"))?,
+            norm1: LayerNorm::new(norm_weight.clone(), norm_bias.clone(), 1e-5),
+            norm2: LayerNorm::new(norm_weight, norm_bias, 1e-5),
+        });
         Ok(model)
     }
 
@@ -330,24 +365,11 @@ impl TypedTransformer {
         let positions = Tensor::from_vec(pos_ids, (seq,), token_ids.device())?.unsqueeze(0)?.broadcast_as((b, seq))?;
         let pos_emb = self.pos_embed.forward(&positions)?;
         let mut x = (tok_emb + pos_emb)?;
-        let residual = x.clone();
-        x = self.norm1.forward(&x)?;
-        let q = self.attn_q.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?.contiguous()?;
-        let k = self.attn_k.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?.contiguous()?;
-        let v = self.attn_v.forward(&x)?.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?.contiguous()?;
-        let scale = (self.head_dim as f64).sqrt();
-        let scores = (q.matmul(&k.transpose(D::Minus2, D::Minus1)?.contiguous()?)? / scale)?;
-        let mask = causal_mask(seq, token_ids.device())?;
-        let scores = scores.broadcast_add(&mask)?;
-        let attn = ops::softmax(&scores, D::Minus1)?;
-        let attn_out = attn.matmul(&v)?.transpose(1, 2)?.contiguous()?.reshape((b, seq, self.n_heads * self.head_dim))?;
-        let attn_out = self.attn_out.forward(&attn_out)?;
-        x = (residual + attn_out)?;
-        let residual = x.clone();
-        x = self.norm2.forward(&x)?;
-        let ffn = self.ffn1.forward(&x)?.relu()?;
-        let ffn = self.ffn2.forward(&ffn)?;
-        Ok((residual + ffn)?)
+        x = block_mix(x, b, seq, self.n_heads, self.head_dim, &self.attn_q, &self.attn_k, &self.attn_v, &self.attn_out, &self.norm1, &self.norm2, &self.ffn1, &self.ffn2)?;
+        if let Some(block) = &self.second {
+            x = block_mix(x, b, seq, self.n_heads, self.head_dim, &block.attn_q, &block.attn_k, &block.attn_v, &block.attn_out, &block.norm1, &block.norm2, &block.ffn1, &block.ffn2)?;
+        }
+        Ok(x)
     }
 
     fn classify(&self, sentences: &[&str]) -> candle_core::Result<Vec<[u32; 5]>> {
@@ -575,6 +597,23 @@ impl TypedTransformer {
         Ok(loss)
     }
 
+    fn loss_closed(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights_closed(&hidden, &ids, role_q, &lengths)?;
+        let mut loss = (pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?;
+        if weights.dim(1)? == 5 {
+            let entity = weights.narrow(1, 1, 1)?;
+            let context = weights.narrow(1, 3, 1)?;
+            let outcome = weights.narrow(1, 4, 1)?;
+            let overlap = ((entity.clone() * context.clone())?.sum_all()? + (entity * outcome.clone())?.sum_all()? + (context * outcome)?.sum_all()?)?;
+            let batch = weights.dim(0)? as f64;
+            loss = (loss + overlap.affine(1.0 / batch, 0.0)?)?;
+        }
+        Ok(loss)
+    }
+
     fn loss_avoid(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>], avoids: &[(usize, usize)]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
@@ -632,7 +671,33 @@ impl TypedTransformer {
         let weights = anchored_role_weights(&hidden, &ids, role_q, &lengths, mask)?.squeeze(0)?.to_vec2::<f32>()?;
         let len = lengths[0];
         let operation_pick = top_word(sentence, weights.first().map(Vec::as_slice).unwrap_or(&[]), len);
-        let words = content_words(sentence, &weights, len, mask);
+        let words = content_words(sentence, &weights, len, mask, false);
+        let (chosen, abstain) = assign_content(&words, assign);
+        let relation = if operation_pick.0 == "not" { "is not".to_string() } else if operation_pick.0 == "is" { "is".to_string() } else { String::new() };
+        let [(entity, entity_mass), (context, context_mass), (outcome, outcome_mass)] = chosen;
+        Ok(BoundRead {
+            entity,
+            entity_mass,
+            context,
+            context_mass,
+            outcome,
+            outcome_mass,
+            relation,
+            operation: operation_pick.0,
+            entity_abstain: abstain[0],
+            context_abstain: abstain[1],
+            outcome_abstain: abstain[2],
+        })
+    }
+
+    fn point_assign_closed(&self, sentence: &str, assign: Assign) -> candle_core::Result<BoundRead> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights_closed(&hidden, &ids, role_q, &lengths)?.squeeze(0)?.to_vec2::<f32>()?;
+        let len = lengths[0];
+        let operation_pick = top_word(sentence, weights.first().map(Vec::as_slice).unwrap_or(&[]), len);
+        let words = content_words(sentence, &weights, len, true, true);
         let (chosen, abstain) = assign_content(&words, assign);
         let relation = if operation_pick.0 == "not" { "is not".to_string() } else if operation_pick.0 == "is" { "is".to_string() } else { String::new() };
         let [(entity, entity_mass), (context, context_mass), (outcome, outcome_mass)] = chosen;
@@ -1080,6 +1145,14 @@ fn role_weights(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], apart: bool
 }
 
 fn anchored_role_weights(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize], mask_function: bool) -> candle_core::Result<Tensor> {
+    anchored_role_weights_at(hidden, token_ids, role_q, lengths, mask_function, false)
+}
+
+fn anchored_role_weights_closed(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+    anchored_role_weights_at(hidden, token_ids, role_q, lengths, true, true)
+}
+
+fn anchored_role_weights_at(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize], mask_function: bool, closed: bool) -> candle_core::Result<Tensor> {
     let (batch, seq, dim) = hidden.dims3()?;
     let ids = token_ids.to_vec2::<u32>()?;
     let mut reduce = vec![0.0f32; batch * seq * seq];
@@ -1128,9 +1201,11 @@ fn anchored_role_weights(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, l
                     cursor += 1;
                 }
                 let word = ids[row][start..cursor].iter().map(|byte| *byte as u8 as char).collect::<String>();
-                if word == "at" || word == "is" || word == "not" {
+                let stop = if closed { closed_word(&word) } else { word == "at" || word == "is" || word == "not" };
+                if stop {
+                    let penalty = if closed { -1.0e9 } else { f32::NEG_INFINITY };
                     for role in [1usize, 3, 4] {
-                        block[(row * roles + role) * seq + start] = f32::NEG_INFINITY;
+                        block[(row * roles + role) * seq + start] = penalty;
                     }
                 }
             }
@@ -1269,6 +1344,41 @@ fn pad_mask(lengths: &[usize], seq: usize, device: &Device) -> candle_core::Resu
     Tensor::from_vec(mask, (lengths.len(), 1, seq), device)
 }
 
+fn block_mix(
+    mut x: Tensor,
+    b: usize,
+    seq: usize,
+    n_heads: usize,
+    head_dim: usize,
+    attn_q: &Linear,
+    attn_k: &Linear,
+    attn_v: &Linear,
+    attn_out: &Linear,
+    norm1: &LayerNorm,
+    norm2: &LayerNorm,
+    ffn1: &Linear,
+    ffn2: &Linear,
+) -> candle_core::Result<Tensor> {
+    let residual = x.clone();
+    x = norm1.forward(&x)?;
+    let q = attn_q.forward(&x)?.reshape((b, seq, n_heads, head_dim))?.transpose(1, 2)?.contiguous()?;
+    let k = attn_k.forward(&x)?.reshape((b, seq, n_heads, head_dim))?.transpose(1, 2)?.contiguous()?;
+    let v = attn_v.forward(&x)?.reshape((b, seq, n_heads, head_dim))?.transpose(1, 2)?.contiguous()?;
+    let scale = (head_dim as f64).sqrt();
+    let scores = (q.matmul(&k.transpose(D::Minus2, D::Minus1)?.contiguous()?)? / scale)?;
+    let mask = causal_mask(seq, x.device())?;
+    let scores = scores.broadcast_add(&mask)?;
+    let attn = ops::softmax(&scores, D::Minus1)?;
+    let attended = attn.matmul(&v)?.transpose(1, 2)?.contiguous()?.reshape((b, seq, n_heads * head_dim))?;
+    let attended = attn_out.forward(&attended)?;
+    x = (residual + attended)?;
+    let residual = x.clone();
+    x = norm2.forward(&x)?;
+    let ffn = ffn1.forward(&x)?.relu()?;
+    let ffn = ffn2.forward(&ffn)?;
+    Ok((residual + ffn)?)
+}
+
 fn causal_mask(seq: usize, device: &Device) -> candle_core::Result<Tensor> {
     let mut mask = vec![0.0f32; seq * seq];
     for i in 0..seq {
@@ -1369,6 +1479,12 @@ impl LocalModel {
         Ok(Self { model })
     }
 
+    pub fn open_deep(path: &Path) -> Result<Self> {
+        let mut model = TypedTransformer::with_deep(&Device::Cpu)?;
+        model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok(Self { model })
+    }
+
     pub fn parameters(&self) -> usize {
         self.model.parameter_count()
     }
@@ -1428,6 +1544,10 @@ impl LocalModel {
     /// Neither choice adds a parameter.
     pub fn point_assign(&self, sentence: &str, mask: bool, assign: Assign) -> Result<BoundRead> {
         self.model.point_assign(sentence, mask, assign).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    pub fn point_assign_closed(&self, sentence: &str, assign: Assign) -> Result<BoundRead> {
+        self.model.point_assign_closed(sentence, assign).map_err(|error| anyhow::anyhow!("{error}"))
     }
 }
 
@@ -1525,7 +1645,7 @@ fn top_word(sentence: &str, weights: &[f32], len: usize) -> (String, f32) {
 }
 
 fn choose_content(sentence: &str, weights: &[Vec<f32>], len: usize, exclusive: bool) -> (String, f32, String, f32, String, f32) {
-    let words = content_words(sentence, weights, len, false);
+    let words = content_words(sentence, weights, len, false, false);
     let mode = if exclusive { Assign::Greedy } else { Assign::Independent };
     let (chosen, _) = assign_content(&words, mode);
     let [(entity, entity_mass), (context, context_mass), (outcome, outcome_mass)] = chosen;
@@ -1537,7 +1657,11 @@ struct WordMass {
     mass: [f32; 3],
 }
 
-fn content_words(sentence: &str, weights: &[Vec<f32>], len: usize, mask: bool) -> Vec<WordMass> {
+fn closed_word(word: &str) -> bool {
+    word == "at" || word == "is" || word == "not" || word == "upon" || word == "the" || word.bytes().all(|byte| !byte.is_ascii_alphabetic())
+}
+
+fn content_words(sentence: &str, weights: &[Vec<f32>], len: usize, mask: bool, closed: bool) -> Vec<WordMass> {
     let bytes = sentence.as_bytes();
     let roles = [1usize, 3, 4];
     let mut words = Vec::new();
@@ -1548,7 +1672,8 @@ fn content_words(sentence: &str, weights: &[Vec<f32>], len: usize, mask: bool) -
         let mut end = start;
         while end < len && bytes[end] != b' ' { end += 1; }
         let text = sentence[start..end].to_string();
-        if !(mask && (text == "at" || text == "is" || text == "not")) {
+        let skip = if closed { closed_word(&text) } else { mask && (text == "at" || text == "is" || text == "not") };
+        if !skip {
             let mut mass = [0.0f32; 3];
             for (index, role) in roles.iter().enumerate() {
                 let row = weights.get(*role).map(Vec::as_slice).unwrap_or(&[]);
@@ -1843,6 +1968,38 @@ pub fn train_constrained(source: &Path, dest: &Path, rows: &[SpanRow], steps: u3
         let (owned, spans, cues) = span_batch(rows, &mut cursor);
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_constrained(&sentences, &spans, &cues, mask, exclusive).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// Continues the locked weights into a second block. The source file is not written.
+pub fn train_deep(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rows.is_empty() {
+        anyhow::bail!("the deep lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut locked = TypedTransformer::with_local(&Device::Cpu)?;
+    locked.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if locked.parameter_count() != ROLE_PARAMS {
+        anyhow::bail!("the locked reader has {} parameters, not {ROLE_PARAMS}", locked.parameter_count());
+    }
+    let mut model = TypedTransformer::with_deep(&Device::Cpu)?;
+    model.graft_from(&locked).map_err(|error| anyhow::anyhow!("{error}"))?;
+    drop(locked);
+    let parameters = model.parameter_count();
+    if parameters != DEEP_PARAMETERS {
+        anyhow::bail!("the deep reader has {parameters} parameters, not {DEEP_PARAMETERS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, cues) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_closed(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
         model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     drop(opt);
