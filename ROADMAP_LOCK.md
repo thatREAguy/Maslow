@@ -15,7 +15,7 @@ Programming a rule into Maslow is not Maslow learning a rule.
 | Generalized inference | A controlled demonstration. The rules were supplied |
 | Persistent rule acquisition | Measured in v0.10.37. A supplied document, not an induced rule |
 | Evidence-based rule induction | `apart` v0.10.69 ran on the training machine. The v0.10.68 reference held. 18 candidates, 9 admitted, 9/9 exact. An irrelevant context did not excuse a contradiction. Neural opens 0. Not autonomous learning |
-| Integrated adaptive learning | `carry` v0.10.70. The reader is the only writer. Not yet run on the training machine. An untrained file carried 0 of 8. Not a completed unification |
+| Integrated adaptive learning | `carry` v0.10.70 ran on the training machine. The reader matched 0 of 8 and carried 0. Neural necessary was false. Not a completed unification |
 | Cross-domain scale past 10,000 facts | Later. Not this target |
 | INT4 deployment | Later. Not this target |
 
@@ -28,7 +28,7 @@ The foundation standing inconsistency remains open. One live witness can leave `
 | 1 | Cross-domain synthesis | Done within the experimental scope |
 | 2 | Persistent rule acquisition | Measured as `target`. A supplied document, not an induced rule |
 | 3 | Evidence-based rule induction | `apart` v0.10.69 ran on the training machine. 9/9 exact on the new families. Neural opens 0. Not autonomous learning |
-| 4 | Unify neural acquisition and structural retention | `carry` v0.10.70. Not yet run on the training machine. The parser is not the writer |
+| 4 | Unify neural acquisition and structural retention | `carry` v0.10.70 ran on the training machine. 0 of 8 full sentences. Carried 0. Not completed |
 | 5 | Scale cumulative learning from 10 to 100 to 1,000 to 10,000 and above | Later |
 | 6 | Scarce activation and INT4 | Later |
 

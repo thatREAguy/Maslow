@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.70 — 2026-12-05
 
-`carry` uses the locked reader as the only writer of eight unfamiliar sentences. The parser admitted none. A mismatch is not corrected. Two pointers have to agree on the original fields before the sentence is carried, and a later recall does not open the reader. The training machine has not run it. An untrained sandbox file matched 0 of 8 and carried 0. That file is not the trained reader. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`carry` was run on the training machine. The parser admitted 0 of 8. The reader ran 16 forwards and matched 0 of 8 full sentences. The two pointers agreed twice, and neither agreement was the original fields, so nothing was carried. Restart retained 0. Neural necessary was false. Neural sufficient was false. The checkpoint was not written. Step 4 is not completed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.69 — 2026-12-05
 
