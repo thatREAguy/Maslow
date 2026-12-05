@@ -1,0 +1,9 @@
+rule is:dawn:shut+is:frost:hot -> is:storm:cold
+rule is:dawn:shut+is:storm:cold -> is:frost:hot
+rule is:frost:hot+is:storm:cold -> is:dawn:shut
+ask what is n7272 at frost
+answer n7272 is hot at frost
+ask what is n7273 at frost
+answer n7273 is cold at frost
+ask what is n7274 at frost
+answer withheld

@@ -160,19 +160,22 @@ pub fn read(dir: &Path) -> Result<()> {
         questions = format!("{}\n{}\n{}\n{}", question(&world.clean), world.discovery[0].0, world.discovery[0].1[0].context, world.discovery[0].1[0].outcome);
     }
     std::fs::write(dir.join(MANIFEST), questions)?;
-    println!(
+    let discovery = format!(
         "seeds 5. discovery {}/{} precision {} recall {}. selection {}/{} precision {} recall {}.",
         total.hit, total.found, ratio(total.hit, total.found), ratio(total.hit, total.gold),
         total.selection_hit, total.selected, ratio(total.selection_hit, total.selected), ratio(total.selection_hit, total.validators)
     );
-    println!(
+    let floors = format!(
         "floor1 incorrect {} refusal {} of {}. floor2 incorrect {} refusal {} of {}.",
         total.incorrect[0], total.refusal[0], total.cases[0], total.incorrect[1], total.refusal[1], total.cases[1]
     );
+    println!("{discovery}");
+    println!("{floors}");
     println!(
         "acquire {} docs {} us. reconstruct {} asks {} us. source marks govern admission false. neural opens 0. forwards 0. parameters {LEADING_PARAMETERS}.",
         total.docs, total.acquire_us, total.asks, total.reconstruct_us
     );
+    std::fs::write(dir.join("mklb_reference.txt"), format!("{discovery}\n{floors}\n"))?;
     println!("PASS: the mklb read held.");
     Ok(())
 }

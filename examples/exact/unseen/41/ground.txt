@@ -1,0 +1,9 @@
+rule is:dawn:open+is:frost:shut -> is:storm:hot
+rule is:dawn:open+is:storm:hot -> is:frost:shut
+rule is:frost:shut+is:storm:hot -> is:dawn:open
+ask what is n7392 at frost
+answer n7392 is shut at frost
+ask what is n7393 at frost
+answer n7393 is open at frost
+ask what is n7394 at frost
+answer withheld

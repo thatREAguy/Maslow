@@ -1,0 +1,9 @@
+rule is:frost:hot+is:market:open -> is:storm:cold
+rule is:frost:hot+is:storm:cold -> is:market:open
+rule is:market:open+is:storm:cold -> is:frost:hot
+ask what is n7352 at frost
+answer n7352 is hot at frost
+ask what is n7353 at frost
+answer n7353 is cold at frost
+ask what is n7354 at frost
+answer withheld

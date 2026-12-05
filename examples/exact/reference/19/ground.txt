@@ -1,0 +1,9 @@
+rule is:frost:hot+is:market:open -> is:storm:shut
+rule is:frost:hot+is:storm:shut -> is:market:open
+rule is:market:open+is:storm:shut -> is:frost:hot
+ask what is n7292 at storm
+answer n7292 is shut at storm
+ask what is n7293 at storm
+answer n7293 is open at storm
+ask what is n7294 at storm
+answer withheld

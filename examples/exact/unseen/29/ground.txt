@@ -1,0 +1,9 @@
+rule is:frost:open+is:market:shut -> is:storm:cold
+rule is:frost:open+is:storm:cold -> is:market:shut
+rule is:market:shut+is:storm:cold -> is:frost:open
+ask what is n7332 at frost
+answer n7332 is open at frost
+ask what is n7333 at frost
+answer n7333 is shut at frost
+ask what is n7334 at frost
+answer withheld

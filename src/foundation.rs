@@ -1191,7 +1191,20 @@ fn pattern_held(ledger: &Ledger, entity: &str, when: &[Clause], then: &Clause) -
 }
 
 fn contradicts_at(ledger: &Ledger, entity: &str, when: &[Clause], then: &Clause, floor: usize) -> bool {
-    when.iter().all(|clause| clause_held(ledger, entity, clause)) && clause_blocked_at(ledger, entity, then, floor)
+    if !(when.iter().all(|clause| clause_held(ledger, entity, clause)) && clause_blocked_at(ledger, entity, then, floor)) {
+        return false;
+    }
+    !outside_rule(ledger, entity, when, then)
+}
+
+/// An opposing fact that sits with some other supported context is not a global contradiction.
+fn outside_rule(ledger: &Ledger, entity: &str, when: &[Clause], then: &Clause) -> bool {
+    let mut contexts = BTreeSet::new();
+    for clause in when {
+        contexts.insert(clause.context.as_str());
+    }
+    contexts.insert(then.context.as_str());
+    ledger.records.iter().any(|record| record.entity == entity && record.relation != "rule" && !contexts.contains(record.context.as_str()) && live_files(record) >= 2)
 }
 
 fn clause_held(ledger: &Ledger, entity: &str, clause: &Clause) -> bool {

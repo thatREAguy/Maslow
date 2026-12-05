@@ -1,0 +1,9 @@
+rule is:dawn:cold+is:frost:hot -> is:market:shut
+rule is:dawn:cold+is:market:shut -> is:frost:hot
+rule is:frost:hot+is:market:shut -> is:dawn:cold
+ask what is n7312 at dawn
+answer n7312 is cold at dawn
+ask what is n7313 at dawn
+answer n7313 is hot at dawn
+ask what is n7314 at dawn
+answer withheld

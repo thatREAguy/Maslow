@@ -1,0 +1,9 @@
+rule is:dawn:hot+is:frost:open -> is:market:shut
+rule is:dawn:hot+is:market:shut -> is:frost:open
+rule is:frost:open+is:market:shut -> is:dawn:hot
+ask what is n7252 at frost
+answer n7252 is open at frost
+ask what is n7253 at frost
+answer n7253 is shut at frost
+ask what is n7254 at frost
+answer withheld
