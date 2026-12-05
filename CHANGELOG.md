@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.96 — 2026-12-05
+
+`pair` is implemented and has not been run on the training machine. `open` is unchanged and has not been run. Phase 1 and phase 2 both run. `of` is closed. The object of `upon`, `on`, or `with` is not the entity or the outcome. A modifier in `daylight`, `day`, `night`, or `overcast` immediately before a noun is the context, and that noun is the entity. After the pointer is read, `daylight` scores as `day` and `overcast` scores as `clouds`. `clouds` is not renamed. The alias is not stored. The side file is still 122,011 parameters. The locked reader stays 32 bytes and 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.95 — 2026-12-05
 
 `prior` ran on the training machine. Phase 1 was the only training: 40 steps, 949510 us, 24 rows. Moved views were not trained. The four lexicon negations were not trained. Phase 2 did not run. The side file matched entity 3 of 4 against a locked 2 of 4, and the relationship 3 of 4 against a locked 0 of 4. The two same-order sentences were completed. The moved sentence named context `glen` and swapped entity `cool` with outcome `oak`. The negation was completed. Phase 1 did not contain `not`. The polarity is the override. The paraphrase pointer was 0 of 20 on the locked reader and 8 of 20 on the side file. `daylight` was named where the label says `day`. The side file is 122,011 parameters and is not in service. The locked reader stayed 32 bytes and 70,235 parameters and was not written. Nothing was promoted. This is not a 99.4% result. This is not autonomous learning. `open` was not run.

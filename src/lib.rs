@@ -75,6 +75,7 @@ pub mod depth;
 pub mod stage;
 pub mod anchor;
 pub mod open;
+pub mod pair;
 pub mod prior;
 pub mod meta;
 pub mod select;

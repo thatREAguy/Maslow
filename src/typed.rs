@@ -104,6 +104,7 @@ pub const LOCATIVE_BIAS: f64 = 2.0;
 pub const OPEN_WINDOW: usize = 64;
 /// Context boost on the noun after a locative. No parameter is added.
 pub const PREP_BIAS: f64 = 2.0;
+pub const PAIR_LOCK: f64 = 40.0;
 /// Added to the operation-head logit. Argmax only, so it is not a softmax input.
 pub const NEGATION_BIAS: f64 = 10_000.0;
 pub const COPULA_BIAS: f64 = 10_000.0;
@@ -707,6 +708,24 @@ impl TypedTransformer {
         Ok((loss + margin.affine(SWAP_MARGIN_WEIGHT, 0.0)?)?)
     }
 
+    fn loss_pair(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights_pair(&hidden, &ids, role_q, &lengths)?;
+        let mut loss = (pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?;
+        if weights.dim(1)? == 5 {
+            let entity = weights.narrow(1, 1, 1)?;
+            let context = weights.narrow(1, 3, 1)?;
+            let outcome = weights.narrow(1, 4, 1)?;
+            let overlap = ((entity.clone() * context.clone())?.sum_all()? + (entity * outcome.clone())?.sum_all()? + (context * outcome)?.sum_all()?)?;
+            let batch = weights.dim(0)? as f64;
+            loss = (loss + overlap.affine(1.0 / batch, 0.0)?)?;
+        }
+        let margin = pointer_swap_margin(&weights, spans, SWAP_MARGIN)?;
+        Ok((loss + margin.affine(SWAP_MARGIN_WEIGHT, 0.0)?)?)
+    }
+
     fn loss_avoid(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>], avoids: &[(usize, usize)]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
@@ -843,6 +862,32 @@ impl TypedTransformer {
         let len = lengths[0];
         let flat = weights.squeeze(0)?.to_vec2::<f32>()?;
         let words = content_words_open(sentence, &flat, len);
+        let (chosen, abstain) = assign_content(&words, assign);
+        let relation = biased_relation(self, &ids, &hidden, &lengths, &weights, sentence)?;
+        let [(entity, entity_mass), (context, context_mass), (outcome, outcome_mass)] = chosen;
+        Ok(BoundRead {
+            entity,
+            entity_mass,
+            context,
+            context_mass,
+            outcome,
+            outcome_mass,
+            relation: relation.clone(),
+            operation: relation,
+            entity_abstain: abstain[0],
+            context_abstain: abstain[1],
+            outcome_abstain: abstain[2],
+        })
+    }
+
+    fn point_assign_pair(&self, sentence: &str, assign: Assign) -> candle_core::Result<BoundRead> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights_pair(&hidden, &ids, role_q, &lengths)?;
+        let len = lengths[0];
+        let flat = weights.squeeze(0)?.to_vec2::<f32>()?;
+        let words = content_words_pair(sentence, &flat, len);
         let (chosen, abstain) = assign_content(&words, assign);
         let relation = biased_relation(self, &ids, &hidden, &lengths, &weights, sentence)?;
         let [(entity, entity_mass), (context, context_mass), (outcome, outcome_mass)] = chosen;
@@ -1379,6 +1424,99 @@ fn anchored_role_weights_open(hidden: &Tensor, token_ids: &Tensor, role_q: &Tens
     ops::softmax(&scores, D::Minus1)
 }
 
+fn anchored_role_weights_pair(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+    let (batch, seq, dim) = hidden.dims3()?;
+    let ids = token_ids.to_vec2::<u32>()?;
+    let mut reduce = vec![0.0f32; batch * seq * seq];
+    let mut keep = vec![f32::NEG_INFINITY; batch * seq];
+    for (row, len) in lengths.iter().enumerate() {
+        let mut cursor = 0usize;
+        let limit = (*len).min(seq);
+        while cursor < limit {
+            if ids[row][cursor] == b' ' as u32 {
+                cursor += 1;
+                continue;
+            }
+            let start = cursor;
+            while cursor < limit && ids[row][cursor] != b' ' as u32 {
+                cursor += 1;
+            }
+            let width = (cursor - start) as f32;
+            keep[row * seq + start] = 0.0;
+            for pos in start..cursor {
+                reduce[(row * seq + start) * seq + pos] = 1.0 / width;
+            }
+        }
+    }
+    let device = hidden.device();
+    let reduce = Tensor::from_vec(reduce, (batch, seq, seq), device)?;
+    let pooled = reduce.matmul(hidden)?;
+    let keep = Tensor::from_vec(keep, (batch, 1, seq), device)?;
+    let flat = pooled.reshape((batch * seq, dim))?.contiguous()?;
+    let roles = role_q.dim(0)?;
+    let scores = flat.matmul(&role_q.t()?.contiguous()?)?.reshape((batch, seq, roles))?.transpose(1, 2)?.contiguous()?;
+    let scores = (scores / (dim as f64).sqrt())?;
+    let scores = scores.broadcast_add(&pad_mask(lengths, seq, device)?)?;
+    let scores = scores.broadcast_add(&keep)?;
+    let scores = if roles == 5 {
+        let mut block = vec![0.0f32; batch * roles * seq];
+        for (row, len) in lengths.iter().enumerate() {
+            let tokens = row_tokens(&ids[row], (*len).min(seq));
+            for (start, word) in &tokens {
+                if pair_stop(word) {
+                    for role in [1usize, 3, 4] {
+                        block[(row * roles + role) * seq + *start] = -1.0e9;
+                    }
+                }
+                if word == "not" {
+                    block[(row * roles) * seq + *start] += 4.0;
+                } else if copula_word(word) {
+                    block[(row * roles) * seq + *start] += 4.0;
+                }
+            }
+            let mut pending_object = false;
+            for (start, word) in &tokens {
+                if pending_object && !pair_stop(word) {
+                    block[(row * roles + 3) * seq + *start] += PREP_BIAS as f32;
+                    block[(row * roles + 1) * seq + *start] = -1.0e9;
+                    block[(row * roles + 4) * seq + *start] = -1.0e9;
+                    pending_object = false;
+                }
+                if locative_word(word) {
+                    pending_object = true;
+                }
+            }
+            let mut pending_adjunct = false;
+            for (start, word) in &tokens {
+                if pending_adjunct && !pair_stop(word) {
+                    block[(row * roles + 1) * seq + *start] = -1.0e9;
+                    block[(row * roles + 4) * seq + *start] = -1.0e9;
+                    pending_adjunct = false;
+                }
+                if adjunct_word(word) {
+                    pending_adjunct = true;
+                }
+            }
+            for index in 0..tokens.len().saturating_sub(1) {
+                let (modifier_at, modifier) = &tokens[index];
+                let (head_at, head) = &tokens[index + 1];
+                if prenominal_word(modifier) && !pair_stop(head) {
+                    block[(row * roles + 3) * seq + *modifier_at] = PAIR_LOCK as f32;
+                    block[(row * roles + 1) * seq + *modifier_at] = -1.0e9;
+                    block[(row * roles + 4) * seq + *modifier_at] = -1.0e9;
+                    block[(row * roles + 1) * seq + *head_at] = PAIR_LOCK as f32;
+                    block[(row * roles + 3) * seq + *head_at] = -1.0e9;
+                    block[(row * roles + 4) * seq + *head_at] = -1.0e9;
+                }
+            }
+        }
+        scores.broadcast_add(&Tensor::from_vec(block, (batch, roles, seq), device)?)?
+    } else {
+        scores
+    };
+    ops::softmax(&scores, D::Minus1)
+}
+
 fn biased_relation(model: &TypedTransformer, token_ids: &Tensor, hidden: &Tensor, lengths: &[usize], weights: &Tensor, sentence: &str) -> candle_core::Result<String> {
     let registers = model.registers_from(token_ids, hidden, lengths, weights)?;
     let columns = model.heads_from_registers(&registers)?;
@@ -1860,6 +1998,10 @@ impl LocalModel {
     pub fn point_assign_open(&self, sentence: &str, assign: Assign) -> Result<BoundRead> {
         self.model.point_assign_open(sentence, assign).map_err(|error| anyhow::anyhow!("{error}"))
     }
+
+    pub fn point_assign_pair(&self, sentence: &str, assign: Assign) -> Result<BoundRead> {
+        self.model.point_assign_pair(sentence, assign).map_err(|error| anyhow::anyhow!("{error}"))
+    }
 }
 
 pub fn write_untrained_local(path: &Path) -> Result<usize> {
@@ -1984,6 +2126,68 @@ fn open_stop(word: &str) -> bool {
     closed_word(word) || locative_word(word) || copula_word(word) || word == "a" || word == "an"
 }
 
+fn pair_stop(word: &str) -> bool {
+    open_stop(word) || word == "of" || word == "on" || word == "with"
+}
+
+fn adjunct_word(word: &str) -> bool {
+    word == "upon" || word == "on" || word == "with"
+}
+
+fn prenominal_word(word: &str) -> bool {
+    word == "daylight" || word == "day" || word == "night" || word == "overcast"
+}
+
+fn row_tokens(ids: &[u32], limit: usize) -> Vec<(usize, String)> {
+    let mut tokens = Vec::new();
+    let mut cursor = 0usize;
+    while cursor < limit {
+        if ids[cursor] == b' ' as u32 {
+            cursor += 1;
+            continue;
+        }
+        let start = cursor;
+        while cursor < limit && ids[cursor] != b' ' as u32 {
+            cursor += 1;
+        }
+        let word = ids[start..cursor].iter().map(|byte| *byte as u8 as char).collect::<String>();
+        tokens.push((start, word));
+    }
+    tokens
+}
+
+/// The surface word mapped onto the paraphrase ledger key. `clouds` stays `clouds`.
+pub fn ledger_alias(word: &str) -> &str {
+    match word {
+        "daylight" => "day",
+        "overcast" => "clouds",
+        _ => word,
+    }
+}
+
+pub fn prenominal_pair(sentence: &str) -> Option<(String, String)> {
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    for index in 0..words.len().saturating_sub(1) {
+        if prenominal_word(words[index]) && !pair_stop(words[index + 1]) {
+            return Some((words[index].to_string(), words[index + 1].to_string()));
+        }
+    }
+    None
+}
+
+pub fn adjunct_object(sentence: &str) -> Option<String> {
+    let mut pending = false;
+    for word in sentence.split_whitespace() {
+        if pending && !pair_stop(word) {
+            return Some(word.to_string());
+        }
+        if adjunct_word(word) {
+            pending = true;
+        }
+    }
+    None
+}
+
 fn whole_word(sentence: &str, word: &str) -> bool {
     sentence.split_whitespace().any(|item| item == word)
 }
@@ -2023,6 +2227,30 @@ fn content_words_open(sentence: &str, weights: &[Vec<f32>], len: usize) -> Vec<W
         while end < len && bytes[end] != b' ' { end += 1; }
         let text = sentence[start..end].to_string();
         if !open_stop(&text) {
+            let mut mass = [0.0f32; 3];
+            for (index, role) in roles.iter().enumerate() {
+                let row = weights.get(*role).map(Vec::as_slice).unwrap_or(&[]);
+                mass[index] = row.get(start..end).unwrap_or(&[]).iter().sum();
+            }
+            words.push(WordMass { text, mass });
+        }
+        start = end;
+    }
+    words
+}
+
+fn content_words_pair(sentence: &str, weights: &[Vec<f32>], len: usize) -> Vec<WordMass> {
+    let bytes = sentence.as_bytes();
+    let roles = [1usize, 3, 4];
+    let mut words = Vec::new();
+    let mut start = 0usize;
+    while start < len {
+        while start < len && bytes[start] == b' ' { start += 1; }
+        if start >= len { break; }
+        let mut end = start;
+        while end < len && bytes[end] != b' ' { end += 1; }
+        let text = sentence[start..end].to_string();
+        if !pair_stop(&text) {
             let mut mass = [0.0f32; 3];
             for (index, role) in roles.iter().enumerate() {
                 let row = weights.get(*role).map(Vec::as_slice).unwrap_or(&[]);
@@ -2501,6 +2729,50 @@ pub fn train_open(source: &Path, dest: &Path, canonical: &[SpanRow], later: &[Sp
         let (owned, spans, cues) = span_batch(later, &mut cursor);
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_open(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps: first_steps + later_steps, window: OPEN_WINDOW, source_unchanged: before == after })
+}
+
+/// Phase 1 and phase 2 on the pair read. The locked file is not written.
+pub fn train_pair(source: &Path, dest: &Path, canonical: &[SpanRow], later: &[SpanRow], first_steps: u32, later_steps: u32, later_rate: f64) -> Result<SideNote> {
+    if source == dest || canonical.is_empty() || later.is_empty() || first_steps == 0 || later_steps == 0 || later_rate <= 0.0 {
+        anyhow::bail!("the pair lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut locked = TypedTransformer::with_local(&Device::Cpu)?;
+    locked.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if locked.parameter_count() != ROLE_PARAMS {
+        anyhow::bail!("the locked reader has {} parameters, not {ROLE_PARAMS}", locked.parameter_count());
+    }
+    let mut model = TypedTransformer::with_long(&Device::Cpu)?;
+    model.graft_from(&locked).map_err(|error| anyhow::anyhow!("{error}"))?;
+    drop(locked);
+    let parameters = model.parameter_count();
+    if parameters != LONG_PARAMETERS {
+        anyhow::bail!("the long reader has {parameters} parameters, not {LONG_PARAMETERS}");
+    }
+    if model.max_seq != OPEN_WINDOW {
+        anyhow::bail!("the long window is not {OPEN_WINDOW}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..first_steps {
+        let (owned, spans, cues) = span_batch(canonical, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_pair(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    let mut opt = model.optimizer(LEARNING_RATE * later_rate)?;
+    let mut cursor = 0usize;
+    for _ in 0..later_steps {
+        let (owned, spans, cues) = span_batch(later, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_pair(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
         model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     drop(opt);
