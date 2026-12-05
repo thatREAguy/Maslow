@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.65 — 2026-12-05
+
+`screen` checks the validation entities and the contradicting held-out entities on every `ask`. The training machine has not run it. Withdrawing `n2001` drops the license while `n2002` and the discovery set remain. `n2003 is shut at market` blocks the license once it has two witnesses. One witness does not. Source independence remains false. The search procedure is still programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.64 — 2026-12-05
 
 `observe` validates the retained rule with held-out entities, not with a restated rule. On the training machine `n2001` and `n2002` licensed `n1010 is open at market`. The sentence was not stored. `at dawn n2001 is hot` added no support. Two witnesses of `n1010 is cold at dawn` blocked the license. One did not. Withdrawing the discovery documents left the held-out entities and dropped the license. Restart stayed missing. Neural opens 0. Forwards 0. The search procedure is still programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.

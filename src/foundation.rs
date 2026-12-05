@@ -423,7 +423,25 @@ impl Session {
     /// Keep a rule whose support is the named discovery entities and two observation documents.
     /// The documents are not a restatement of the rule.
     pub fn retain_observed(&mut self, when: &str, then: &str, basis: &[String], documents: &[&[u8]]) -> bool {
-        if basis.len() < 2 || documents.len() < 2 || when.is_empty() || then.is_empty() || self.ledger.has("kept", when, "rule", then) {
+        if basis.len() < 2 {
+            return false;
+        }
+        self.push_rule(when, then, basis.iter().map(|entity| format!("basis {entity}")).collect(), documents)
+    }
+
+    /// Keep a rule with the discovery entities and the held-out entities that validated it.
+    /// The documents are provenance. They are not an independent source, and they are not the rule.
+    pub fn retain_screened(&mut self, when: &str, then: &str, basis: &[String], validators: &[String], documents: &[&[u8]]) -> bool {
+        if basis.len() < 2 || validators.len() < 2 || basis.iter().any(|entity| validators.iter().any(|other| other == entity)) {
+            return false;
+        }
+        let mut evidence: Vec<String> = basis.iter().map(|entity| format!("basis {entity}")).collect();
+        evidence.extend(validators.iter().map(|entity| format!("validate {entity}")));
+        self.push_rule(when, then, evidence, documents)
+    }
+
+    fn push_rule(&mut self, when: &str, then: &str, evidence: Vec<String>, documents: &[&[u8]]) -> bool {
+        if documents.len() < 2 || when.is_empty() || then.is_empty() || evidence.is_empty() || self.ledger.has("kept", when, "rule", then) {
             return false;
         }
         let mut provenance = Vec::new();
@@ -442,7 +460,7 @@ impl Session {
             relation: "rule".into(),
             outcome: then.into(),
             standing: "consistent".into(),
-            evidence: basis.iter().map(|entity| format!("basis {entity}")).collect(),
+            evidence,
             sources: provenance,
             retractions: Vec::new(),
             seals: Vec::new(),
@@ -1098,7 +1116,14 @@ fn licensed_lines(ledger: &Ledger) -> Vec<(String, Clause)> {
             continue;
         }
         let basis: Vec<&str> = record.evidence.iter().filter_map(|line| line.strip_prefix("basis ")).collect();
-        if !basis.is_empty() && basis.iter().any(|entity| when.iter().any(|clause| !clause_held(ledger, entity, clause)) || !clause_held(ledger, entity, &then)) {
+        if !basis.is_empty() && basis.iter().any(|entity| !pattern_held(ledger, entity, &when, &then)) {
+            continue;
+        }
+        let validated: Vec<&str> = record.evidence.iter().filter_map(|line| line.strip_prefix("validate ")).collect();
+        if !validated.is_empty() && validated.iter().any(|entity| !pattern_held(ledger, entity, &when, &then)) {
+            continue;
+        }
+        if !validated.is_empty() && entities.iter().any(|entity| !basis.contains(entity) && !validated.contains(entity) && contradicts(ledger, entity, &when, &then)) {
             continue;
         }
         for entity in &entities {
@@ -1110,6 +1135,14 @@ fn licensed_lines(ledger: &Ledger) -> Vec<(String, Clause)> {
     lines.sort_by(|left, right| left.0.cmp(&right.0));
     lines.dedup_by(|left, right| left.0 == right.0);
     lines
+}
+
+fn pattern_held(ledger: &Ledger, entity: &str, when: &[Clause], then: &Clause) -> bool {
+    when.iter().all(|clause| clause_held(ledger, entity, clause)) && clause_held(ledger, entity, then)
+}
+
+fn contradicts(ledger: &Ledger, entity: &str, when: &[Clause], then: &Clause) -> bool {
+    when.iter().all(|clause| clause_held(ledger, entity, clause)) && clause_blocked(ledger, entity, then)
 }
 
 fn clause_held(ledger: &Ledger, entity: &str, clause: &Clause) -> bool {
