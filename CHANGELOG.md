@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.79 — 2026-12-05
 
-`hybrid` runs the prenominal rule before the reader. The reader stays closed on the twenty-four sentences that rule can answer, and it opens on the six where the rule abstains. The proposal is not stored. The reader remains one block. No parameter is added and nothing is trained. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+`hybrid` was run on the training machine. The prenominal rule answered 24 sentences with the reader closed. The reader opened on the 6 abstentions and scored the entity 0/6. Nothing was admitted. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.78 — 2026-12-05
 

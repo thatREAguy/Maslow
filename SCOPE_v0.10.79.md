@@ -1,9 +1,7 @@
 # Maslow v0.10.79 — The reader stays closed
 
-**Status:** implemented. The training machine has not pasted this run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+**Status:** run on the training machine. The protocol held. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning. Step 4 is not completed.
 
-`hybrid` is a sequence, not a new reader and not a new grammar. The prenominal rule from v0.10.78 answers first. Where that rule returns a head noun, the reader is not opened. Where a trailing word splits the run and the rule abstains, the locked reader is opened. Its proposal is counted and is not stored.
+`hybrid` ran the prenominal rule first. The rule answered 24 sentences, the twelve clear sentences and the twelve head nouns. The reader was not opened for those. A trailing `then` made the rule abstain on 6 sentences. The reader was opened for those 6, and it ran 6 forwards. Its entity count was 0/6. Nothing was admitted. No parameter was added. The leading checkpoint was not written. The reload did not load the checkpoint, and it did not restore a route answer or a neural fact.
 
-The order is fixed. A sentence the rule can answer must not be read after the reader has been opened. On this file that is the twelve clear sentences and the twelve head-noun sentences, then the six distractors. The reader is still one block of 70,235 parameters. This command does not split that block, does not add a parameter, and does not train.
-
-A structural answer is not written into the ledger. A neural proposal is not written into the ledger. The rejected proposal is checked and is not stored. Closing the reader is not a learned role. The v0.10.78 result stands: the rule scores the head noun at 12/12, and training the reader to redo that job reached 6/12 while cutting the clear set.
+The sequence is the result. The reader stayed closed where the rule could answer, and it opened only where the rule abstained. The open did not produce an entity. Closing the reader is not a learned role, and the 24 structural answers are the prenominal rule, not a neural reading. The reader is still one block. This run did not split it. Nothing is promoted.
