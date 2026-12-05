@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.79 — 2026-12-05
+
+`hybrid` runs the prenominal rule before the reader. The reader stays closed on the twenty-four sentences that rule can answer, and it opens on the six where the rule abstains. The proposal is not stored. The reader remains one block. No parameter is added and nothing is trained. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.78 — 2026-12-05
 
 `head` was run on the training machine. The prenominal rule scored the head noun 12/12. The reference selected the adjective, 0/12. Modifier exposure reached 6/12 and cut the clear-set entity score from 12/12 to 6/12. The loss on the modifier span scored 5/12 and did not beat that exposure. No candidate beat the prenominal rule. A trailing word, where the rule abstains, reached entity 4/6 and neural-full 2/6. No neural proposal was stored. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.

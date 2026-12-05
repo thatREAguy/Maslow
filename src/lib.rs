@@ -59,6 +59,7 @@ pub mod bound;
 pub mod bind;
 pub mod polar;
 pub mod head;
+pub mod hybrid;
 pub mod meta;
 pub mod select;
 pub mod bridge;
