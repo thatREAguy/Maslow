@@ -4,6 +4,76 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org/)
 
+## What Maslow is
+
+Maslow is a research prototype of a memory and gating kernel, not a language model. A small neural reader proposes a structured reading of unfamiliar text, and a provenance-tracked fact ledger decides whether anything is answered. Recalling a fact that is already in the ledger does not run the network.
+
+The design bet is that parsing new input may need neural compute, but answering from verified knowledge should not. What the repository measures today is the gate and the ledger on closed, synthetic sentence sets. It does not measure the reader's ability to understand unfamiliar wording: on 20 unseen paraphrases it matched the expected fields once (1/20, v0.10.28), and no neural reading has been spoken as an answer. The scope files record that result, and the other negative ones, next to the passes.
+
+### Architecture at a glance
+
+This is the order in which the current request path (`maslow serve`, `src/serve.rs`) and the v0.10.28 `maslow route` interface try things. File names are from `src/`.
+
+```
+ input sentence
+      |
+      v
+ structural binder + seeded grammar         src/reader.rs (bind, ordinary), src/fields.rs (rust_parse),
+      |                                             src/foundation.rs (ask, used by `route`)
+      |                |
+      | recognized     | not recognized
+      |                v
+      |         gate: budget check          src/gate.rs
+      |         (opens the reader only if the load and forward fit;
+      |          otherwise refuses before any checkpoint byte is read)
+      |                |
+      |                v
+      |         role reader: 70,235 parameters, 32-byte window      src/typed.rs, src/learn.rs
+      |         output is a PROPOSAL, kept `unverified` or withheld
+      |                |
+      v                v
+ fact ledger (provenance: seeded | entered)      src/foundation.rs, src/verify.rs, src/reconstruct.rs
+      |
+      v
+ consistent    -> answer, spoken with its provenance
+ contradicted  -> REFUSE
+ unverified    -> REFUSE
+ invalid       -> REFUSE
+ absent        -> REFUSE
+```
+
+The gate sits on the reader, not in front of the whole pipeline. A recognized sentence goes to the ledger without opening it (structural forwards were 0 in the v0.10.28 run). The 70,235-parameter figure is the typed compiler with role vectors; the byte-level `TinyTransformer` (84,800 parameters) is the earlier language specialist. See [Architecture](#architecture) below and [MODEL_CARD.md](MODEL_CARD.md).
+
+### Ledger states
+
+| State | What the ledger holds | What a query gets |
+|---|---|---|
+| `consistent` | Retained value with no conflicting evidence | The value, with provenance (`seeded` or `entered`) |
+| `contradicted` | Evidence for two different values | `REFUSE`; neither value is returned |
+| `unverified` | A reading with no witness | `REFUSE`; the proposal is kept and is not evidence |
+| `invalid` | A retained fact later marked invalid | `REFUSE` |
+| `absent` | No record for the key | `REFUSE` |
+
+`recall` prints `MISS` for any refused key. The example run under [Quick start](#quick-start) shows one key in each of four of them (none was `invalid`). These are measured behaviors on closed test sets. They are not a claim that the retained values are true, and they do not cover cases the tests do not contain. Two limits are recorded in [ROADMAP_LOCK.md](ROADMAP_LOCK.md): one live witness can leave a standing `consistent`, and one contradicting witness does not yet block a license at the live threshold.
+
+### How to read the 1/20 result
+
+The 1/20 is a failed reader result, and the repository reports it as one. Three things are also recorded about it.
+
+- The 19 misses were not stored and not asserted (`SCOPE_v0.10.28.md`). The route run withholds every neural reading, the matching one included, so those 19 are not cases where the system judged a parse uncertain and declined.
+- Reader confidence is not a usable gate. In the v0.10.29 field-score run the one exact reading (`the day sky is not gray`) had confidence 0.728 and was withheld by the 0.90 rule, while the four readings admitted at 0.968 to 0.997 confidence were all wrong, each with the wrong context word (`SCOPE_v0.10.29.md`). An admitted reading stays `unverified` and is not spoken, which is why the ledger rule, and not the reader, is what keeps those errors from becoming answers.
+- A later run notes that zero false admissions there is "the threshold withholding every reading, not a proof that the confident readings are the correct ones" (`SCOPE_v0.10.31.md`).
+
+What the result shows is that the reader, as trained, does not reliably map unseen wording to the expected fields. Whether the cause is capacity, training, or something else has not been tested; see [BENCHMARKS.md](BENCHMARKS.md#open-tests).
+
+### For researchers, grant reviewers and contributors
+
+**Researchers.** The question under test is whether a neural reader can be kept strictly as an untrusted proposal generator in front of a symbolic ledger, with recall costing no forward pass. Measured so far, on closed sets: structural inputs open the reader 0 times, routing was 100/100 on a pre-written 100-input set, and false assertions were 0 on that set (`SCOPE_v0.10.28.md`). Unmeasured: unseen-wording comprehension, polarity (the `expose` run in v0.10.71 did not beat always predicting `is`), and anything above the 70,235-parameter reader. Every result, including the failures, has a `SCOPE_v*.md` file. [BENCHMARKS.md](BENCHMARKS.md) lists them with status and hardware.
+
+**Grant reviewers.** This is feasibility-stage work on a CPU-only Rust codebase (Candle, no GPU feature enabled). What it shows is the gating, refusal and structural-recall mechanics on closed synthetic sets, with the reader and its limits documented. It does not show a working language front end. The hardware used is recorded where the repository records it, and not otherwise; see [BENCHMARKS.md](BENCHMARKS.md#hardware). The v0.10.1 deployment targets are references, not achieved results.
+
+**Contributors.** Pull requests are not being accepted yet ([CONTRIBUTING.md](CONTRIBUTING.md)), and weights are not published, so the most useful input is a specific experiment or a reproduction. The open bottleneck is the reader's role pointers: they can attend to the wrong word, and negation is not read reliably (1/4 on the v0.10.71 side file). [BENCHMARKS.md](BENCHMARKS.md#open-tests) lists the tests that are locked and not yet run. Use [Issues and Discussions](https://github.com/thatREAguy/Maslow/discussions) for results or proposals.
+
 ## Executive summary
 
 Maslow is an experimental hybrid artificial intelligence architecture designed to fundamentally reduce the computational cost of acquiring, retaining and applying knowledge.
@@ -24,7 +94,7 @@ These measurements are not interchangeable. The first is a scored paraphrase che
 - **1.5 µs** median structural recall latency
 - **0** additional neural parameters required for corrective retention and structural generalization
 
-These results were achieved on a consumer-grade Lenovo IdeaPad Slim 3 (15AMN8, model 82XQ) with approximately 6 GB of RAM (5.8 GB usable).
+These results were achieved on a consumer-grade Lenovo IdeaPad Slim 3 (15AMN8, model 82XQ) with approximately 6 GB of RAM (5.8 GB usable). The scope-file sources for each figure, the conditions, and the results that failed are collected in [BENCHMARKS.md](BENCHMARKS.md).
 
 ### Why it matters
 
