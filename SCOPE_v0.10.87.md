@@ -1,6 +1,6 @@
 # Maslow v0.10.87 — A rule arrives when its exposures do
 
-**Status:** implemented. Not yet run on the training machine. Not promoted. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. Not promoted. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. This is not a 99.4% result. This is not autonomous learning.
 
 The command is `when`. `temporal` remains the ladder command. `stream` is unchanged. The frozen extension does not move. The evidence gate stays at two documents.
 
@@ -18,4 +18,8 @@ Restart loads no checkpoint. Forwards stay 0. The same files derive the cues aga
 
 No parameter is added. Nothing is promoted.
 
-A local mechanism test on an untrained checkpoint checks the empty start, the late acquisition, the closed reader on a licensed sentence, the immediate drop, and the withdrawal. On that untrained checkpoint the residual sentence happened to name `oak`. That noun is not a locked-reader result, and the protocol does not require it. The test is not the training-machine result. The v0.10.86 harness check that looked for `or` before `by` is already corrected. Rerun `stream` after pulling. Its measurements do not change.
+A local mechanism test on an untrained checkpoint checks the empty start, the late acquisition, the closed reader on a licensed sentence, the immediate drop, and the withdrawal. On that untrained checkpoint the residual sentence happened to name `oak`. That noun is not a locked-reader result, and the protocol does not require it.
+
+The training machine reported the locked reader. Rules were `none` at the first sentence. One `or` exposure did not license. `or:left:2` appeared only after the second agreeing exposure. `elm` was licensed against the extension, which would have selected `ash`. `pit` was licensed against the extension, which would have selected `cow`. One `by` exposure did not license. `by:right:2` appeared only after the second agreeing exposure. `oak` at `glen` was licensed, and the extension agreed. `peg` had 4 documents and `ann` had 2. `yam` had 4 and `fig` had 2. `ivy` had 4 and `oak` had 2. The larger count was not selected. A second naming of `peg` dropped `or` immediately and withdrew `elm` and `pit`. `ann` stayed, because it was a source naming. `by` stayed, and `oak` stayed. Early neural forwards were 4. Licensed neural forwards were 0. Returned neural forwards were 1. Uncovered neural forwards were 1. Every open abstained, including `oak is damp at wick lo do`. The locked reader did not name `oak`. Evidenced but wrong was 0. The gate stayed at two documents. Reload derived `by:right:2` only. `elm` and `pit` stayed retracted. `oak` stayed. Forwards on reload were 0. No parameter was added. Nothing is promoted.
+
+The v0.10.86 rerun passed the corrected parent check. Its measurements did not change. Neural forwards were still 1, and the locked reader still abstained.
