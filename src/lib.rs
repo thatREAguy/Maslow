@@ -78,6 +78,7 @@ pub mod open;
 pub mod pair;
 pub mod prior;
 pub mod probe;
+pub mod stress;
 pub mod meta;
 pub mod select;
 pub mod bridge;

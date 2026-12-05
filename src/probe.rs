@@ -420,6 +420,23 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn probe_curriculum(dir: &Path) -> Result<(Vec<SpanRow>, Vec<SpanRow>)> {
+    let lesson = nerve::load_lesson(&dir.join("nerve").join("lesson.tsv"))?;
+    let mut views = Vec::new();
+    for row in &lesson {
+        views.extend(open_views(row)?);
+    }
+    let lexicon = lexicon_rows()?;
+    let mut phase1: Vec<SpanRow> = lesson.iter().filter(|row| !row.sentence.split_whitespace().any(|word| word == "not")).cloned().collect();
+    phase1.extend(lexicon.iter().filter(|row| !row.sentence.split_whitespace().any(|word| word == "not")).cloned());
+    let mut later = views;
+    later.extend(lexicon);
+    if phase1.len() != 24 || later.len() != 56 {
+        bail!("the mixed lesson moved");
+    }
+    Ok((phase1, later))
+}
+
 fn lexicon_rows() -> Result<Vec<SpanRow>> {
     let mut rows = Vec::new();
     for (sentence, entity, context, outcome) in LEXICON {

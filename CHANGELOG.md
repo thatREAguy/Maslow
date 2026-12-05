@@ -9,6 +9,14 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.99 — 2026-12-05
+
+The promotion gate is specified and is not implemented. There is no command. It waits on the v0.10.98 log. A threshold is not set. Nothing is promoted.
+
+## v0.10.98 — 2026-12-05
+
+`stress` is implemented and has not been run on the training machine. `probe` is unchanged. Thirty sentences are scored after the same side training. No frame is added. A second fact in one sentence is printed and is not a match. The lock count and the open count are the measurement. A stress sentence is not stored. The side file stays 122,011 parameters. The locked reader stays 70,235 parameters. A promotion gate is not this command. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.97 — 2026-12-05
 
 `probe` ran on the training machine. Phase 2 ran: 80 steps, 1846136 us. The side file matched entity 4 of 4 against a locked 2 of 4, and the relationship 4 of 4 against a locked 0 of 4. The five-sentence count was 5 of 5, including the moved sentence and `elm` with outcome `damp` on the unlabeled sentence. The raw pointer was 9 of 20. The ledger pointer was 20 of 20. Every raw miss was `daylight` for `day`, or `overcast` for `clouds`. The alias was not stored. The side file is 122,011 parameters and is not in service. The locked reader stayed 70,235 parameters and was not written. A promotion gate did not run. Nothing was promoted. This is not a 99.4% result. This is not autonomous learning.

@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.97, ran on the training machine, not promoted. The command is `probe`. Entity was 4 of 4. The relationship was 4 of 4. The five-sentence count was 5 of 5. The raw pointer was 9 of 20. The ledger pointer was 20 of 20. Every raw miss was an alias, `daylight` for `day` or `overcast` for `clouds`. The alias was not stored. A promotion gate did not run. The locked reader stays at 70,235 parameters and 32 bytes. The side file is 122,011 parameters and is not in service. This is not autonomous learning. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.98, implemented, not yet run on the training machine, not promoted. The command is `stress`. No frame is added. v0.10.99 is specified and is not a command. The last training-machine run is v0.10.97 `probe`: entity 4 of 4, relationship 4 of 4, five-sentence count 5 of 5, raw pointer 9 of 20, ledger pointer 20 of 20. The locked reader stays at 70,235 parameters and 32 bytes. The side file is 122,011 parameters and is not in service. This is not autonomous learning. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7 (`maslow local`) and committed through the gate in v0.9.11. Later locks train candidates beside it and do not replace it. No later candidate has been promoted.
 
 Two networks appear in the locked tests:
