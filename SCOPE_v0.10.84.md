@@ -1,15 +1,15 @@
 # Maslow v0.10.84 — Interpretation before admission
 
-**Status:** implemented. The training machine has not pasted this run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+**Status:** run on the training machine. Not promoted. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. This is not a 99.4% result. This is not autonomous learning.
 
-`resolve` leaves the evidence gate at two documents. `peg` has four documents and `ann` has two. The larger count does not choose the noun.
+`resolve` left the evidence gate at two documents. `peg` had four documents and `ann` had two. The larger count did not choose the noun.
 
-| Check | What it does |
+| Check | Training-machine result |
 |---|---|
-| Two supported nouns in one sentence | Hold both. `ann`/`peg` and `kit`/`yew` are this case, and so are `ann`/`ox` and `kit`/`ax`. |
-| Both readers name different nouns, and both nouns are subjects | Hold both. Do not keep the one with more documents. |
-| One reader names the outcome or the context | That word is not a subject. The other noun can reach the gate. |
-| The readers agree, and only one noun is supported | That noun reaches the unchanged gate. |
-| A later line names one subject | Only a noun that is in the sentence can be named. It still needs two documents. |
+| Two supported nouns in one sentence | 4 held. Both readers said `peg` and both said `yew`. Neither was admitted. |
+| Different subject nouns | 1 held. The extension said `pebble` and the reader said `old`. |
+| One reader named the outcome | 2. `mild` and `sour` were not subjects. `amber` and `cobalt` reached the gate. |
+| Agreement, one supported noun | 3 admitted before any clarification: `flint`, `linen`, `cedar`. |
+| A later line names one noun from the sentence | 3 named: `ann`, `kit`, `pebble`. Two further lines named a fact already stored. `brass` was not a subject. |
 
-A clarification that names `brass` for the bay sentence is refused, because `brass` is not a subject of that sentence. One document, one contradiction, and one unrelated pair are still refused by the gate. The score file is opened after the ledger is saved. Nothing is promoted.
+Five facts were admitted before clarification. Three were named afterward. Eight facts reconstructed twice with the checkpoint closed. Evidenced but wrong was 0. In v0.10.83 the same two wrong nouns, `peg` and `yew`, had been admitted. One lone document, one contradiction, and one unrelated pair were refused. The side reader trained for 48 updates, 958 ms. No parameter was added. Nothing is promoted.

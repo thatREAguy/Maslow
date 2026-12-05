@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.84 — 2026-12-05
 
-`resolve` checks the sentence before the evidence gate. Two supported nouns are held even when one of them has more documents. A disagreement between two subject nouns is held. An outcome word is not a subject. A later line can name one noun from the sentence, and that noun still needs two documents. The gate is not raised. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+`resolve` ran on the training machine. The gate stayed at two documents. `peg` had four documents and was not selected over `ann`. Four sentences with two supported nouns were held, including two where both readers agreed on the wrong noun. One subject disagreement, `pebble` against `old`, was held. Two outcome words were rejected as subjects. Three nouns were named afterward. Eight facts reconstructed with the checkpoint closed. Evidenced but wrong was 0. No parameter was added. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.83 — 2026-12-05
 
