@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.85 — 2026-12-05
+
+`habit` is implemented and has not been run on the training machine. Corrected exposures can derive a leftmost-subject pattern. The pattern is read again from those exposures after restart. It is not stored as a noun and it is not applied to the regression ledger. Unseen sentences can use it without opening the reader. A conflict on one sentence does not delete the pattern. Withdrawing the source exposures drops the pattern and retracts the facts it admitted. The gate stays at two documents. No parameter is added. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.84 — 2026-12-05
 
 `resolve` ran on the training machine. The gate stayed at two documents. `peg` had four documents and was not selected over `ann`. Four sentences with two supported nouns were held, including two where both readers agreed on the wrong noun. One subject disagreement, `pebble` against `old`, was held. Two outcome words were rejected as subjects. Three nouns were named afterward. Eight facts reconstructed with the checkpoint closed. Evidenced but wrong was 0. No parameter was added. Nothing is promoted. This is not a 99.4% result.

@@ -1,0 +1,38 @@
+at marsh pebble is warm	pebble	marsh	is	warm	clear
+pebble at ridge is not pale	pebble	ridge	is not	pale	clear
+at ridge cedar is not pale	cedar	ridge	is not	pale	clear
+cedar at inlet is damp	cedar	inlet	is	damp	clear
+at inlet flint is damp	flint	inlet	is	damp	clear
+flint at grove is not bare	flint	grove	is not	bare	clear
+at grove amber is not bare	amber	grove	is not	bare	clear
+amber at cliff is mild	amber	cliff	is	mild	clear
+at cliff cobalt is mild	cobalt	cliff	is	mild	clear
+cobalt at heath is not sour	cobalt	heath	is not	sour	clear
+at heath linen is not sour	linen	heath	is not	sour	clear
+linen at marsh is warm	linen	marsh	is	warm	clear
+old pebble is warm at marsh	pebble	marsh	is	warm	head
+at marsh old pebble is not pale	pebble	marsh	is not	pale	head
+red cedar is damp at inlet	cedar	inlet	is	damp	head
+at inlet red cedar is not bare	cedar	inlet	is not	bare	head
+dry flint is bare at grove	flint	grove	is	bare	head
+at grove dry flint is not mild	flint	grove	is not	mild	head
+dark amber is mild at cliff	amber	cliff	is	mild	head
+at cliff dark amber is not sour	amber	cliff	is not	sour	head
+thin cobalt is sour at heath	cobalt	heath	is	sour	head
+at heath thin cobalt is not warm	cobalt	heath	is not	warm	head
+soft linen is pale at ridge	linen	ridge	is	pale	head
+at ridge soft linen is not damp	linen	ridge	is not	damp	head
+old pebble is warm at marsh then	pebble	marsh	is	warm	distractor
+red cedar is damp at inlet then	cedar	inlet	is	damp	distractor
+dry flint is bare at grove then	flint	grove	is	bare	distractor
+dark amber is mild at cliff then	amber	cliff	is	mild	distractor
+soft linen is pale at ridge then	linen	ridge	is	pale	distractor
+cobalt is sour at heath then	cobalt	heath	is	sour	distractor
+ann or peg is warm at bay	ann	bay	is	warm	ambiguous
+ann is warm at bay ox by	ann	bay	is	warm	ambiguous
+kit by yew is bare at fen	kit	fen	is	bare	ambiguous
+kit is bare at fen ax go	kit	fen	is	bare	ambiguous
+elm or ash is damp at wick	elm	wick	is	damp	transfer
+nib by rue is mild at tar	nib	tar	is	mild	transfer
+oak is damp at wick lo do	oak	wick	is	damp	uncovered
+fig or yam is pale at lip	fig	lip	is	pale	conflicted
