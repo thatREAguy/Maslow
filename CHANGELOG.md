@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.61 — 2026-12-05
 
-`form` commits one induced relation and then stops searching. The training machine has not run it. A fact that arrives afterward fires the retained rule. The licensed sentence was not stored and is not a copy of a frequent atom. Withdrawing the rule, or one antecedent witness, stops the license. Restart does not search again. The reader is not opened. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`form` commits one induced relation and then stops searching. On the training machine the search ran once and committed `is:dawn:hot+is:frost:shut -> is:market:open` with two witnesses. `n1010` arrived afterward and was licensed `n1010 is open at market`. That sentence was not stored. Frequency and a single antecedent were not licensed. Withdrawing one antecedent witness, or one rule witness, stopped the license. Restart fired the retained rule and did not search. Neural opens 0. Forwards 0. The search procedure is programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.60 — 2026-12-04
 
