@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.97 — 2026-12-05
 
-`probe` is implemented and has not been run on the training machine. `pair` and `open` are unchanged. `lasts`, `remains`, and `stays` are closed. `how` is closed. `makes the` locks context, then entity, then outcome. The complement of `is`, `looks`, or `appears` is the outcome, and the noun before that copula is the entity. A sentence that begins with the copula takes the noun after the prepositional phrase as the entity. An `of` complement is not that outcome. The side file stays 122,011 parameters. The locked reader stays 70,235 parameters. A promotion gate is not this command. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+`probe` ran on the training machine. Phase 2 ran: 80 steps, 1846136 us. The side file matched entity 4 of 4 against a locked 2 of 4, and the relationship 4 of 4 against a locked 0 of 4. The five-sentence count was 5 of 5, including the moved sentence and `elm` with outcome `damp` on the unlabeled sentence. The raw pointer was 9 of 20. The ledger pointer was 20 of 20. Every raw miss was `daylight` for `day`, or `overcast` for `clouds`. The alias was not stored. The side file is 122,011 parameters and is not in service. The locked reader stayed 70,235 parameters and was not written. A promotion gate did not run. Nothing was promoted. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.96 — 2026-12-05
 
