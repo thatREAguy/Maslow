@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.69 — 2026-12-05
 
-`apart` keeps v0.10.68 as a reference. The training machine has not run it. An extra context excuses a contradiction only when no validator carries that atom. Application entities are admitted after the decision. The observations use fill and sound, not temperature or openness. The excuse is still programmed. It is not a discovered cause. Step 4 is next and is not this command. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`apart` was run on the training machine. The v0.10.67 reference held at discovery 18/45, and the v0.10.68 reference held at 15 of 15 exact sentences on both seed groups. Three fill-and-sound seeds saw 18 candidates, kept 9, and matched 9 of 9 sentences. An atom the validators also carried did not excuse a contradiction. Application entities were absent at admission. Restart kept the last three. The excuse is still programmed. Neural opens 0. Step 4 was not this command. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.68 — 2026-12-05
 
