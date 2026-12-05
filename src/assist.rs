@@ -233,7 +233,7 @@ fn show(fields: &Fields) -> String {
 }
 
 fn proposals_are_unwitnessed(session: &Session) -> bool {
-    session.facts().into_iter().filter(|fact| session.kept_evidence(&fact.0, &fact.1, &fact.2, &fact.3).iter().any(|line| line == "mark proposal")).all(|fact| fact.4 == "unverified" && session.live_witnesses(&fact.0, &fact.1, &fact.2, &fact.3) == 0)
+    session.facts().into_iter().filter(|fact| session.kept_evidence(&fact.0, &fact.1, &fact.2, &fact.3).iter().any(|line| line == "mark proposal")).all(|fact| fact.4 != "consistent" && session.live_witnesses(&fact.0, &fact.1, &fact.2, &fact.3) == 0)
 }
 
 fn load_lines(path: &Path) -> Result<Vec<String>> {

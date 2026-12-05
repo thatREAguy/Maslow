@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.71 — 2026-12-05
 
-`expose` trains a 70,235-parameter side file for 24 steps on 12 assertions, 12 negations, and 12 implicit sentences. The leading checkpoint is not written. Fields are scored separately. An implicit sentence is not graded as if it contained `is`. Sum and mean agreement is not validation. The score file does not admit a fact. External evidence for one bound sentence stands without the reader, and no neural proposal is stored. The training machine has not run it. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`expose` was run on the training machine. A 70,235-parameter side file trained for 24 steps. The leading checkpoint was not written. Side mean explicit fields were entity 7/8, context 8/8, relation 4/8, outcome 3/8, and full 2/8. Always predicting `is` also scores 4/8 on that relation. Negation was 1/4. The byte-sum relation was 1/8. Implicit relation stayed empty on 4/4. The bound sentence was not complete, external evidence stood without the reader, and no neural proposal was stored. The canonical grammar count is 9,585 after fill, sound, and the four added contexts. An unsupported proposal that contradicts another unsupported proposal is still not a witness. This is not polarity. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.70 — 2026-12-05
 
