@@ -596,7 +596,33 @@ impl TypedTransformer {
         let operation_pick = top_word(sentence, weights.first().map(Vec::as_slice).unwrap_or(&[]), len);
         let (entity, entity_mass, context, context_mass, outcome, outcome_mass) = choose_content(sentence, &weights, len, exclusive);
         let relation = if operation_pick.0 == "not" { "is not".to_string() } else if operation_pick.0 == "is" { "is".to_string() } else { String::new() };
-        Ok(BoundRead { entity, entity_mass, context, context_mass, outcome, outcome_mass, relation, operation: operation_pick.0 })
+        Ok(BoundRead { entity, entity_mass, context, context_mass, outcome, outcome_mass, relation, operation: operation_pick.0, entity_abstain: false, context_abstain: false, outcome_abstain: false })
+    }
+
+    fn point_assign(&self, sentence: &str, mask: bool, assign: Assign) -> candle_core::Result<BoundRead> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights(&hidden, &ids, role_q, &lengths, mask)?.squeeze(0)?.to_vec2::<f32>()?;
+        let len = lengths[0];
+        let operation_pick = top_word(sentence, weights.first().map(Vec::as_slice).unwrap_or(&[]), len);
+        let words = content_words(sentence, &weights, len, mask);
+        let (chosen, abstain) = assign_content(&words, assign);
+        let relation = if operation_pick.0 == "not" { "is not".to_string() } else if operation_pick.0 == "is" { "is".to_string() } else { String::new() };
+        let [(entity, entity_mass), (context, context_mass), (outcome, outcome_mass)] = chosen;
+        Ok(BoundRead {
+            entity,
+            entity_mass,
+            context,
+            context_mass,
+            outcome,
+            outcome_mass,
+            relation,
+            operation: operation_pick.0,
+            entity_abstain: abstain[0],
+            context_abstain: abstain[1],
+            outcome_abstain: abstain[2],
+        })
     }
 
     fn loss_match(&self, sentences: &[&str], teacher: &Tensor) -> candle_core::Result<Tensor> {
@@ -1371,6 +1397,12 @@ impl LocalModel {
     pub fn point_bound(&self, sentence: &str, mask: bool, exclusive: bool) -> Result<BoundRead> {
         self.model.point_bound(sentence, mask, exclusive).map_err(|error| anyhow::anyhow!("{error}"))
     }
+
+    /// Joint assignment searches distinct spans. Abstention uses a fixed mass and margin.
+    /// Neither choice adds a parameter.
+    pub fn point_assign(&self, sentence: &str, mask: bool, assign: Assign) -> Result<BoundRead> {
+        self.model.point_assign(sentence, mask, assign).map_err(|error| anyhow::anyhow!("{error}"))
+    }
 }
 
 pub fn write_untrained_local(path: &Path) -> Result<usize> {
@@ -1412,6 +1444,17 @@ pub struct BoundRead {
     pub outcome_mass: f32,
     pub relation: String,
     pub operation: String,
+    pub entity_abstain: bool,
+    pub context_abstain: bool,
+    pub outcome_abstain: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Assign {
+    Independent,
+    Greedy,
+    Joint,
+    Abstain,
 }
 
 impl TypedTransformer {
@@ -1456,7 +1499,21 @@ fn top_word(sentence: &str, weights: &[f32], len: usize) -> (String, f32) {
 }
 
 fn choose_content(sentence: &str, weights: &[Vec<f32>], len: usize, exclusive: bool) -> (String, f32, String, f32, String, f32) {
+    let words = content_words(sentence, weights, len, false);
+    let mode = if exclusive { Assign::Greedy } else { Assign::Independent };
+    let (chosen, _) = assign_content(&words, mode);
+    let [(entity, entity_mass), (context, context_mass), (outcome, outcome_mass)] = chosen;
+    (entity, entity_mass, context, context_mass, outcome, outcome_mass)
+}
+
+struct WordMass {
+    text: String,
+    mass: [f32; 3],
+}
+
+fn content_words(sentence: &str, weights: &[Vec<f32>], len: usize, mask: bool) -> Vec<WordMass> {
     let bytes = sentence.as_bytes();
+    let roles = [1usize, 3, 4];
     let mut words = Vec::new();
     let mut start = 0usize;
     while start < len {
@@ -1465,42 +1522,97 @@ fn choose_content(sentence: &str, weights: &[Vec<f32>], len: usize, exclusive: b
         let mut end = start;
         while end < len && bytes[end] != b' ' { end += 1; }
         let text = sentence[start..end].to_string();
-        words.push((text, start, end));
+        if !(mask && (text == "at" || text == "is" || text == "not")) {
+            let mut mass = [0.0f32; 3];
+            for (index, role) in roles.iter().enumerate() {
+                let row = weights.get(*role).map(Vec::as_slice).unwrap_or(&[]);
+                mass[index] = row.get(start..end).unwrap_or(&[]).iter().sum();
+            }
+            words.push(WordMass { text, mass });
+        }
         start = end;
     }
-    let roles = [1usize, 3, 4];
-    let mut chosen = vec![(String::new(), 0.0f32); 3];
-    if !exclusive {
-        for (index, role) in roles.iter().enumerate() {
-            let row = weights.get(*role).map(Vec::as_slice).unwrap_or(&[]);
-            let mut best = (String::new(), f32::NEG_INFINITY);
-            for (text, start, end) in &words {
-                let mass = row.get(*start..*end).unwrap_or(&[]).iter().sum::<f32>();
-                if mass > best.1 { best = (text.clone(), mass); }
+    words
+}
+
+fn assign_content(words: &[WordMass], assign: Assign) -> ([(String, f32); 3], [bool; 3]) {
+    let mut chosen = [(String::new(), 0.0f32), (String::new(), 0.0f32), (String::new(), 0.0f32)];
+    let mut abstain = [false; 3];
+    if words.is_empty() { return (chosen, [true, true, true]); }
+    match assign {
+        Assign::Independent | Assign::Abstain => {
+            let mut second = [0.0f32; 3];
+            for role in 0..3 {
+                let mut best = (String::new(), f32::NEG_INFINITY);
+                let mut next = f32::NEG_INFINITY;
+                for word in words {
+                    if word.mass[role] > best.1 {
+                        next = best.1;
+                        best = (word.text.clone(), word.mass[role]);
+                    } else if word.mass[role] > next {
+                        next = word.mass[role];
+                    }
+                }
+                if best.0.is_empty() { best.1 = 0.0; }
+                chosen[role] = best;
+                second[role] = if next.is_finite() { next } else { 0.0 };
             }
-            if best.0.is_empty() { best.1 = 0.0; }
-            chosen[index] = best;
-        }
-    } else {
-        let mut pairs = Vec::new();
-        for (index, role) in roles.iter().enumerate() {
-            let row = weights.get(*role).map(Vec::as_slice).unwrap_or(&[]);
-            for (text, start, end) in &words {
-                let mass = row.get(*start..*end).unwrap_or(&[]).iter().sum::<f32>();
-                pairs.push((mass, index, text.clone()));
+            if assign == Assign::Abstain {
+                for role in 0..3 {
+                    if chosen[role].1 < 0.50 || chosen[role].1 - second[role] < 0.15 { abstain[role] = true; }
+                }
+                for left in 0..3 {
+                    for right in (left + 1)..3 {
+                        if !chosen[left].0.is_empty() && chosen[left].0 == chosen[right].0 {
+                            abstain[left] = true;
+                            abstain[right] = true;
+                        }
+                    }
+                }
+                for role in 0..3 {
+                    if abstain[role] { chosen[role].0.clear(); }
+                }
             }
         }
-        pairs.sort_by(|left, right| right.0.partial_cmp(&left.0).unwrap_or(std::cmp::Ordering::Equal));
-        let mut role_taken = [false; 3];
-        let mut word_taken = std::collections::BTreeSet::new();
-        for (mass, index, text) in pairs {
-            if role_taken[index] || word_taken.contains(&text) { continue; }
-            chosen[index] = (text.clone(), mass);
-            role_taken[index] = true;
-            word_taken.insert(text);
+        Assign::Greedy => {
+            let mut pairs = Vec::new();
+            for role in 0..3 {
+                for word in words { pairs.push((word.mass[role], role, word.text.clone())); }
+            }
+            pairs.sort_by(|left, right| right.0.partial_cmp(&left.0).unwrap_or(std::cmp::Ordering::Equal));
+            let mut role_taken = [false; 3];
+            let mut word_taken = std::collections::BTreeSet::new();
+            for (mass, role, text) in pairs {
+                if role_taken[role] || word_taken.contains(&text) { continue; }
+                chosen[role] = (text.clone(), mass);
+                role_taken[role] = true;
+                word_taken.insert(text);
+            }
+        }
+        Assign::Joint => {
+            if words.len() >= 3 {
+                let mut best_score = f32::NEG_INFINITY;
+                let mut best_index = [0usize, 1, 2];
+                for entity in 0..words.len() {
+                    for context in 0..words.len() {
+                        if context == entity { continue; }
+                        for outcome in 0..words.len() {
+                            if outcome == entity || outcome == context { continue; }
+                            let score = words[entity].mass[0] + words[context].mass[1] + words[outcome].mass[2];
+                            if score > best_score {
+                                best_score = score;
+                                best_index = [entity, context, outcome];
+                            }
+                        }
+                    }
+                }
+                for role in 0..3 {
+                    chosen[role] = (words[best_index[role]].text.clone(), words[best_index[role]].mass[role]);
+                }
+            }
         }
     }
-    (chosen[0].0.clone(), chosen[0].1, chosen[1].0.clone(), chosen[1].1, chosen[2].0.clone(), chosen[2].1)
+    (chosen, abstain)
 }
 
 fn top_word_scored(sentence: &str, weights: &[f32], len: usize, average: bool) -> (String, f32) {

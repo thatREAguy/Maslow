@@ -1,0 +1,28 @@
+at marsh pebble is warm	pebble	marsh	is	warm	clear
+pebble at ridge is not pale	pebble	ridge	is not	pale	clear
+at ridge cedar is not pale	cedar	ridge	is not	pale	clear
+cedar at inlet is damp	cedar	inlet	is	damp	clear
+at inlet flint is damp	flint	inlet	is	damp	clear
+flint at grove is not bare	flint	grove	is not	bare	clear
+at grove amber is not bare	amber	grove	is not	bare	clear
+amber at cliff is mild	amber	cliff	is	mild	clear
+at cliff cobalt is mild	cobalt	cliff	is	mild	clear
+cobalt at heath is not sour	cobalt	heath	is not	sour	clear
+at heath linen is not sour	linen	heath	is not	sour	clear
+linen at marsh is warm	linen	marsh	is	warm	clear
+inlet flint damp	flint	inlet	absent	damp	probe
+grove amber bare	amber	grove	absent	bare	probe
+cliff cobalt mild	cobalt	cliff	absent	mild	probe
+heath linen sour	linen	heath	absent	sour	probe
+faint is cobble at delta	cobble	delta	is	faint	apart
+harsh is willow at knoll	willow	knoll	is	harsh	apart
+moist is ember at basin	ember	basin	is	moist	apart
+crisp is flax at ledge	flax	ledge	is	crisp	apart
+stark is briar at fen	briar	fen	is	stark	apart
+sheer is topaz at creek	topaz	creek	is	sheer	apart
+vivid beaker mesa is	beaker	mesa	is	vivid	unseen
+muted pulley dune is	pulley	dune	is	muted	unseen
+hoarse sprocket pier is	sprocket	pier	is	hoarse	unseen
+mesa vivid is beaker	beaker	mesa	is	vivid	unseen
+dune muted is not pulley	pulley	dune	is not	muted	unseen
+pier hoarse is not sprocket	sprocket	pier	is not	hoarse	unseen

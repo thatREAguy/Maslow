@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.76 — 2026-12-05
+
+`bind` keeps the function-word mask as the candidate. It scores that mask in training and at readout separately, compares greedy span assignment with a joint maximum over distinct spans, and holds a role whose mass is below 0.50, within 0.15 of the next span, or shared with another role. The mixed lesson balances assertions with negations and familiar orders with relocated ones. Six sentences use an order that is not in the lesson. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.75 — 2026-12-05
 
 `bound` was run on the training machine. The function-word mask raised full sentences from 3/12 to 6/12 or 7/12 on every seed. The remaining misses were two content pointers on one word. Exclusivity also beat the control, and it moved the loser onto `at` or `not`. Relocating the outcome lowered the clear sentences to 2/12 and reconstructed 2/6 of the outcome-first sentences. The combined arm did not beat the control. Wall-clock time stayed inside 560 ms to 891 ms at 48 updates. The anchor rule remained at 12/12. No neural proposal was stored. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.

@@ -913,6 +913,9 @@ fn main() -> anyhow::Result<()> {
         Some("bound") => maslow::bound::run(std::path::Path::new(".")),
         Some("bound-read") => maslow::bound::read(std::path::Path::new(".")),
         Some("bound-reload") => maslow::bound::reload(std::path::Path::new(".")),
+        Some("bind") => maslow::bind::run(std::path::Path::new(".")),
+        Some("bind-read") => maslow::bind::read(std::path::Path::new(".")),
+        Some("bind-reload") => maslow::bind::reload(std::path::Path::new(".")),
         Some("meta") => maslow::meta::run(std::path::Path::new(".")),
         Some("sift") => maslow::select::run(std::path::Path::new(".")),
         Some("bridge") => maslow::bridge::run(std::path::Path::new(".")),
@@ -1022,6 +1025,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe roles load");
             println!("  maslow.exe assign");
             println!("  maslow.exe bound");
+            println!("  maslow.exe bind");
             println!("  maslow.exe pointers");
             println!("  maslow.exe pointers load");
             println!("  maslow.exe lambda");

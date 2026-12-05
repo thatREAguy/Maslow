@@ -1,0 +1,48 @@
+anvil at mill is bright	anvil	mill	bright
+anvil at mill is not dull	anvil	mill	dull
+at mill anvil is bright	anvil	mill	bright
+at mill anvil is not dull	anvil	mill	dull
+bright is anvil at mill	anvil	mill	bright
+dull is not anvil at mill	anvil	mill	dull
+anvil is bright at mill	anvil	mill	bright
+anvil is not dull at mill	anvil	mill	dull
+ladle at yard is dull	ladle	yard	dull
+ladle at yard is not sharp	ladle	yard	sharp
+at yard ladle is dull	ladle	yard	dull
+at yard ladle is not sharp	ladle	yard	sharp
+dull is ladle at yard	ladle	yard	dull
+sharp is not ladle at yard	ladle	yard	sharp
+ladle is dull at yard	ladle	yard	dull
+ladle is not sharp at yard	ladle	yard	sharp
+hinge at cove is sharp	hinge	cove	sharp
+hinge at cove is not loose	hinge	cove	loose
+at cove hinge is sharp	hinge	cove	sharp
+at cove hinge is not loose	hinge	cove	loose
+sharp is hinge at cove	hinge	cove	sharp
+loose is not hinge at cove	hinge	cove	loose
+hinge is sharp at cove	hinge	cove	sharp
+hinge is not loose at cove	hinge	cove	loose
+spool at wharf is loose	spool	wharf	loose
+spool at wharf is not firm	spool	wharf	firm
+at wharf spool is loose	spool	wharf	loose
+at wharf spool is not firm	spool	wharf	firm
+loose is spool at wharf	spool	wharf	loose
+firm is not spool at wharf	spool	wharf	firm
+spool is loose at wharf	spool	wharf	loose
+spool is not firm at wharf	spool	wharf	firm
+lathe at glen is firm	lathe	glen	firm
+lathe at glen is not thick	lathe	glen	thick
+at glen lathe is firm	lathe	glen	firm
+at glen lathe is not thick	lathe	glen	thick
+firm is lathe at glen	lathe	glen	firm
+thick is not lathe at glen	lathe	glen	thick
+lathe is firm at glen	lathe	glen	firm
+lathe is not thick at glen	lathe	glen	thick
+clamp at forge is thick	clamp	forge	thick
+clamp at forge is not bright	clamp	forge	bright
+at forge clamp is thick	clamp	forge	thick
+at forge clamp is not bright	clamp	forge	bright
+thick is clamp at forge	clamp	forge	thick
+bright is not clamp at forge	clamp	forge	bright
+clamp is thick at forge	clamp	forge	thick
+clamp is not bright at forge	clamp	forge	bright
