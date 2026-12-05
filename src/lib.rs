@@ -46,6 +46,7 @@ pub mod lookup;
 pub mod guard;
 pub mod observe;
 pub mod screen;
+pub mod choose;
 pub mod meta;
 pub mod select;
 pub mod bridge;

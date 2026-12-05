@@ -206,7 +206,7 @@ impl Session {
             return Some(found);
         }
         if let Some(found) = recall(&self.ledger, sentence) {
-            if let Some(licensed) = rule_answer(&self.ledger, sentence, found.decision) {
+            if let Some(licensed) = rule_answer(&self.ledger, sentence, found.decision, 2) {
                 return Some(licensed);
             }
             return Some(found);
@@ -218,6 +218,16 @@ impl Session {
             return Some(found);
         }
         bound_recall(&self.ledger, sentence)
+    }
+
+    /// The live rule uses two opposing witnesses. A floor of one is only a measurement.
+    pub(crate) fn ask_floor(&mut self, sentence: &str, floor: usize) -> Option<Structural> {
+        self.asks += 1;
+        let Some(found) = recall(&self.ledger, sentence) else { return None };
+        if let Some(licensed) = rule_answer(&self.ledger, sentence, found.decision, floor) {
+            return Some(licensed);
+        }
+        Some(found)
     }
 
     pub fn admit_evidence(&mut self, sentence: &str) -> bool {
@@ -415,9 +425,48 @@ impl Session {
                     self.note_alias(&fact.entity, &fact.context, &fact.relation, &fact.outcome, line);
                 }
             }
+            self.stamp_source(bytes);
             return None;
         }
-        self.note_external(bytes)
+        let admitted = self.note_external(bytes);
+        if admitted.is_some() {
+            self.stamp_source(bytes);
+        }
+        admitted
+    }
+
+    fn stamp_source(&mut self, bytes: &[u8]) {
+        let Some(canonical) = canonical_document(bytes) else { return };
+        let marks: Vec<String> = canonical.lines().filter_map(|line| line.strip_prefix("source ").map(|id| format!("source {id}"))).collect();
+        if marks.is_empty() {
+            return;
+        }
+        for line in canonical.lines() {
+            let Some(fact) = claim_of(line) else { continue };
+            let Some(record) = self.ledger.records.iter_mut().find(|record| {
+                record.entity == fact.entity && record.context == fact.context && record.relation == fact.relation && record.outcome == fact.outcome
+            }) else { continue };
+            for mark in &marks {
+                if !record.evidence.contains(mark) {
+                    record.evidence.push(mark.clone());
+                }
+            }
+        }
+    }
+
+    pub fn source_marks(&self, entity: &str) -> Vec<String> {
+        let mut marks = BTreeSet::new();
+        for record in &self.ledger.records {
+            if record.entity != entity {
+                continue;
+            }
+            for line in &record.evidence {
+                if let Some(id) = line.strip_prefix("source ") {
+                    marks.insert(id.to_string());
+                }
+            }
+        }
+        marks.into_iter().collect()
     }
 
     /// Keep a rule whose support is the named discovery entities and two observation documents.
@@ -1066,11 +1115,11 @@ pub fn structural_recall(sentence: &str) -> Option<Structural> {
 }
 
 /// A retained rule can answer a missing question. The answer is not written into the ledger.
-fn rule_answer(ledger: &Ledger, sentence: &str, decision: &str) -> Option<Structural> {
+fn rule_answer(ledger: &Ledger, sentence: &str, decision: &str, floor: usize) -> Option<Structural> {
     if decision != "missing" && decision != "recognized" {
         return None;
     }
-    let lines = licensed_lines(ledger);
+    let lines = licensed_at(ledger, floor);
     if lines.is_empty() {
         return None;
     }
@@ -1103,7 +1152,7 @@ struct Clause {
     outcome: String,
 }
 
-fn licensed_lines(ledger: &Ledger) -> Vec<(String, Clause)> {
+fn licensed_at(ledger: &Ledger, floor: usize) -> Vec<(String, Clause)> {
     let entities: BTreeSet<&str> = ledger.records.iter().filter(|record| record.relation != "rule").map(|record| record.entity.as_str()).collect();
     let mut lines = Vec::new();
     for record in &ledger.records {
@@ -1123,7 +1172,7 @@ fn licensed_lines(ledger: &Ledger) -> Vec<(String, Clause)> {
         if !validated.is_empty() && validated.iter().any(|entity| !pattern_held(ledger, entity, &when, &then)) {
             continue;
         }
-        if !validated.is_empty() && entities.iter().any(|entity| !basis.contains(entity) && !validated.contains(entity) && contradicts(ledger, entity, &when, &then)) {
+        if !validated.is_empty() && entities.iter().any(|entity| !basis.contains(entity) && !validated.contains(entity) && contradicts_at(ledger, entity, &when, &then, floor)) {
             continue;
         }
         for entity in &entities {
@@ -1141,8 +1190,8 @@ fn pattern_held(ledger: &Ledger, entity: &str, when: &[Clause], then: &Clause) -
     when.iter().all(|clause| clause_held(ledger, entity, clause)) && clause_held(ledger, entity, then)
 }
 
-fn contradicts(ledger: &Ledger, entity: &str, when: &[Clause], then: &Clause) -> bool {
-    when.iter().all(|clause| clause_held(ledger, entity, clause)) && clause_blocked(ledger, entity, then)
+fn contradicts_at(ledger: &Ledger, entity: &str, when: &[Clause], then: &Clause, floor: usize) -> bool {
+    when.iter().all(|clause| clause_held(ledger, entity, clause)) && clause_blocked_at(ledger, entity, then, floor)
 }
 
 fn clause_held(ledger: &Ledger, entity: &str, clause: &Clause) -> bool {
@@ -1153,9 +1202,13 @@ fn clause_held(ledger: &Ledger, entity: &str, clause: &Clause) -> bool {
 }
 
 fn clause_blocked(ledger: &Ledger, entity: &str, clause: &Clause) -> bool {
+    clause_blocked_at(ledger, entity, clause, 2)
+}
+
+fn clause_blocked_at(ledger: &Ledger, entity: &str, clause: &Clause, floor: usize) -> bool {
     if let Some(relation) = opposed_relation(&clause.relation) {
         if let Some(index) = ledger.by_identity.get(&format!("{entity}|{}|{relation}|{}", clause.context, clause.outcome)) {
-            if live_files(&ledger.records[*index]) >= 2 {
+            if live_files(&ledger.records[*index]) >= floor {
                 return true;
             }
         }
@@ -1167,7 +1220,7 @@ fn clause_blocked(ledger: &Ledger, entity: &str, clause: &Clause) -> bool {
     let Some(indexes) = ledger.by_place.get(&format!("{entity}|{}", clause.context)) else { return false };
     indexes.iter().any(|index| {
         let record = &ledger.records[*index];
-        record.relation == "is" && record.outcome != clause.outcome && attribute_family(&record.outcome) == Some(family) && live_files(record) >= 2
+        record.relation == "is" && record.outcome != clause.outcome && attribute_family(&record.outcome) == Some(family) && live_files(record) >= floor
     })
 }
 

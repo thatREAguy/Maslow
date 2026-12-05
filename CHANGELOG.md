@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.66 — 2026-12-05
+
+`choose` selects the validators from the ledger. The training machine has not run it. Four held-out entities match `examples/choose/score.txt`. `n2004` and `n2005` share `source harness`, so source independence remains false. One contradicting witness blocks a measured floor of one and not the live floor of two. A stray witness blocks neither. Two witnesses block both. The live threshold stays two. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.65 — 2026-12-05
 
 `screen` checks the validation entities and the contradicting held-out entities on every `ask`. On the training machine, withdrawing `n2001` dropped the license while `n2002` and the discovery set remained. `n2003 is shut at market` blocked the license once it had two witnesses. One witness did not. Restart stayed missing. Neural opens 0. Forwards 0. Source independence remains false. The search procedure is still programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
