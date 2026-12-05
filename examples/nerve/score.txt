@@ -1,0 +1,5 @@
+oak is cool at glen	oak	glen	is	cool	same
+ivy is firm at dock	ivy	dock	is	firm	same
+is cool at glen oak	oak	glen	is	cool	moved
+cow is not firm at dock	cow	dock	is not	firm	negation
+elm upon ash is damp at wick	none	wick	is	damp	unlabeled
