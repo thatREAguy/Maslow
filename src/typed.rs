@@ -95,6 +95,9 @@ const TYPED_PARAMS: usize = 69_915;
 const ROLE_PARAMS: usize = TYPED_PARAMS + 5 * 64;
 /// The second block, at the same width. The locked reader stays one block.
 pub const DEEP_PARAMETERS: usize = ROLE_PARAMS + 49_728;
+/// Hinge on pointer mass. No parameter is added.
+pub const SWAP_MARGIN: f64 = 0.2;
+pub const SWAP_MARGIN_WEIGHT: f64 = 0.5;
 const TRAIN_COUNT: usize = 35;
 const HELD_OUT_COUNT: usize = 4;
 const NEURAL_REQUESTS: usize = TRAIN_COUNT + HELD_OUT_COUNT + 2;
@@ -612,6 +615,24 @@ impl TypedTransformer {
             loss = (loss + overlap.affine(1.0 / batch, 0.0)?)?;
         }
         Ok(loss)
+    }
+
+    fn loss_margin(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights_closed(&hidden, &ids, role_q, &lengths)?;
+        let mut loss = (pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?;
+        if weights.dim(1)? == 5 {
+            let entity = weights.narrow(1, 1, 1)?;
+            let context = weights.narrow(1, 3, 1)?;
+            let outcome = weights.narrow(1, 4, 1)?;
+            let overlap = ((entity.clone() * context.clone())?.sum_all()? + (entity * outcome.clone())?.sum_all()? + (context * outcome)?.sum_all()?)?;
+            let batch = weights.dim(0)? as f64;
+            loss = (loss + overlap.affine(1.0 / batch, 0.0)?)?;
+        }
+        let margin = pointer_swap_margin(&weights, spans, SWAP_MARGIN)?;
+        Ok((loss + margin.affine(SWAP_MARGIN_WEIGHT, 0.0)?)?)
     }
 
     fn loss_avoid(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>], avoids: &[(usize, usize)]) -> candle_core::Result<Tensor> {
@@ -1379,6 +1400,46 @@ fn block_mix(
     Ok((residual + ffn)?)
 }
 
+fn pointer_swap_margin(weights: &Tensor, spans: &[[(usize, usize); 3]], margin: f64) -> candle_core::Result<Tensor> {
+    let (batch, _, seq) = weights.dims3()?;
+    let mut entity_mask = vec![0.0f32; batch * seq];
+    let mut outcome_mask = vec![0.0f32; batch * seq];
+    let mut valid = vec![0.0f32; batch];
+    let mut count = 0.0f64;
+    for row in 0..batch {
+        let row_spans = spans.get(row).copied().unwrap_or([(0, 0); 3]);
+        let (entity_start, entity_end) = row_spans[0];
+        let (outcome_start, outcome_end) = row_spans[2];
+        if entity_end > entity_start && entity_end <= seq && outcome_end > outcome_start && outcome_end <= seq && (entity_start, entity_end) != (outcome_start, outcome_end) {
+            for col in entity_start..entity_end {
+                entity_mask[row * seq + col] = 1.0;
+            }
+            for col in outcome_start..outcome_end {
+                outcome_mask[row * seq + col] = 1.0;
+            }
+            valid[row] = 1.0;
+            count += 1.0;
+        }
+    }
+    if count == 0.0 {
+        return Tensor::zeros((), weights.dtype(), weights.device());
+    }
+    let device = weights.device();
+    let entity_mask = Tensor::from_vec(entity_mask, (batch, seq), device)?;
+    let outcome_mask = Tensor::from_vec(outcome_mask, (batch, seq), device)?;
+    let valid = Tensor::from_vec(valid, (batch, 1), device)?;
+    let entity_role = weights.narrow(1, 1, 1)?.squeeze(1)?;
+    let outcome_role = weights.narrow(1, 4, 1)?.squeeze(1)?;
+    let entity_on_entity = entity_role.mul(&entity_mask)?.sum_keepdim(D::Minus1)?;
+    let entity_on_outcome = entity_role.mul(&outcome_mask)?.sum_keepdim(D::Minus1)?;
+    let outcome_on_outcome = outcome_role.mul(&outcome_mask)?.sum_keepdim(D::Minus1)?;
+    let outcome_on_entity = outcome_role.mul(&entity_mask)?.sum_keepdim(D::Minus1)?;
+    let entity_hinge = (entity_on_outcome - entity_on_entity)?.affine(1.0, margin)?.relu()?;
+    let outcome_hinge = (outcome_on_entity - outcome_on_outcome)?.affine(1.0, margin)?.relu()?;
+    let hinge = (entity_hinge + outcome_hinge)?.broadcast_mul(&valid)?;
+    Ok((hinge.sum_all()? / count)?)
+}
+
 fn causal_mask(seq: usize, device: &Device) -> candle_core::Result<Tensor> {
     let mut mask = vec![0.0f32; seq * seq];
     for i in 0..seq {
@@ -2006,6 +2067,48 @@ pub fn train_deep(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> R
     model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
     let after = std::fs::read(source)?;
     Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// Canonical rows first, at the existing rate. The later rows use a lower rate.
+/// The source file is not written. No parameter is added to the locked reader.
+pub fn train_staged(source: &Path, dest: &Path, canonical: &[SpanRow], later: &[SpanRow], first_steps: u32, later_steps: u32, later_rate: f64) -> Result<SideNote> {
+    if source == dest || canonical.is_empty() || later.is_empty() || first_steps == 0 || later_steps == 0 || later_rate <= 0.0 {
+        anyhow::bail!("the staged lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut locked = TypedTransformer::with_local(&Device::Cpu)?;
+    locked.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if locked.parameter_count() != ROLE_PARAMS {
+        anyhow::bail!("the locked reader has {} parameters, not {ROLE_PARAMS}", locked.parameter_count());
+    }
+    let mut model = TypedTransformer::with_deep(&Device::Cpu)?;
+    model.graft_from(&locked).map_err(|error| anyhow::anyhow!("{error}"))?;
+    drop(locked);
+    let parameters = model.parameter_count();
+    if parameters != DEEP_PARAMETERS {
+        anyhow::bail!("the deep reader has {parameters} parameters, not {DEEP_PARAMETERS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..first_steps {
+        let (owned, spans, cues) = span_batch(canonical, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_margin(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    let mut opt = model.optimizer(LEARNING_RATE * later_rate)?;
+    let mut cursor = 0usize;
+    for _ in 0..later_steps {
+        let (owned, spans, cues) = span_batch(later, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_margin(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps: first_steps + later_steps, window: 32, source_unchanged: before == after })
 }
 
 #[derive(Clone)]
