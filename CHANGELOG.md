@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.73 — 2026-12-05
 
-`order` trains four side files from the locked checkpoint for 24 steps on seeds 7, 11, and 13. The reference repeats the v0.10.72 lesson. The polarity arm may change only the operation query. The varied arm trains the word pool on two new orders. The combined arm trains that pool and then the operation query with the content weights frozen. The positional baseline scores full 0/12 on the clear set and full 4/4 on the old frame. Beating a full score of zero is not role mastery. The training machine has not run it. No parameter is added. Nothing is promoted. This is not a 99.4% result.
+`order` was run on the training machine. Three seeds, 24 steps, no added parameter. The positional rule scored full 0/12 on the new orders and full 4/4 on the old frame. The reference arm scored full 10/24 on that old frame and full 0/36 on the new orders. The polarity arm kept the locked content scores and its nine relation hits were all negations. The varied pool beat the positional rule on context, 27/36 against 0/12, and tied it on entity. The combined arm scored relation 21/36, negation 6/18, and full 5/36. The probe order scored full 0/12. Five full sentences against a baseline of zero is not role mastery. No neural proposal was stored. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.72 — 2026-12-05
 
