@@ -925,6 +925,9 @@ fn main() -> anyhow::Result<()> {
         Some("hybrid") => maslow::hybrid::run(std::path::Path::new(".")),
         Some("hybrid-read") => maslow::hybrid::read(std::path::Path::new(".")),
         Some("hybrid-reload") => maslow::hybrid::reload(std::path::Path::new(".")),
+        Some("fallback") => maslow::fallback::run(std::path::Path::new(".")),
+        Some("fallback-read") => maslow::fallback::read(std::path::Path::new(".")),
+        Some("fallback-reload") => maslow::fallback::reload(std::path::Path::new(".")),
         Some("meta") => maslow::meta::run(std::path::Path::new(".")),
         Some("sift") => maslow::select::run(std::path::Path::new(".")),
         Some("bridge") => maslow::bridge::run(std::path::Path::new(".")),
@@ -1038,6 +1041,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe polar");
             println!("  maslow.exe head");
             println!("  maslow.exe hybrid");
+            println!("  maslow.exe fallback");
             println!("  maslow.exe pointers");
             println!("  maslow.exe pointers load");
             println!("  maslow.exe lambda");
