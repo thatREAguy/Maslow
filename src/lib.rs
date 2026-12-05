@@ -44,6 +44,7 @@ pub mod balance;
 pub mod form;
 pub mod lookup;
 pub mod guard;
+pub mod observe;
 pub mod meta;
 pub mod select;
 pub mod bridge;

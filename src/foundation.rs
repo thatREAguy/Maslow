@@ -388,6 +388,70 @@ impl Session {
         Some(capability)
     }
 
+    /// A reworded copy of a stored claim is an alias. It is not another witness.
+    /// A document that states a new claim is admitted as an observation.
+    pub fn note_observation(&mut self, bytes: &[u8]) -> Option<String> {
+        let canonical = canonical_document(bytes)?;
+        let mut seen = false;
+        let mut novel = false;
+        let mut reformatted = false;
+        for line in canonical.lines() {
+            let Some(fact) = claim_of(line) else { continue };
+            seen = true;
+            if self.ledger.has(&fact.entity, &fact.context, &fact.relation, &fact.outcome) {
+                if line != render(&fact) {
+                    reformatted = true;
+                }
+            } else {
+                novel = true;
+            }
+        }
+        if !seen {
+            return None;
+        }
+        if !novel && reformatted {
+            for line in canonical.lines() {
+                if let Some(fact) = claim_of(line) {
+                    self.note_alias(&fact.entity, &fact.context, &fact.relation, &fact.outcome, line);
+                }
+            }
+            return None;
+        }
+        self.note_external(bytes)
+    }
+
+    /// Keep a rule whose support is the named discovery entities and two observation documents.
+    /// The documents are not a restatement of the rule.
+    pub fn retain_observed(&mut self, when: &str, then: &str, basis: &[String], documents: &[&[u8]]) -> bool {
+        if basis.len() < 2 || documents.len() < 2 || when.is_empty() || then.is_empty() || self.ledger.has("kept", when, "rule", then) {
+            return false;
+        }
+        let mut provenance = Vec::new();
+        for bytes in documents {
+            let Some(canonical) = canonical_document(bytes) else { return false };
+            provenance.push(format!("file:{}", sha256_hex(canonical.as_bytes())));
+        }
+        provenance.sort();
+        provenance.dedup();
+        if provenance.len() < 2 {
+            return false;
+        }
+        self.ledger.push(Record {
+            entity: "kept".into(),
+            context: when.into(),
+            relation: "rule".into(),
+            outcome: then.into(),
+            standing: "consistent".into(),
+            evidence: basis.iter().map(|entity| format!("basis {entity}")).collect(),
+            sources: provenance,
+            retractions: Vec::new(),
+            seals: Vec::new(),
+        });
+        let key = slot(&Skeleton { entity: "kept".into(), context: when.into(), relation: "rule".into(), outcome: then.into() });
+        adjudicate_keys(&mut self.ledger, &BTreeSet::from([key]));
+        true
+    }
+
     /// Store claims the grammar does not parse. The source is the document hash.
     /// The same bytes are not a second witness. Withdrawal still requires the returned capability.
     pub fn note_bound(&mut self, bytes: &[u8], claims: &[BoundClaim]) -> Option<String> {
@@ -1033,6 +1097,10 @@ fn licensed_lines(ledger: &Ledger) -> Vec<(String, Clause)> {
         if when.len() < 2 {
             continue;
         }
+        let basis: Vec<&str> = record.evidence.iter().filter_map(|line| line.strip_prefix("basis ")).collect();
+        if !basis.is_empty() && basis.iter().any(|entity| when.iter().any(|clause| !clause_held(ledger, entity, clause)) || !clause_held(ledger, entity, &then)) {
+            continue;
+        }
         for entity in &entities {
             if when.iter().all(|clause| clause_held(ledger, entity, clause)) && !clause_held(ledger, entity, &then) && !clause_blocked(ledger, entity, &then) {
                 lines.push((speak_clause(entity, &then), then.clone()));
@@ -1052,9 +1120,22 @@ fn clause_held(ledger: &Ledger, entity: &str, clause: &Clause) -> bool {
 }
 
 fn clause_blocked(ledger: &Ledger, entity: &str, clause: &Clause) -> bool {
-    let Some(relation) = opposed_relation(&clause.relation) else { return false };
-    let Some(index) = ledger.by_identity.get(&format!("{entity}|{}|{relation}|{}", clause.context, clause.outcome)) else { return false };
-    live_files(&ledger.records[*index]) >= 2
+    if let Some(relation) = opposed_relation(&clause.relation) {
+        if let Some(index) = ledger.by_identity.get(&format!("{entity}|{}|{relation}|{}", clause.context, clause.outcome)) {
+            if live_files(&ledger.records[*index]) >= 2 {
+                return true;
+            }
+        }
+    }
+    let Some(family) = attribute_family(&clause.outcome) else { return false };
+    if clause.relation != "is" && clause.relation != "is not" {
+        return false;
+    }
+    let Some(indexes) = ledger.by_place.get(&format!("{entity}|{}", clause.context)) else { return false };
+    indexes.iter().any(|index| {
+        let record = &ledger.records[*index];
+        record.relation == "is" && record.outcome != clause.outcome && attribute_family(&record.outcome) == Some(family) && live_files(record) >= 2
+    })
 }
 
 fn opposed_relation(relation: &str) -> Option<&'static str> {
