@@ -1034,7 +1034,7 @@ fn licensed_lines(ledger: &Ledger) -> Vec<(String, Clause)> {
             continue;
         }
         for entity in &entities {
-            if when.iter().all(|clause| clause_held(ledger, entity, clause)) && !clause_held(ledger, entity, &then) {
+            if when.iter().all(|clause| clause_held(ledger, entity, clause)) && !clause_held(ledger, entity, &then) && !clause_blocked(ledger, entity, &then) {
                 lines.push((speak_clause(entity, &then), then.clone()));
             }
         }
@@ -1048,7 +1048,25 @@ fn clause_held(ledger: &Ledger, entity: &str, clause: &Clause) -> bool {
     let Some(index) = ledger.by_identity.get(&format!("{entity}|{}|{}|{}", clause.context, clause.relation, clause.outcome)) else {
         return false;
     };
+    live_files(&ledger.records[*index]) >= 2 && !clause_blocked(ledger, entity, clause)
+}
+
+fn clause_blocked(ledger: &Ledger, entity: &str, clause: &Clause) -> bool {
+    let Some(relation) = opposed_relation(&clause.relation) else { return false };
+    let Some(index) = ledger.by_identity.get(&format!("{entity}|{}|{relation}|{}", clause.context, clause.outcome)) else { return false };
     live_files(&ledger.records[*index]) >= 2
+}
+
+fn opposed_relation(relation: &str) -> Option<&'static str> {
+    match relation {
+        "is" => Some("is not"),
+        "is not" => Some("is"),
+        "conducts" => Some("does-not-conduct"),
+        "does-not-conduct" => Some("conducts"),
+        "holds-heat" => Some("sheds-heat"),
+        "sheds-heat" => Some("holds-heat"),
+        _ => None,
+    }
 }
 
 fn decode_clause(key: &str) -> Option<Clause> {

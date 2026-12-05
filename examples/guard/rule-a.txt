@@ -1,0 +1,2 @@
+when is:dawn:hot+is:frost:shut
+then is:market:open
