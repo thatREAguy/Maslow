@@ -57,16 +57,16 @@ pub fn run(dir: &Path) -> Result<()> {
     std::fs::copy(&checkpoint, &stored)?;
     let before = std::fs::read(&stored)?;
     let exe = std::env::current_exe()?;
-    println!("=== ROLES v0.10.74 ===");
+    println!("=== ASSIGN v0.10.74 ===");
     println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. The checkpoint stays fixed.");
-    let read = spawn(&exe, &root, "roles-read")?;
+    let read = spawn(&exe, &root, "assign-read")?;
     println!("{read}");
     if std::fs::read(&stored)? != before { bail!("the reader checkpoint changed") }
-    if !read.contains("PASS: the roles read held.") { bail!("roles read did not hold") }
-    let reload = spawn(&exe, &root, "roles-reload")?;
+    if !read.contains("PASS: the assign read held.") { bail!("assign read did not hold") }
+    let reload = spawn(&exe, &root, "assign-reload")?;
     println!("{reload}");
-    if !reload.contains("Checkpoint loaded: false. Forwards 0.") || !reload.contains("PASS: the roles reload held.") { bail!("roles reload did not hold") }
-    println!("PASS: the roles protocol held. An anchor is not a promotion.");
+    if !reload.contains("Checkpoint loaded: false. Forwards 0.") || !reload.contains("PASS: the assign reload held.") { bail!("assign reload did not hold") }
+    println!("PASS: the assign protocol held. An anchor is not a promotion.");
     println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
     Ok(())
 }
@@ -157,7 +157,7 @@ pub fn read(dir: &Path) -> Result<()> {
     if stored.contains("\"neural\"") || stored.contains("cobble") { bail!("a neural proposal entered the ledger") }
     println!("content weights frozen true. stage above the equal pool on {stage_above} of 3 seeds.");
     println!("above anchor {}. best full {best_full}/12. neural admitted 0. leading bytes unchanged true. parameters {LEADING_PARAMETERS}.", best_full > anchor.full);
-    println!("PASS: the roles read held.");
+    println!("PASS: the assign read held.");
     Ok(())
 }
 
@@ -169,7 +169,7 @@ pub fn reload(dir: &Path) -> Result<()> {
         bail!("the reloaded ledger did not keep the separation")
     }
     println!("evidence retained true. neural facts stored false. parameters {LEADING_PARAMETERS}.");
-    println!("PASS: the roles reload held.");
+    println!("PASS: the assign reload held.");
     Ok(())
 }
 

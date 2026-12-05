@@ -907,9 +907,9 @@ fn main() -> anyhow::Result<()> {
         Some("order") => maslow::order::run(std::path::Path::new(".")),
         Some("order-read") => maslow::order::read(std::path::Path::new(".")),
         Some("order-reload") => maslow::order::reload(std::path::Path::new(".")),
-        Some("roles") => maslow::roles::run(std::path::Path::new(".")),
-        Some("roles-read") => maslow::roles::read(std::path::Path::new(".")),
-        Some("roles-reload") => maslow::roles::reload(std::path::Path::new(".")),
+        Some("assign") => maslow::roles::run(std::path::Path::new(".")),
+        Some("assign-read") => maslow::roles::read(std::path::Path::new(".")),
+        Some("assign-reload") => maslow::roles::reload(std::path::Path::new(".")),
         Some("meta") => maslow::meta::run(std::path::Path::new(".")),
         Some("sift") => maslow::select::run(std::path::Path::new(".")),
         Some("bridge") => maslow::bridge::run(std::path::Path::new(".")),
@@ -1017,6 +1017,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe fields load");
             println!("  maslow.exe roles");
             println!("  maslow.exe roles load");
+            println!("  maslow.exe assign");
             println!("  maslow.exe pointers");
             println!("  maslow.exe pointers load");
             println!("  maslow.exe lambda");

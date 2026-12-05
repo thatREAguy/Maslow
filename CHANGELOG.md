@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.74 — 2026-12-05
 
-`roles` keeps the twelve clear sentences and scores them against an anchor rule that finishes all twelve. Misses are counted as a swap, a landing on the outcome, a landing on `at`, `is`, or `not`, or another word, and the two frames are split. A 48-step pool is the equal-compute control for the combined arm. Three seeds shuffle the same twelve sentences. Six sentences put the outcome where neither trained cue points. The training machine has not run it. No parameter is added. Nothing is promoted. This is not a 99.4% result.
+`assign` keeps the twelve clear sentences and scores them against an anchor rule that finishes all twelve. The command is not `roles`, which remains the v0.9.4.2 field trainer. Misses are counted as a swap, a landing on the outcome, a landing on `at`, `is`, or `not`, or another word, and the two frames are split. A 48-step pool is the equal-compute control for the combined arm. Three seeds shuffle the same twelve sentences. Six sentences put the outcome where neither trained cue points. The training machine has not run it. No parameter is added. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.73 — 2026-12-05
 
