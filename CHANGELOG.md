@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.70 — 2026-12-05
+
+`carry` uses the locked reader as the only writer of eight unfamiliar sentences. The parser admitted none. A mismatch is not corrected. Two pointers have to agree on the original fields before the sentence is carried, and a later recall does not open the reader. The training machine has not run it. An untrained sandbox file matched 0 of 8 and carried 0. That file is not the trained reader. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.69 — 2026-12-05
 
 `apart` was run on the training machine. The v0.10.67 reference held at discovery 18/45, and the v0.10.68 reference held at 15 of 15 exact sentences on both seed groups. Three fill-and-sound seeds saw 18 candidates, kept 9, and matched 9 of 9 sentences. An atom the validators also carried did not excuse a contradiction. Application entities were absent at admission. Restart kept the last three. The excuse is still programmed. Neural opens 0. Step 4 was not this command. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.

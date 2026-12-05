@@ -639,6 +639,45 @@ impl Session {
         true
     }
 
+    /// Keep a neural reading that two pointers already agreed on.
+    /// The sentence is not parsed. A parser hit is refused. This does not correct the fields.
+    pub fn carry_agreed(&mut self, entity: &str, context: &str, relation: &str, outcome: &str, sentence: &str) -> bool {
+        let sentence = sentence.split_whitespace().collect::<Vec<_>>().join(" ");
+        if sentence.is_empty() || parse(&sentence).is_some() {
+            return false;
+        }
+        if !valid_field(entity) || !valid_field(context) || !valid_field(outcome) || (relation != "is" && relation != "is not") {
+            return false;
+        }
+        let rendered = render(&Skeleton { entity: entity.into(), context: context.into(), relation: relation.into(), outcome: outcome.into() });
+        if let Some(record) = self.ledger.records.iter_mut().find(|record| record.entity == entity && record.context == context && record.relation == relation && record.outcome == outcome) {
+            if !record.sources.iter().any(|source| source == "neural") {
+                return false;
+            }
+            if !record.sources.iter().any(|source| source == "agreed") {
+                record.sources.push("agreed".into());
+            }
+            if !record.evidence.iter().any(|line| line == &sentence) {
+                record.evidence.push(sentence);
+            }
+        } else {
+            self.ledger.push(Record {
+                entity: entity.into(),
+                context: context.into(),
+                relation: relation.into(),
+                outcome: outcome.into(),
+                standing: "unverified".into(),
+                evidence: vec![rendered, sentence],
+                sources: vec!["neural".into(), "agreed".into()],
+                retractions: Vec::new(),
+                seals: Vec::new(),
+            });
+        }
+        let key = slot(&Skeleton { entity: entity.into(), context: context.into(), relation: relation.into(), outcome: outcome.into() });
+        adjudicate_keys(&mut self.ledger, &BTreeSet::from([key]));
+        self.standing(entity, context, relation, outcome) == Some("consistent")
+    }
+
     pub fn separating_context(&self, entity: &str, when_key: &str, then_key: &str, supporters: &[String]) -> bool {
         let when: Vec<Clause> = when_key.split('+').filter_map(decode_clause).collect();
         let Some(then) = decode_clause(then_key) else { return false };
@@ -819,7 +858,8 @@ fn judge_claims(records: &mut [Record], members: &[usize]) {
             }
             let files = records[*index].sources.iter().filter(|source| source.starts_with("file:") && !records[*index].retractions.contains(source)).count();
             let neural = records[*index].sources.iter().any(|source| source == "neural" && !records[*index].retractions.contains(source));
-            records[*index].standing = if (neural && files >= 1) || files >= 2 { "consistent".into() } else { "unverified".into() };
+            let agreed = records[*index].sources.iter().any(|source| source == "agreed" && !records[*index].retractions.contains(source));
+            records[*index].standing = if (neural && (files >= 1 || agreed)) || files >= 2 { "consistent".into() } else { "unverified".into() };
         }
     }
 }
@@ -2212,6 +2252,10 @@ fn render(skeleton: &Skeleton) -> String {
         format!("{} {} {}", skeleton.entity, skeleton.relation, skeleton.outcome)
     };
     if skeleton.context.is_empty() { core } else { format!("{core} at {}", skeleton.context) }
+}
+
+pub(crate) fn structurally_parsed(sentence: &str) -> bool {
+    parse(sentence).is_some()
 }
 
 fn parse(sentence: &str) -> Option<Skeleton> {
