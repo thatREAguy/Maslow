@@ -143,7 +143,7 @@ In the v0.10.42 training-machine `close` run, the leading reader mapped `quartz 
 
 In the v0.10.43 training-machine `outside` run, sixteen unfamiliar sentences produced fourteen proposals. None of those proposals used the file vocabulary. They stayed unverified and were not witnesses. See `SCOPE_v0.10.43.md`.
 
-Source: Maslow v0.10.80 ([https://github.com/thatREAguy/Maslow](https://github.com/thatREAguy/Maslow)), alongside reported experimental results. On the training machine a side reader scored entity 3/6 on abstentions, and nothing was admitted. The locked reader was not written.
+Source: Maslow v0.10.81 ([https://github.com/thatREAguy/Maslow](https://github.com/thatREAguy/Maslow)), alongside reported experimental results. `whole` has not been run on the training machine. The fallback supplies the entity. The anchors do not. The locked reader is not written.
 
 Maslow is a public research project in Rust: a neuro-symbolic architecture implemented with Hugging Face Candle. A small language model interprets unfamiliar wording, and validated knowledge is retained in a structural fact ledger so later recall does not re-run the network. New facts can be entered and retrieved without fine-tuning the reader, which is continual learning without retraining, and that is how the project aims to reduce inference cost once knowledge has been checked. The implemented networks run on CPU, and the current-results figures were measured on consumer hardware with low RAM. When evidence conflicts or a fact is missing, Maslow refuses instead of guessing. Weights are trained from scratch in this repository; they are not derived from a pretrained model. The code is licensed under the [Apache License, Version 2.0](LICENSE). The weights will be released under the same license. None are published yet, because language training is in progress.
 
@@ -225,7 +225,7 @@ Details are in [MODEL_CARD.md](MODEL_CARD.md). `ARCHITECTURE.md` and `NEXT_PHASE
 
 ## Project status
 
-The locked research tip is **v0.10.80**. `fallback` has been run on the training machine. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.80.md`. The v0.9.4.7 reader stays in service. No candidate has been promoted. The v0.10.1 deployment targets are not achieved.
+The locked research tip is **v0.10.81**. `whole` has not been run on the training machine. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.81.md`. The v0.9.4.7 reader stays in service. No candidate has been promoted. The v0.10.1 deployment targets are not achieved.
 
 Language training is in progress. Model weights, checkpoints, and runtime experience or structure files are not committed.
 
@@ -246,7 +246,7 @@ Current work is language training toward a public weight release under Apache-2.
 
 ## Versioning
 
-The Cargo package version is `0.1.0` (`Cargo.toml`). Research milestone versions, such as v0.10.80, are recorded in the `SCOPE_v*.md` files and in [CHANGELOG.md](CHANGELOG.md). Those two series are independent; a research lock does not bump the crate version.
+The Cargo package version is `0.1.0` (`Cargo.toml`). Research milestone versions, such as v0.10.81, are recorded in the `SCOPE_v*.md` files and in [CHANGELOG.md](CHANGELOG.md). Those two series are independent; a research lock does not bump the crate version.
 
 ## Citation
 

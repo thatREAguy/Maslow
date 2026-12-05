@@ -61,6 +61,7 @@ pub mod polar;
 pub mod head;
 pub mod hybrid;
 pub mod fallback;
+pub mod whole;
 pub mod meta;
 pub mod select;
 pub mod bridge;

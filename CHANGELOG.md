@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.81 — 2026-12-05
+
+`whole` keeps the v0.10.80 lesson, witnesses, and route. The fallback supplies only the entity. The context, outcome, and polarity stay with the anchors the rule already had. A proposal is admitted only when that entity completes one of the two witnessed facts. An unwitnessed entity is not admitted. The decoy is not admitted. The neural four fields are printed and are not the admission count. An admitted fact reloads without the checkpoint. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.80 — 2026-12-05
 
 `fallback` was run on the training machine. Three shuffles kept the rule on 24 sentences and the side reader on 6. The side reader scored entity 3/6 and a complete proposal 2/6. Both complete proposals lacked a witness, so nothing was admitted. The decoy was not admitted. The reload reconstructed nothing. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.
