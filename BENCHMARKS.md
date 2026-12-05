@@ -47,6 +47,8 @@ Rust 1.85 or later (`rust-version` in `Cargo.toml`, tested in CI on stable Linux
 | Field scores (v0.10.29, v0.10.30) | `cargo run --release -- fieldscore` | A trained checkpoint |
 | Candidate suites (v0.10.31) | `exposure`, `window`, `capacity`, `revise`, then `consolidate` | A trained checkpoint. `consolidate` needs the output of `revise` first. |
 
+Running the binary with no arguments prints a usage list that does not include `route`, `hops`, `diverse`, `consolidate`, `fieldscore` or `expose`; the dispatch in `src/main.rs` has about 200 subcommands.
+
 `verify` does not load weights and does not train. It prints the ledger states, and ends with `PASS: verification did not train, did not load weights, and did not invent a fact.`
 
 Two limits on reproducing the headline results:
