@@ -2509,6 +2509,44 @@ pub fn train_open(source: &Path, dest: &Path, canonical: &[SpanRow], later: &[Sp
     Ok(SideNote { parameters, steps: first_steps + later_steps, window: OPEN_WINDOW, source_unchanged: before == after })
 }
 
+/// Phase 1 only. No moved view and no negation is trained. The locked file is not written.
+pub fn train_prior(source: &Path, dest: &Path, canonical: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || canonical.is_empty() || steps == 0 {
+        anyhow::bail!("the prior lesson needs its own file");
+    }
+    if canonical.iter().any(|row| row.sentence.split_whitespace().any(|word| word == "not")) {
+        anyhow::bail!("phase 1 trained a negation");
+    }
+    let before = std::fs::read(source)?;
+    let mut locked = TypedTransformer::with_local(&Device::Cpu)?;
+    locked.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if locked.parameter_count() != ROLE_PARAMS {
+        anyhow::bail!("the locked reader has {} parameters, not {ROLE_PARAMS}", locked.parameter_count());
+    }
+    let mut model = TypedTransformer::with_long(&Device::Cpu)?;
+    model.graft_from(&locked).map_err(|error| anyhow::anyhow!("{error}"))?;
+    drop(locked);
+    let parameters = model.parameter_count();
+    if parameters != LONG_PARAMETERS {
+        anyhow::bail!("the long reader has {parameters} parameters, not {LONG_PARAMETERS}");
+    }
+    if model.max_seq != OPEN_WINDOW {
+        anyhow::bail!("the long window is not {OPEN_WINDOW}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, cues) = span_batch(canonical, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_open(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: OPEN_WINDOW, source_unchanged: before == after })
+}
+
 #[derive(Clone)]
 pub struct HeadRow {
     pub sentence: String,

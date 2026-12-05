@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.95 — 2026-12-05
+
+`prior` is implemented and has not been run on the training machine. `open` is unchanged and has not been run. Phase 1 is the only training: 40 steps, the six canonical nerve assertions, and the 18 lexicon assertions that do not contain `not`. Moved views are not trained. The four lexicon negations are not trained. Phase 2 does not run. The side file is still 122,011 parameters. The locked reader stays 32 bytes and 70,235 parameters. The paraphrase score is the pointer. The relation override still applies at scoring and was not trained in this phase. Nothing is stored. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.94 — 2026-12-05
 
 `open` is implemented and has not been run on the training machine. `anchor` is unchanged. The locked reader stays one block, 32 bytes, 70,235 parameters. The side file is the second block at width 64 with 32 added position rows, 122,011 parameters. Those rows are not written into the locked file. Phase 1 mixes the six canonical nerve assertions with the original color assertions. Phase 2 adds the nerve views and the lexicon negations at 0.3 times the rate. The paraphrase score is the pointer, not the closed head. The noun after `at`, `in`, `by`, `during`, or `while` is biased toward context, and entity and outcome are suppressed on that noun. A sentence that contains `not` reads `is not`. A copula with no `not` reads `is`. That override is not a parameter. A paraphrase is not stored. A lexicon row is not stored. Improvement is printed and is not a pass condition. The gate stays at two documents. The locked checkpoint is not written. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
