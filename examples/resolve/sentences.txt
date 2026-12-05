@@ -1,0 +1,30 @@
+at marsh pebble is warm
+pebble at ridge is not pale
+at ridge cedar is not pale
+cedar at inlet is damp
+at inlet flint is damp
+flint at grove is not bare
+at grove amber is not bare
+amber at cliff is mild
+at cliff cobalt is mild
+cobalt at heath is not sour
+at heath linen is not sour
+linen at marsh is warm
+old pebble is warm at marsh
+at marsh old pebble is not pale
+red cedar is damp at inlet
+at inlet red cedar is not bare
+dry flint is bare at grove
+at grove dry flint is not mild
+dark amber is mild at cliff
+at cliff dark amber is not sour
+thin cobalt is sour at heath
+at heath thin cobalt is not warm
+soft linen is pale at ridge
+at ridge soft linen is not damp
+old pebble is warm at marsh then
+red cedar is damp at inlet then
+dry flint is bare at grove then
+dark amber is mild at cliff then
+soft linen is pale at ridge then
+cobalt is sour at heath then

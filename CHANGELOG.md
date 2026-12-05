@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.84 — 2026-12-05
+
+`resolve` checks the sentence before the evidence gate. Two supported nouns are held even when one of them has more documents. A disagreement between two subject nouns is held. An outcome word is not a subject. A later line can name one noun from the sentence, and that noun still needs two documents. The gate is not raised. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.83 — 2026-12-05
 
 `need` ran on the training machine. The frozen extension scored 6/6 on the reference abstentions. The neural entity scored 3/6 there and 1/4 on the ambiguous sentences. It filled 1 of 2 abstentions and agreed with both wrong extension nouns. Two supported facts were admitted that are not the sentence's subject. The unevidenced outcome word was refused. Nine facts reconstructed with the checkpoint closed. No parameter was added. Nothing is promoted. This is not a 99.4% result.

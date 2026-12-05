@@ -937,6 +937,9 @@ fn main() -> anyhow::Result<()> {
         Some("need") => maslow::need::run(std::path::Path::new(".")),
         Some("need-read") => maslow::need::read(std::path::Path::new(".")),
         Some("need-reload") => maslow::need::reload(std::path::Path::new(".")),
+        Some("resolve") => maslow::resolve::run(std::path::Path::new(".")),
+        Some("resolve-read") => maslow::resolve::read(std::path::Path::new(".")),
+        Some("resolve-reload") => maslow::resolve::reload(std::path::Path::new(".")),
         Some("meta") => maslow::meta::run(std::path::Path::new(".")),
         Some("sift") => maslow::select::run(std::path::Path::new(".")),
         Some("bridge") => maslow::bridge::run(std::path::Path::new(".")),
@@ -1054,6 +1057,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe whole");
             println!("  maslow.exe repeat");
             println!("  maslow.exe need");
+            println!("  maslow.exe resolve");
             println!("  maslow.exe pointers");
             println!("  maslow.exe pointers load");
             println!("  maslow.exe lambda");

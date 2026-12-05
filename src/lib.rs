@@ -64,6 +64,7 @@ pub mod fallback;
 pub mod whole;
 pub mod repeat;
 pub mod need;
+pub mod resolve;
 pub mod meta;
 pub mod select;
 pub mod bridge;
