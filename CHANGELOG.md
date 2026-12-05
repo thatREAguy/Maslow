@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.72 — 2026-12-05
 
-`slice` locks five acquisition routes. The proposal is a pointer slice, not the closed-class reading. One side file pools words before the role pointers. A second side file keeps byte attention and weights the token `not`. Polarity stays silent when no polarity token is present. Training spans come from the lesson file, a rejected proposal is not a target, and the score is not an admission gate. Both side files stay at 70,235 parameters. The leading checkpoint is not written. The pool file clears only if negation, relation, and outcome all beat the v0.10.71 line. The training machine has not run it. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`slice` was run on the training machine. The proposal was a pointer slice. The closed-class reading was not stored. A word-pooled side file scored explicit entity 8/8, context 8/8, relation 5/8, outcome 4/8, and full 3/8. Negation was 2/4. Always predicting `is` scores 4/8 on relation, so the pool was one above that line. The byte-level `not` control scored relation 6/8 and negation 4/4, and its entity score was 4/8. Implicit relation stayed empty on 4/4. The bound sentence missed its relation. External evidence stood without the reader, and no neural proposal was stored. Both side files stayed at 70,235 parameters. The leading checkpoint was not written. The pre-registered floors were met. This is not a promotion. This is not autonomous learning. This is not a 99.4% result.
 
 ## v0.10.71 — 2026-12-05
 
