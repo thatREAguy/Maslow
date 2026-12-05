@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.77 — 2026-12-05
 
-`polar` keeps masked greedy assignment as the reference and scores polarity apart from it. The operation pointer is guarded by the sentence. A structural reading of `is` and `not` is reported beside it and is not a neural relation. The mixed lesson is the same length as the standard lesson and is scored with greedy and joint assignment. Six sentences add one content word, and six are conventional reorderings. A rejected proposal cannot be a training target. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+`polar` was run on the training machine. Masked greedy assignment kept entity, context, and outcome at 12/12 on the twelve sentences. The guarded pointer scored the relation at 8/12 or 9/12. On seed 7 it selected `is` on four negations, and the guard returned empty rather than a false polarity. The structural reading of `not` scored 12/12 and is not a neural relation. One added adjective dropped the entity to 0/6. The mixed lesson, at the same length as the standard lesson, scored neural full 4, 3, and 2, and greedy matched joint. No neural proposal was stored. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.76 — 2026-12-05
 
