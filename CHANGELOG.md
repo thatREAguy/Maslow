@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.86 — 2026-12-05
 
-`stream` is implemented and has not been run on the training machine. One unlabeled stream scores a closed pair of ends against the same corrections. A cue is kept only when two corrections agree on one end. `or` licenses the left noun. `by` licenses the right noun. One vote, two cues, an unknown cue, and two namings do not license a noun. The reader stays closed on those holds and on the licensed sentences. It opens only for a sentence the extension cannot name. The gate stays at two documents. Withdrawing the `or` clarifications drops that cue and keeps `by`. No parameter is added. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+`stream` ran on the training machine. One unlabeled stream kept `or` as left and `by` as right. `fig` was licensed where the extension and the larger document count both said `yam`. `oak` at `glen` was licensed, and the extension agreed. One vote, two cues, an unknown cue, and two namings licensed nothing. Evidenced but wrong was 0. The locked reader opened once, on `oak is damp at wick lo do`, and abstained. It did not name `oak`. Neural forwards were 1. Reload kept both cues, then dropped `or` and kept `by`, with forwards 0. The child passed. The parent looked for `or` before `by` and rejected that reload. The check now matches the sorted cue order. The gate stayed at two documents. No parameter was added. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.85 — 2026-12-05
 

@@ -81,7 +81,7 @@ pub fn run(dir: &Path) -> Result<()> {
     if !read.contains("PASS: the stream read held.") { bail!("stream read did not hold") }
     let reload = spawn(&exe, &root, "stream-reload")?;
     println!("{reload}");
-    if !reload.contains("before withdrawal rules or:left:2 by:right:2")
+    if !reload.contains("before withdrawal rules by:right:2 or:left:2")
         || !reload.contains("after withdrawal rules by:right:2")
         || !reload.contains("or cue false")
         || !reload.contains("PASS: the stream reload held.")
