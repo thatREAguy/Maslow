@@ -13,3 +13,5 @@ No license was incorrect. False refusals were 15 of 30 at each floor. They were 
 Acquisition was 347 documents in 9,252 microseconds. Reconstruction was 250 asks in 12,969 microseconds. Those times belong to this pilot only.
 
 Restart kept the withdrawn validator withdrawn. A discovery fact remained. The corrected license stayed missing.
+
+The retained relationship is the planted `world.rule`, not a rule chosen from the discovered set. Discovery precision and recall describe that synthetic set. Validator selection is scored against the supplied pattern. Choosing the planted rule from the 45 candidates was not tested. The inference count checks whether a license was granted. It does not check the words of every returned answer.

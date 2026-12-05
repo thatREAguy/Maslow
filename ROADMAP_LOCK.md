@@ -14,7 +14,7 @@ Programming a rule into Maslow is not Maslow learning a rule.
 | Cross-domain synthesis | Demonstrated inside the tested commands. Step 1 |
 | Generalized inference | A controlled demonstration. The rules were supplied |
 | Persistent rule acquisition | Measured in v0.10.37. A supplied document, not an induced rule |
-| Evidence-based rule induction | `mklb` v0.10.67 ran on the training machine. Discovery precision 0.40, recall 1.00. Selection 10/10 on the planted pattern. False refusals 15 of 30 at each floor. Neural opens 0. Not autonomous learning |
+| Evidence-based rule induction | `mklb` v0.10.67 ran on the training machine. Discovery precision 0.40, recall 1.00. Selection 10/10 against the supplied pattern. The planted rule was not chosen from the candidates. False refusals 15 of 30 at each floor. Neural opens 0. Not autonomous learning |
 | Integrated adaptive learning | `balance` v0.10.60 compares 70,235 and 103,259 on one balanced lesson. Not yet run on the training machine. Not a completed unification |
 | Cross-domain scale past 10,000 facts | Later. Not this target |
 | INT4 deployment | Later. Not this target |
