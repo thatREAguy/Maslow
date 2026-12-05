@@ -162,7 +162,7 @@ Please cite this repository if you use it. Metadata is in [CITATION.cff](CITATIO
   year   = {2026},
   url    = {https://github.com/thatREAguy/Maslow},
   license = {Apache-2.0},
-  version = {0.10.57}
+  version = {0.10.70}
 }
 ```
 
