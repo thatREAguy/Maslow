@@ -46,7 +46,7 @@ In the v0.10.42 training-machine `close` run, the leading reader mapped `quartz 
 
 In the v0.10.43 training-machine `outside` run, sixteen unfamiliar sentences produced fourteen proposals. None of those proposals used the file vocabulary. They stayed unverified and were not witnesses. See `SCOPE_v0.10.43.md`.
 
-Source: Maslow v0.10.67 ([https://github.com/thatREAguy/Maslow](https://github.com/thatREAguy/Maslow)), alongside reported experimental results. v0.10.67 `mklb` has not been run on the training machine. The v0.10.66 configuration is frozen. Five seeded relationships are measured. Source marks do not govern admission.
+Source: Maslow v0.10.67 ([https://github.com/thatREAguy/Maslow](https://github.com/thatREAguy/Maslow)), alongside reported experimental results. On the training machine five seeded relationships had discovery precision 0.40 and recall 1.00. False refusals were 15 of 30 at each floor. Neural opens 0.
 
 Maslow is a public research project in Rust: a neuro-symbolic architecture implemented with Hugging Face Candle. A small language model interprets unfamiliar wording, and validated knowledge is retained in a structural fact ledger so later recall does not re-run the network. New facts can be entered and retrieved without fine-tuning the reader, which is continual learning without retraining, and that is how the project aims to reduce inference cost once knowledge has been checked. The implemented networks run on CPU, and the current-results figures were measured on consumer hardware with low RAM. When evidence conflicts or a fact is missing, Maslow refuses instead of guessing. Weights are trained from scratch in this repository; they are not derived from a pretrained model. The code is licensed under the [Apache License, Version 2.0](LICENSE). The weights will be released under the same license. None are published yet, because language training is in progress.
 
@@ -128,7 +128,7 @@ Details are in [MODEL_CARD.md](MODEL_CARD.md). `ARCHITECTURE.md` and `NEXT_PHASE
 
 ## Project status
 
-The locked research tip is **v0.10.67**. `mklb` has not been run on the training machine. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.67.md`. The v0.9.4.7 reader stays in service. No candidate has been promoted. The v0.10.1 deployment targets are not achieved.
+The locked research tip is **v0.10.67**. `mklb` has been run on the training machine. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.67.md`. The v0.9.4.7 reader stays in service. No candidate has been promoted. The v0.10.1 deployment targets are not achieved.
 
 Language training is in progress. Model weights, checkpoints, and runtime experience or structure files are not committed.
 

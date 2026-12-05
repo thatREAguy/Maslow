@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.67 — 2026-12-05
 
-`mklb` freezes the v0.10.66 configuration and runs five seeded relationships. The training machine has not run it. The dawn/hot example is not reused. Discovery precision counts a shared extra atom as a false rule. Validator selection is scored against the planted held-out entities. Each threshold is scored on the entity. A floor of one remains a measurement. Source marks do not govern admission. Restart keeps a withdrawn validator withdrawn. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`mklb` freezes the v0.10.66 configuration. On the training machine five seeded relationships found every planted rule and also emitted the shared distractor atom: precision 0.40, recall 1.00. Validator selection was 10/10 on the planted pattern. Incorrect licenses were 0. False refusals were 15 of 30 at each floor, for different reasons. One opposing witness is refused by recall. Two opposing witnesses blank the other entities. Acquisition was 347 documents in 9,252 microseconds. Reconstruction was 250 asks in 12,969 microseconds. Restart kept the correction. Neural opens 0. Source marks do not govern admission. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.66 — 2026-12-05
 

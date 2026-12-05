@@ -1,15 +1,15 @@
 # Maslow v0.10.67 — MKLB pilot
 
-**Status:** implemented. The training machine has not pasted this run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+**Status:** run on the training machine. The protocol held. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
 
-v0.10.66 is the frozen reference. This pilot does not change the search, the validator rule, or the live threshold of two. It does not reuse the dawn/hot, frost/shut, market/open relationship. Source marks do not govern admission. A floor of one only changes counterexample screening.
+v0.10.66 stayed frozen. The dawn/hot relationship was not reused. Source marks did not govern admission. Neural opens 0. Forwards 0.
 
-Five seeds draw new atoms. Some seeds add an extra atom that every discovery holder shares. Some add a second pattern. The gold rules are the planted patterns, not every atom the holders happen to share. Recall is planted rules that were found. Precision is found rules that were planted. A shared extra atom is a false discovery.
+Five seeds. Discovery found 18 of 18 planted rules and also emitted 27 rules that were not planted. Precision 0.40. Recall 1.00. The extra rules are the shared distractor atom. Seeds without that atom were 3/3. Seeds with it were 3/12 or 6/15.
 
-Validators are the held-out entities that carry the whole pattern. Queries, partials, and a contradicting entity are not validators. Selection accuracy is the overlap with that planted set.
+Validator selection was 10/10. The planted validators were exactly the held-out entities that carry the whole pattern. Queries and the contradicting entity were not selected. That is the frozen criterion, not a harder selection task.
 
-Each floor is scored against the entity, not against the whole rule. A license is incorrect when that entity's own opposing witnesses already meet the floor. A refusal is false when they do not. One opposing witness can still be refused by recall before the floor is consulted. Two opposing witnesses on one held-out entity can blank the other entities. Those show up as false refusals. The pilot does not retune either one.
+No license was incorrect. False refusals were 15 of 30 at each floor. They were not the same 15. With one opposing witness, floor 1 refused the other entities as well, and floor 2 still refused the opposed entity because recall refused it before the floor was consulted. With two opposing witnesses, floor 2 refused the entities that had fewer than two. A contradiction on one entity blanks the rule for the others. The pilot did not retune that.
 
-The ledger is saved, loaded, corrected, and loaded again. The last correction is a withdrawn validator. Restart keeps the license missing and keeps a discovery fact.
+Acquisition was 347 documents in 9,252 microseconds. Reconstruction was 250 asks in 12,969 microseconds. Those times belong to this pilot only.
 
-Acquisition is the documents admitted before the timed questions. Reconstruction is 50 asks of one licensed question. The times are for this pilot only. The reader is not opened.
+Restart kept the withdrawn validator withdrawn. A discovery fact remained. The corrected license stayed missing.
