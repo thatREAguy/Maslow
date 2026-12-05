@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.83 — 2026-12-05
+
+`need` freezes the v0.10.82 extension and does not weaken it. The extension, the neural entity, and the extension-then-neural hybrid are scored on the same sentences. The score file is read after admission. Two documents for a different noun with the same context and outcome can admit the wrong reading. One document, a contradiction, and an unrelated pair are refused. The ungated hybrid is a separate file and is not the ledger. The hybrid does not override the extension. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.82 — 2026-12-05
 
 `repeat` was run on the training machine. The score was read after admission. Three facts with two agreeing documents were admitted. One document, one contradiction, and one unrelated pair were refused. The trailing-word extension scored the entity 6/6. The neural entity scored 3/6 and was not above the extension. The reload reconstructed the three facts twice, withdrew one witness, kept the other two, and restored the withdrawn fact with the checkpoint closed. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.
