@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.73 — 2026-12-05
+
+`order` trains four side files from the locked checkpoint for 24 steps on seeds 7, 11, and 13. The reference repeats the v0.10.72 lesson. The polarity arm may change only the operation query. The varied arm trains the word pool on two new orders. The combined arm trains that pool and then the operation query with the content weights frozen. The positional baseline scores full 0/12 on the clear set and full 4/4 on the old frame. Beating a full score of zero is not role mastery. The training machine has not run it. No parameter is added. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.72 — 2026-12-05
 
 `slice` was run on the training machine. The proposal was a pointer slice. The closed-class reading was not stored. A word-pooled side file scored explicit entity 8/8, context 8/8, relation 5/8, outcome 4/8, and full 3/8. Negation was 2/4. Always predicting `is` scores 4/8 on relation, so the pool was one above that line. The byte-level `not` control scored relation 6/8 and negation 4/4, and its entity score was 4/8. Implicit relation stayed empty on 4/4. The bound sentence missed its relation. External evidence stood without the reader, and no neural proposal was stored. Both side files stayed at 70,235 parameters. The leading checkpoint was not written. The pre-registered floors were met. This is not a promotion. This is not autonomous learning. This is not a 99.4% result.

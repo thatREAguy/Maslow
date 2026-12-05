@@ -549,6 +549,15 @@ impl TypedTransformer {
         Ok((base + (extra * 3.0)?)?)
     }
 
+    fn loss_operation_column(&self, sentences: &[&str], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?.detach();
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let operation = role_q.narrow(0, 0, 1)?;
+        let weights = anchored_role_weights(&hidden, &ids, &operation, &lengths)?;
+        pointer_cue(&weights, cues)
+    }
+
     fn point_anchored(&self, sentence: &str) -> candle_core::Result<FieldPoint> {
         let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
         let hidden = self.backbone(&ids)?;
@@ -1018,7 +1027,8 @@ fn anchored_role_weights(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, l
     let pooled = reduce.matmul(hidden)?;
     let keep = Tensor::from_vec(keep, (batch, 1, seq), device)?;
     let flat = pooled.reshape((batch * seq, dim))?.contiguous()?;
-    let scores = flat.matmul(&role_q.t()?.contiguous()?)?.reshape((batch, seq, 5))?.transpose(1, 2)?.contiguous()?;
+    let roles = role_q.dim(0)?;
+    let scores = flat.matmul(&role_q.t()?.contiguous()?)?.reshape((batch, seq, roles))?.transpose(1, 2)?.contiguous()?;
     let scores = (scores / (dim as f64).sqrt())?;
     let scores = scores.broadcast_add(&pad_mask(lengths, seq, device)?)?;
     let scores = scores.broadcast_add(&keep)?;
@@ -1061,6 +1071,14 @@ fn pointer_nll(weights: &Tensor, spans: &[[(usize, usize); 3]]) -> candle_core::
         Some(loss) => Ok(loss),
         None => Tensor::zeros((), weights.dtype(), weights.device()),
     }
+}
+
+fn same_values(left: &Tensor, right: &Tensor) -> candle_core::Result<bool> {
+    if left.dims() != right.dims() {
+        return Ok(false);
+    }
+    let flat = |tensor: &Tensor| tensor.reshape((tensor.elem_count(),))?.to_vec1::<f32>();
+    Ok(flat(left)? == flat(right)?)
 }
 
 fn word_text(row: &[u32], start: usize, end: usize) -> String {
@@ -1457,6 +1475,7 @@ pub fn warm_operation(source: &Path, dest: &Path, steps: u32) -> Result<SideNote
     train_side(source, dest, &[], steps, 32, true, false)
 }
 
+#[derive(Clone)]
 pub struct SpanRow {
     pub sentence: String,
     pub entity: String,
@@ -1551,6 +1570,58 @@ pub fn train_anchored(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) 
 
 pub fn train_not_focus(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
     train_side_rows(source, dest, rows, steps, "not")
+}
+
+pub fn train_operation_column(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rows.is_empty() {
+        anyhow::bail!("the operation column needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the operation column reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let role_before = model.read_tensor("role_q").map_err(|error| anyhow::anyhow!("{error}"))?;
+    let frozen_rows = role_before.narrow(0, 1, 4).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let names = model.tensor_names();
+    let mut frozen = Vec::new();
+    for name in &names {
+        if name == "role_q" {
+            continue;
+        }
+        frozen.push((name.clone(), model.read_tensor(name).map_err(|error| anyhow::anyhow!("{error}"))?));
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, _, cues) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_operation_column(&sentences, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let current = model.read_tensor("role_q").map_err(|error| anyhow::anyhow!("{error}"))?;
+        let operation = current.narrow(0, 0, 1).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let restored = Tensor::cat(&[&operation, &frozen_rows], 0).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.write_tensor("role_q", &restored).map_err(|error| anyhow::anyhow!("{error}"))?;
+        for (name, value) in &frozen {
+            model.write_tensor(name, value).map_err(|error| anyhow::anyhow!("{error}"))?;
+        }
+    }
+    drop(opt);
+    let role_after = model.read_tensor("role_q").map_err(|error| anyhow::anyhow!("{error}"))?;
+    if !same_values(&role_after.narrow(0, 1, 4).map_err(|error| anyhow::anyhow!("{error}"))?, &frozen_rows).map_err(|error| anyhow::anyhow!("{error}"))? {
+        anyhow::bail!("the content queries moved");
+    }
+    for (name, value) in &frozen {
+        let now = model.read_tensor(name).map_err(|error| anyhow::anyhow!("{error}"))?;
+        if !same_values(&now, value).map_err(|error| anyhow::anyhow!("{error}"))? {
+            anyhow::bail!("the frozen tensor {name} moved");
+        }
+    }
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
 }
 
 /// The student matches the widened pointer. It does not receive the span labels.

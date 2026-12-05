@@ -53,6 +53,7 @@ pub mod apart;
 pub mod carry;
 pub mod expose;
 pub mod slice;
+pub mod order;
 pub mod meta;
 pub mod select;
 pub mod bridge;
