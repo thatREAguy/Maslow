@@ -532,6 +532,35 @@ impl TypedTransformer {
         Ok((pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?)
     }
 
+    fn loss_anchored(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights(&hidden, &ids, role_q, &lengths)?;
+        Ok((pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?)
+    }
+
+    fn loss_not_focus(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let base = (pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?;
+        let extra = pointer_cue_word(&weights, cues, sentences, "not")?;
+        Ok((base + (extra * 3.0)?)?)
+    }
+
+    fn point_anchored(&self, sentence: &str) -> candle_core::Result<FieldPoint> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights(&hidden, &ids, role_q, &lengths)?.squeeze(0)?.to_vec2::<f32>()?;
+        let len = lengths[0];
+        let word = |row: usize| top_word(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len).0;
+        let operation = word(0);
+        let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
+        Ok(FieldPoint { entity: word(1), context: word(3), relation, outcome: word(4), operation })
+    }
+
     fn loss_match(&self, sentences: &[&str], teacher: &Tensor) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
@@ -960,6 +989,42 @@ fn role_weights(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], apart: bool
     Tensor::cat(&[&op_weights, &mixed.narrow(1, 1, 4)?], 1)
 }
 
+fn anchored_role_weights(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+    let (batch, seq, dim) = hidden.dims3()?;
+    let ids = token_ids.to_vec2::<u32>()?;
+    let mut reduce = vec![0.0f32; batch * seq * seq];
+    let mut keep = vec![f32::NEG_INFINITY; batch * seq];
+    for (row, len) in lengths.iter().enumerate() {
+        let mut cursor = 0usize;
+        let limit = (*len).min(seq);
+        while cursor < limit {
+            if ids[row][cursor] == b' ' as u32 {
+                cursor += 1;
+                continue;
+            }
+            let start = cursor;
+            while cursor < limit && ids[row][cursor] != b' ' as u32 {
+                cursor += 1;
+            }
+            let width = (cursor - start) as f32;
+            keep[row * seq + start] = 0.0;
+            for pos in start..cursor {
+                reduce[(row * seq + start) * seq + pos] = 1.0 / width;
+            }
+        }
+    }
+    let device = hidden.device();
+    let reduce = Tensor::from_vec(reduce, (batch, seq, seq), device)?;
+    let pooled = reduce.matmul(hidden)?;
+    let keep = Tensor::from_vec(keep, (batch, 1, seq), device)?;
+    let flat = pooled.reshape((batch * seq, dim))?.contiguous()?;
+    let scores = flat.matmul(&role_q.t()?.contiguous()?)?.reshape((batch, seq, 5))?.transpose(1, 2)?.contiguous()?;
+    let scores = (scores / (dim as f64).sqrt())?;
+    let scores = scores.broadcast_add(&pad_mask(lengths, seq, device)?)?;
+    let scores = scores.broadcast_add(&keep)?;
+    ops::softmax(&scores, D::Minus1)
+}
+
 fn pointer_nll(weights: &Tensor, spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
     let (batch, _, seq) = weights.dims3()?;
     let mut total: Option<Tensor> = None;
@@ -1012,6 +1077,40 @@ fn pointer_cue(weights: &Tensor, cues: &[Vec<(usize, usize)>]) -> candle_core::R
         let mut marked = false;
         for (start, end) in spans {
             if *end > *start && *end <= seq {
+                for col in *start..*end {
+                    mask[row * seq + col] = 1.0;
+                }
+                marked = true;
+            }
+        }
+        if marked {
+            valid[row] = 1.0;
+            count += 1.0;
+        }
+    }
+    if count == 0.0 {
+        return Tensor::zeros((), weights.dtype(), weights.device());
+    }
+    let device = weights.device();
+    let mask = Tensor::from_vec(mask, (batch, seq), device)?;
+    let valid = Tensor::from_vec(valid, (batch, 1), device)?;
+    let role_weights = weights.narrow(1, 0, 1)?.squeeze(1)?;
+    let mass = role_weights.mul(&mask)?.sum_keepdim(D::Minus1)?;
+    let nll = mass.affine(1.0, 1e-8)?.log()?.neg()?.broadcast_mul(&valid)?;
+    nll.sum_all()? / count
+}
+
+fn pointer_cue_word(weights: &Tensor, cues: &[Vec<(usize, usize)>], sentences: &[&str], word: &str) -> candle_core::Result<Tensor> {
+    let (batch, _, seq) = weights.dims3()?;
+    let mut mask = vec![0.0f32; batch * seq];
+    let mut valid = vec![0.0f32; batch];
+    let mut count = 0.0f64;
+    for row in 0..batch {
+        let Some(sentence) = sentences.get(row) else { continue };
+        let spans = cues.get(row).map(Vec::as_slice).unwrap_or(&[]);
+        let mut marked = false;
+        for (start, end) in spans {
+            if *end > *start && *end <= seq && *end <= sentence.len() && &sentence[*start..*end] == word {
                 for col in *start..*end {
                     mask[row * seq + col] = 1.0;
                 }
@@ -1187,6 +1286,11 @@ impl LocalModel {
     /// Neither reading is written.
     pub fn point_split(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
         self.model.point_split(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    /// One forward. Each word is one position. The locked weights are not written.
+    pub fn point_anchored(&self, sentence: &str) -> Result<FieldPoint> {
+        self.model.point_anchored(sentence).map_err(|error| anyhow::anyhow!("{error}"))
     }
 }
 
@@ -1410,6 +1514,43 @@ pub fn train_balanced(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32, 
     model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
     let after = std::fs::read(source)?;
     Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+fn train_side_rows(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32, kind: &str) -> Result<SideNote> {
+    if source == dest || rows.is_empty() {
+        anyhow::bail!("the side lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the side reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, cues) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = match kind {
+            "anchored" => model.loss_anchored(&sentences, &spans, &cues),
+            "not" => model.loss_not_focus(&sentences, &spans, &cues),
+            _ => anyhow::bail!("unknown side lesson"),
+        }.map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+pub fn train_anchored(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    train_side_rows(source, dest, rows, steps, "anchored")
+}
+
+pub fn train_not_focus(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    train_side_rows(source, dest, rows, steps, "not")
 }
 
 /// The student matches the widened pointer. It does not receive the span labels.

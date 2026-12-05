@@ -55,7 +55,7 @@ pub use typed::field_confidence;
 pub use typed::train_side;
 pub use typed::trained_sentences;
 pub use typed::warm_operation;
-pub use typed::{distill_balanced, split_balanced, train_balanced, SpanRow, WIDE_PARAMETERS};
+pub use typed::{distill_balanced, split_balanced, train_anchored, train_balanced, train_not_focus, FieldPoint, SpanRow, WIDE_PARAMETERS};
 pub use typed::read_side;
 pub use typed::operation_cue;
 pub use typed::forced_operation;

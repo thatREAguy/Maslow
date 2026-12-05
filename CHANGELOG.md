@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.72 — 2026-12-05
+
+`slice` locks five acquisition routes. The proposal is a pointer slice, not the closed-class reading. One side file pools words before the role pointers. A second side file keeps byte attention and weights the token `not`. Polarity stays silent when no polarity token is present. Training spans come from the lesson file, a rejected proposal is not a target, and the score is not an admission gate. Both side files stay at 70,235 parameters. The leading checkpoint is not written. The pool file clears only if negation, relation, and outcome all beat the v0.10.71 line. The training machine has not run it. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.71 — 2026-12-05
 
 `expose` was run on the training machine. A 70,235-parameter side file trained for 24 steps. The leading checkpoint was not written. Side mean explicit fields were entity 7/8, context 8/8, relation 4/8, outcome 3/8, and full 2/8. Always predicting `is` also scores 4/8 on that relation. Negation was 1/4. The byte-sum relation was 1/8. Implicit relation stayed empty on 4/4. The bound sentence was not complete, external evidence stood without the reader, and no neural proposal was stored. The canonical grammar count is 9,585 after fill, sound, and the four added contexts. An unsupported proposal that contradicts another unsupported proposal is still not a witness. This is not polarity. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
