@@ -114,7 +114,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn search(session: &Session) -> Vec<(String, String)> {
+pub(crate) fn search(session: &Session) -> Vec<(String, String)> {
     let owned = supported(session);
     let mut by_entity: BTreeMap<String, BTreeSet<Atom>> = BTreeMap::new();
     for (entity, atom) in &owned {
@@ -152,7 +152,7 @@ fn search(session: &Session) -> Vec<(String, String)> {
     found
 }
 
-fn commit(session: &mut Session, rule: &(String, String)) -> Result<(String, String, Vec<String>)> {
+pub(crate) fn commit(session: &mut Session, rule: &(String, String)) -> Result<(String, String, Vec<String>)> {
     let claim = BoundClaim { entity: "kept".into(), context: rule.0.clone(), relation: "rule".into(), outcome: rule.1.clone() };
     let body = format!("when {}\nthen {}\n", rule.0, rule.1);
     let seal_body = format!("when {}\nthen {}\nseal\n", rule.0, rule.1);
@@ -233,7 +233,7 @@ fn show_rules(found: &[(String, String)]) -> String {
     found.iter().map(|(when, then)| format!("{when} -> {then}")).collect::<Vec<_>>().join(", ")
 }
 
-fn admit_dir(dir: &Path, session: &mut Session) -> Result<Vec<(PathBuf, String)>> {
+pub(crate) fn admit_dir(dir: &Path, session: &mut Session) -> Result<Vec<(PathBuf, String)>> {
     let mut admitted = Vec::new();
     let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)?.map(|entry| entry.map(|entry| entry.path())).collect::<std::io::Result<_>>()?;
     paths.sort();
@@ -257,7 +257,7 @@ fn load_lines(path: &Path) -> Result<Vec<String>> {
     Ok(lines)
 }
 
-fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;

@@ -42,6 +42,7 @@ pub mod assist;
 pub mod warm;
 pub mod balance;
 pub mod form;
+pub mod lookup;
 pub mod meta;
 pub mod select;
 pub mod bridge;

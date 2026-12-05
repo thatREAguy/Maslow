@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.62 — 2026-12-05
+
+`lookup` sends the retained `form` rule through `ask`. The training machine has not run it. `what is n1010 at market` and the assertion both return `licensed`, with no weights loaded and no stored sentence. One side of the pair stays missing. A frequent stored atom is not licensed. Withdrawing one rule witness returns the question to missing. Restart does not search. The reader is not opened. The search procedure is still programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.61 — 2026-12-05
 
 `form` commits one induced relation and then stops searching. On the training machine the search ran once and committed `is:dawn:hot+is:frost:shut -> is:market:open` with two witnesses. `n1010` arrived afterward and was licensed `n1010 is open at market`. That sentence was not stored. Frequency and a single antecedent were not licensed. Withdrawing one antecedent witness, or one rule witness, stopped the license. Restart fired the retained rule and did not search. Neural opens 0. Forwards 0. The search procedure is programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.

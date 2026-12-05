@@ -206,6 +206,9 @@ impl Session {
             return Some(found);
         }
         if let Some(found) = recall(&self.ledger, sentence) {
+            if let Some(licensed) = rule_answer(&self.ledger, sentence, found.decision) {
+                return Some(licensed);
+            }
             return Some(found);
         }
         if let Some(found) = relation_query(&self.ledger, sentence) {
@@ -978,6 +981,88 @@ fn loose_query(ledger: &Ledger, sentence: &str) -> Option<Structural> {
 /// A sentence the grammar can read against the seeded ledger. `None` means no weights were touched.
 pub fn structural_recall(sentence: &str) -> Option<Structural> {
     recall(&seed_ledger(), sentence)
+}
+
+/// A retained rule can answer a missing question. The answer is not written into the ledger.
+fn rule_answer(ledger: &Ledger, sentence: &str, decision: &str) -> Option<Structural> {
+    if decision != "missing" && decision != "recognized" {
+        return None;
+    }
+    let lines = licensed_lines(ledger);
+    if lines.is_empty() {
+        return None;
+    }
+    let sentence = sentence.split_whitespace().collect::<Vec<_>>().join(" ");
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    let picked: Vec<String> = match (decision, words.as_slice()) {
+        ("missing", ["what", "is", entity, "at", context]) => lines
+            .iter()
+            .filter(|(line, then)| line.starts_with(&format!("{entity} ")) && then.context == *context)
+            .map(|(line, _)| line.clone())
+            .collect(),
+        ("missing", ["what", "is", entity]) => lines
+            .iter()
+            .filter(|(line, then)| line.starts_with(&format!("{entity} ")) && then.context.is_empty())
+            .map(|(line, _)| line.clone())
+            .collect(),
+        ("recognized", _) => lines.into_iter().filter(|(line, _)| line == &sentence).map(|(line, _)| line).collect(),
+        _ => return None,
+    };
+    if picked.len() != 1 {
+        return None;
+    }
+    Some(Structural { decision: "licensed", surface: picked[0].clone(), conflict: String::new(), weights_loaded: false })
+}
+
+#[derive(Clone)]
+struct Clause {
+    relation: String,
+    context: String,
+    outcome: String,
+}
+
+fn licensed_lines(ledger: &Ledger) -> Vec<(String, Clause)> {
+    let entities: BTreeSet<&str> = ledger.records.iter().filter(|record| record.relation != "rule").map(|record| record.entity.as_str()).collect();
+    let mut lines = Vec::new();
+    for record in &ledger.records {
+        if record.relation != "rule" || live_files(record) < 2 {
+            continue;
+        }
+        let when: Vec<Clause> = record.context.split('+').filter_map(decode_clause).collect();
+        let Some(then) = decode_clause(&record.outcome) else { continue };
+        if when.len() < 2 {
+            continue;
+        }
+        for entity in &entities {
+            if when.iter().all(|clause| clause_held(ledger, entity, clause)) && !clause_held(ledger, entity, &then) {
+                lines.push((speak_clause(entity, &then), then.clone()));
+            }
+        }
+    }
+    lines.sort_by(|left, right| left.0.cmp(&right.0));
+    lines.dedup_by(|left, right| left.0 == right.0);
+    lines
+}
+
+fn clause_held(ledger: &Ledger, entity: &str, clause: &Clause) -> bool {
+    let Some(index) = ledger.by_identity.get(&format!("{entity}|{}|{}|{}", clause.context, clause.relation, clause.outcome)) else {
+        return false;
+    };
+    live_files(&ledger.records[*index]) >= 2
+}
+
+fn decode_clause(key: &str) -> Option<Clause> {
+    let mut parts = key.split(':');
+    Some(Clause { relation: parts.next()?.to_string(), context: parts.next()?.to_string(), outcome: parts.next()?.to_string() })
+}
+
+fn speak_clause(entity: &str, clause: &Clause) -> String {
+    let core = match clause.relation.as_str() {
+        "is" => format!("{entity} is {}", clause.outcome),
+        "is not" => format!("{entity} is not {}", clause.outcome),
+        _ => format!("{entity} {} {}", clause.relation, clause.outcome),
+    };
+    if clause.context.is_empty() { core } else { format!("{core} at {}", clause.context) }
 }
 
 fn recall(ledger: &Ledger, sentence: &str) -> Option<Structural> {
@@ -2073,6 +2158,32 @@ mod tests {
         let novel = serve(&LibrarianBrain, "what is oak at market", &ledger, &mut residual);
         assert_eq!(novel.decision, Decision::Missing);
         assert!(!novel.weights_loaded);
+    }
+
+    #[test]
+    fn ask_returns_a_licensed_sentence_without_storing_it() {
+        let mut session = Session::blank();
+        assert!(session.note_external(b"n1010 is hot at dawn\n").is_some());
+        assert!(session.note_external(b"n1010 is hot at dawn\nwitness\n").is_some());
+        assert!(session.note_external(b"n1010 is shut at frost\n").is_some());
+        assert!(session.note_external(b"n1010 is shut at frost\nwitness\n").is_some());
+        let claim = BoundClaim { entity: "kept".into(), context: "is:dawn:hot+is:frost:shut".into(), relation: "rule".into(), outcome: "is:market:open".into() };
+        assert!(session.note_bound(b"when is:dawn:hot+is:frost:shut\nthen is:market:open\n", &[claim]).is_some());
+        assert_eq!(session.ask("what is n1010 at market").unwrap().decision, "missing");
+        let claim = BoundClaim { entity: "kept".into(), context: "is:dawn:hot+is:frost:shut".into(), relation: "rule".into(), outcome: "is:market:open".into() };
+        assert!(session.note_bound(b"when is:dawn:hot+is:frost:shut\nthen is:market:open\nseal\n", &[claim]).is_some());
+        let records = session.record_count();
+        let asked = session.ask("what is n1010 at market").unwrap();
+        assert_eq!(asked.decision, "licensed");
+        assert_eq!(asked.surface, "n1010 is open at market");
+        assert!(!asked.weights_loaded);
+        let said = session.ask("n1010 is open at market").unwrap();
+        assert_eq!(said.decision, "licensed");
+        assert_eq!(said.surface, "n1010 is open at market");
+        assert!(!said.weights_loaded);
+        assert_eq!(session.record_count(), records);
+        assert_eq!(session.live_witnesses("n1010", "market", "is", "open"), 0);
+        assert_eq!(session.ask("what is n1010 at dawn").unwrap().decision, "reconstructed");
     }
 
     #[test]
