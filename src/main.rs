@@ -899,6 +899,8 @@ fn main() -> anyhow::Result<()> {
         Some("carry") => maslow::carry::run(std::path::Path::new(".")),
         Some("carry-read") => maslow::carry::read(std::path::Path::new(".")),
         Some("carry-reload") => maslow::carry::reload(std::path::Path::new(".")),
+        Some("expose") => maslow::expose::run(std::path::Path::new(".")),
+        Some("expose-read") => maslow::expose::read(std::path::Path::new(".")),
         Some("meta") => maslow::meta::run(std::path::Path::new(".")),
         Some("sift") => maslow::select::run(std::path::Path::new(".")),
         Some("bridge") => maslow::bridge::run(std::path::Path::new(".")),

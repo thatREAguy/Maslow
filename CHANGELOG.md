@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.71 — 2026-12-05
+
+`expose` trains a 70,235-parameter side file for 24 steps on 12 assertions, 12 negations, and 12 implicit sentences. The leading checkpoint is not written. Fields are scored separately. An implicit sentence is not graded as if it contained `is`. Sum and mean agreement is not validation. The score file does not admit a fact. External evidence for one bound sentence stands without the reader, and no neural proposal is stored. The training machine has not run it. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.70 — 2026-12-05
 
 `carry` was run on the training machine. The parser admitted 0 of 8. The reader ran 16 forwards and matched 0 of 8 full sentences. The two pointers agreed twice, and neither agreement was the original fields, so nothing was carried. Restart retained 0. Neural necessary was false. Neural sufficient was false. The checkpoint was not written. Step 4 is not completed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.

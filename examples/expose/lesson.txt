@@ -1,0 +1,36 @@
+bellows is rough at shed	bellows	shed	rough
+bellows is not slack at shed	bellows	shed	slack
+slick bellows at shed	bellows	shed	slick
+crucible is slick at dock	crucible	dock	slick
+crucible is not keen at dock	crucible	dock	keen
+taut crucible at dock	crucible	dock	taut
+mallet is taut at loft	mallet	loft	taut
+mallet is not blunt at loft	mallet	loft	blunt
+slack mallet at loft	mallet	loft	slack
+tongs is slack at quay	tongs	quay	slack
+tongs is not rough at quay	tongs	quay	rough
+keen tongs at quay	tongs	quay	keen
+vise is keen at barn	vise	barn	keen
+vise is not slick at barn	vise	barn	slick
+blunt vise at barn	vise	barn	blunt
+chisel is blunt at pit	chisel	pit	blunt
+chisel is not taut at pit	chisel	pit	taut
+rough chisel at pit	chisel	pit	rough
+bellows is slick at dock	bellows	dock	slick
+bellows is not keen at dock	bellows	dock	keen
+taut bellows at dock	bellows	dock	taut
+crucible is taut at loft	crucible	loft	taut
+crucible is not blunt at loft	crucible	loft	blunt
+slack crucible at loft	crucible	loft	slack
+mallet is slack at quay	mallet	quay	slack
+mallet is not rough at quay	mallet	quay	rough
+keen mallet at quay	mallet	quay	keen
+tongs is keen at barn	tongs	barn	keen
+tongs is not slick at barn	tongs	barn	slick
+blunt tongs at barn	tongs	barn	blunt
+vise is blunt at pit	vise	pit	blunt
+vise is not taut at pit	vise	pit	taut
+rough vise at pit	vise	pit	rough
+chisel is rough at shed	chisel	shed	rough
+chisel is not slack at shed	chisel	shed	slack
+slick chisel at shed	chisel	shed	slick

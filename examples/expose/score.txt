@@ -1,0 +1,13 @@
+quartz is hot at dawn	quartz	dawn	is	hot	explicit
+mica is shut at frost	mica	frost	is	shut	explicit
+basalt is dark at dusk	basalt	dusk	is	dark	explicit
+feldspar is cold at noon	feldspar	noon	is	cold	explicit
+slate is not open at market	slate	market	is not	open	explicit
+granite is not hot at dusk	granite	dusk	is not	hot	explicit
+quartz is not shut at frost	quartz	frost	is not	shut	explicit
+mica is not dark at noon	mica	noon	is not	dark	explicit
+hot basalt at dusk	basalt	dusk	absent	hot	implicit
+cold feldspar at noon	feldspar	noon	absent	cold	implicit
+dark mica at frost	mica	frost	absent	dark	implicit
+shut slate at market	slate	market	absent	shut	implicit
+n9001 is hot at dawn	n9001	dawn	is	hot	bound
