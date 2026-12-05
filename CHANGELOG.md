@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.82 — 2026-12-05
+
+`repeat` freezes the v0.10.81 route. The score file is read only after admission. Two agreeing documents can admit a fact. One document, a contradiction, and an unrelated pair cannot. No entity name is excluded by the matcher. A parser extension that drops a trailing word is scored and is not the route. Admitted facts are reconstructed twice after restart, one witness is withdrawn, and a different document restores that fact. The checkpoint stays closed on the reload. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.81 — 2026-12-05
 
 `whole` was run on the training machine. The entity was right on 3 of 6 and the neural four fields on 2 of 6. Flint and linen were complete and had no witness, so they were not admitted. Cedar's entity completed `cedar is damp at inlet`, which was admitted and reloaded with the checkpoint closed. Pebble was not admitted because the entity was `old`. The decoy was not admitted. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.
