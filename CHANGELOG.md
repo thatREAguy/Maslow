@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.77 — 2026-12-05
+
+`polar` keeps masked greedy assignment as the reference and scores polarity apart from it. The operation pointer is guarded by the sentence. A structural reading of `is` and `not` is reported beside it and is not a neural relation. The mixed lesson is the same length as the standard lesson and is scored with greedy and joint assignment. Six sentences add one content word, and six are conventional reorderings. A rejected proposal cannot be a training target. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.76 — 2026-12-05
 
 `bind` was run on the training machine. Greedy and joint assignment agreed on every clear sentence and raised full sentences from 6/12 or 7/12 to 8/12 or 9/12. Entity and context reached 12/12 because the leftover content word filled the duplicated pointer. Relation did not move, and it set the full count. Masked training without the readout mask scored full 0/12. Abstention removed every wrong entity and context assertion on the twelve and did not add a full sentence. The mixed lesson and the six sentences with no `at` stayed at full 0/6 or 1/6. The anchor rule remained at 12/12. No neural proposal was stored. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.

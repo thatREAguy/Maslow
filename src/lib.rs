@@ -57,6 +57,7 @@ pub mod order;
 pub mod roles;
 pub mod bound;
 pub mod bind;
+pub mod polar;
 pub mod meta;
 pub mod select;
 pub mod bridge;

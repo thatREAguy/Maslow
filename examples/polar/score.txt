@@ -1,0 +1,24 @@
+at marsh pebble is warm	pebble	marsh	is	warm	clear
+pebble at ridge is not pale	pebble	ridge	is not	pale	clear
+at ridge cedar is not pale	cedar	ridge	is not	pale	clear
+cedar at inlet is damp	cedar	inlet	is	damp	clear
+at inlet flint is damp	flint	inlet	is	damp	clear
+flint at grove is not bare	flint	grove	is not	bare	clear
+at grove amber is not bare	amber	grove	is not	bare	clear
+amber at cliff is mild	amber	cliff	is	mild	clear
+at cliff cobalt is mild	cobalt	cliff	is	mild	clear
+cobalt at heath is not sour	cobalt	heath	is not	sour	clear
+at heath linen is not sour	linen	heath	is not	sour	clear
+linen at marsh is warm	linen	marsh	is	warm	clear
+old pebble at ridge is pale	pebble	ridge	is	pale	extra
+red cedar at inlet is damp	cedar	inlet	is	damp	extra
+dry flint at grove is bare	flint	grove	is	bare	extra
+dark amber at cliff is mild	amber	cliff	is	mild	extra
+thin cobalt at heath is sour	cobalt	heath	is	sour	extra
+soft linen at marsh is warm	linen	marsh	is	warm	extra
+pebble is warm at marsh	pebble	marsh	is	warm	natural
+cedar is damp at inlet	cedar	inlet	is	damp	natural
+flint is not bare at grove	flint	grove	is not	bare	natural
+amber is not bare at grove	amber	grove	is not	bare	natural
+cobalt is sour at heath	cobalt	heath	is	sour	natural
+linen is not sour at heath	linen	heath	is not	sour	natural
