@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.64 — 2026-12-05
 
-`observe` validates the retained rule with held-out entities, not with a restated rule. The training machine has not run it. `n2001` and `n2002` license `n1010 is open at market`. The sentence is not stored. `at dawn n2001 is hot` adds no support. Two witnesses of `n1010 is cold at dawn` block the license. One does not. Withdrawing the discovery documents leaves the held-out entities and drops the license. Restart stays missing. The search procedure is still programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`observe` validates the retained rule with held-out entities, not with a restated rule. On the training machine `n2001` and `n2002` licensed `n1010 is open at market`. The sentence was not stored. `at dawn n2001 is hot` added no support. Two witnesses of `n1010 is cold at dawn` blocked the license. One did not. Withdrawing the discovery documents left the held-out entities and dropped the license. Restart stayed missing. Neural opens 0. Forwards 0. The search procedure is still programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.63 — 2026-12-05
 
