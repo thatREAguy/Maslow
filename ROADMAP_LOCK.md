@@ -14,12 +14,12 @@ Programming a rule into Maslow is not Maslow learning a rule.
 | Cross-domain synthesis | Demonstrated inside the tested commands. Step 1 |
 | Generalized inference | A controlled demonstration. The rules were supplied |
 | Persistent rule acquisition | Measured in v0.10.37. A supplied document, not an induced rule |
-| Evidence-based rule induction | `choose` v0.10.66 ran on the training machine. Four validators were selected from the ledger. Neural opens 0. Source independence remains false. The live opposing threshold stays at two. Not autonomous learning |
+| Evidence-based rule induction | `mklb` v0.10.67 freezes v0.10.66 and measures five seeded relationships. Not yet run on the training machine. Source marks do not govern admission. Not autonomous learning |
 | Integrated adaptive learning | `balance` v0.10.60 compares 70,235 and 103,259 on one balanced lesson. Not yet run on the training machine. Not a completed unification |
 | Cross-domain scale past 10,000 facts | Later. Not this target |
 | INT4 deployment | Later. Not this target |
 
-The foundation standing inconsistency remains open. One live witness can leave `standing` consistent. One contradictory witness is still not enough to block a license. A derived sentence is not a witness.
+The foundation standing inconsistency remains open. One live witness can leave `standing` consistent. One contradictory witness is still not enough to block a license at the live threshold. Source marks do not govern admission. A derived sentence is not a witness. v0.10.66 is the frozen structural reference. v0.10.67 measures it. It does not retune it.
 
 ## Order
 
@@ -27,7 +27,7 @@ The foundation standing inconsistency remains open. One live witness can leave `
 |---|---|---|
 | 1 | Cross-domain synthesis | Done within the experimental scope |
 | 2 | Persistent rule acquisition | Measured as `target`. A supplied document, not an induced rule |
-| 3 | Evidence-based rule induction | `choose` v0.10.66 ran on the training machine. Validators are selected. A floor of one was measured and not adopted. Neural opens 0. Not autonomous learning |
+| 3 | Evidence-based rule induction | `mklb` v0.10.67. The v0.10.66 configuration is frozen and measured on new relationships. Not yet run on the training machine. Not autonomous learning |
 | 4 | Unify neural acquisition and structural retention | `balance` v0.10.60. The v0.10.59 relation score was below a constant `is`. Width is compared and not promoted. Not yet run on the training machine |
 | 5 | Scale cumulative learning from 10 to 100 to 1,000 to 10,000 and above | Later |
 | 6 | Scarce activation and INT4 | Later |
