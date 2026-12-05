@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.75 — 2026-12-05
 
-`bound` trains a function-word mask, a content-role exclusivity constraint, and a lesson that moves the outcome, each alone and then together. The 48-step pool is the control. Each arm reports updates and wall-clock time. Seed 7 records the chosen word and its attention mass for every miss. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+`bound` was run on the training machine. The function-word mask raised full sentences from 3/12 to 6/12 or 7/12 on every seed. The remaining misses were two content pointers on one word. Exclusivity also beat the control, and it moved the loser onto `at` or `not`. Relocating the outcome lowered the clear sentences to 2/12 and reconstructed 2/6 of the outcome-first sentences. The combined arm did not beat the control. Wall-clock time stayed inside 560 ms to 891 ms at 48 updates. The anchor rule remained at 12/12. No neural proposal was stored. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.74 — 2026-12-05
 

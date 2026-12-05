@@ -1,21 +1,25 @@
 # Maslow v0.10.75 — Pointer constraints
 
-**Status:** implemented. The training machine has not pasted this run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+**Status:** run on the training machine. The protocol held. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning. Step 4 is not completed.
 
-`bound` keeps the twelve clear sentences and the 48-step word pool. The command is not `roles` and it is not `assign`. Three seeds only shuffle the lesson. No parameter is added. The leading checkpoint is not written.
+`bound` scored the twelve clear sentences. The command is not `roles` and it is not `assign`. Seeds 7, 11, and 13 only shuffled the lesson. The sample is twelve sentences. No parameter was added. The leading checkpoint was not written. Every arm used 48 updates. Wall-clock time was 560 ms to 891 ms. The seed changed the time more than the constraint did.
 
-The changes are trained separately before they are combined.
+The anchor rule scored full 12/12. The best side file scored full 7/12. `above anchor` is false.
 
-| Arm | What changes | What stays |
-|---|---|---|
-| Control | Nothing | The v0.10.74 pool, 48 updates |
-| Mask | Content pointers cannot land on `at`, `is`, or `not` | The same lesson and the operation pointer |
-| Exclusive | The three content pointers cannot select the same word | The same lesson, with function words still available |
-| Relocated | The lesson moves the outcome off the last word in half of its sentences | The unconstrained pointer |
-| Combined | Mask, exclusivity, and the relocated lesson | The parameter count |
+| Arm | Full, three seeds | Apart full | Beats the control |
+|---|---|---|---|
+| Control | 3, 3, 3 | 0, 0, 0 | |
+| Mask | 6, 7, 7 | 0, 0, 0 | 3 of 3 |
+| Exclusive | 5, 4, 5 | 0, 0, 0 | 3 of 3 |
+| Relocated | 2, 2, 2 | 2, 2, 2 | 0 of 3 |
+| Combined | 2, 2, 2 | 3, 3, 3 | 0 of 3 |
 
-The mask and the exclusivity rule are constraints on the existing pointers. They do not encode a grammar. Each arm prints its update count and its wall-clock time, because a constraint can add work inside an update. Seed 7 prints every clear-sentence miss with the chosen words and the attention mass on those words. The other seeds print the counts.
+The control repeated the v0.10.74 pool: entity 7/12, context 9/12, relation 8/12, outcome 12/12. Its misses were an entity on `at`, or both content pointers on one word.
 
-An arm beats the control only when its full-sentence count on the twelve is higher on that seed. The anchor rule still scores full 12/12, and beating it is a separate line. The six outcome-first sentences are scored and they are not the line.
+The mask is the gain. Context reached 12/12, 11/12, and 12/12. Entity reached 10/12 on every seed. Relation stayed at 8/12 or 9/12. Outcome stayed at 12/12. The two remaining misses on seed 7 were `marsh/marsh/warm` and `cliff/cliff/mild`: the function word was gone, and the two content pointers collapsed onto the context. The outcome-first sentences stayed at 0/6.
 
-A rejected proposal is not a target. The score does not admit a fact. Two external documents still make `n9001 is hot at dawn` consistent without the reader.
+Exclusivity also beat the control, and it beat it by less. Seed 7 still put the entity on `at` in four misses, and it put the outcome on `not` once. Forbidding a repeated word pushed the loser onto a function word. Outcome fell to 11/12.
+
+Moving the outcome in the lesson lowered the clear sentences to full 2/12. On the six outcome-first sentences the context and the relation were 6/6, because those cues did not move, and the outcome was 3/6. Full reconstructions there were 2/6. The role did not transfer.
+
+The combined arm scored the same full 2/12 as the relocated arm. The mask's gain did not survive that lesson. Mask plus exclusivity, without the relocated lesson, was not run. That cell is still open. No neural proposal was stored. Seven sentences against an anchor score of twelve is not role mastery. Nothing is promoted.
