@@ -14,7 +14,7 @@ Programming a rule into Maslow is not Maslow learning a rule.
 | Cross-domain synthesis | Demonstrated inside the tested commands. Step 1 |
 | Generalized inference | A controlled demonstration. The rules were supplied |
 | Persistent rule acquisition | Measured in v0.10.37. A supplied document, not an induced rule |
-| Evidence-based rule induction | `exact` v0.10.68 judges every discovered candidate without the expected rule. Not yet run on the training machine. Exact sentences are scored from a separate ground file. The v0.10.67 reference stays in place. Not autonomous learning |
+| Evidence-based rule induction | `exact` v0.10.68 ran on the training machine. Frozen reference held. 75 candidates, 15 admitted, 15/15 exact on the reference seeds and the same on unseen seeds. Neural opens 0. Not autonomous learning |
 | Integrated adaptive learning | `balance` v0.10.60 compares 70,235 and 103,259 on one balanced lesson. Not yet run on the training machine. Not a completed unification |
 | Cross-domain scale past 10,000 facts | Later. Not this target |
 | INT4 deployment | Later. Not this target |
@@ -27,7 +27,7 @@ The foundation standing inconsistency remains open. One live witness can leave `
 |---|---|---|
 | 1 | Cross-domain synthesis | Done within the experimental scope |
 | 2 | Persistent rule acquisition | Measured as `target`. A supplied document, not an induced rule |
-| 3 | Evidence-based rule induction | `exact` v0.10.68. Every candidate is judged. The expected rule is not supplied. Not yet run on the training machine. Not autonomous learning |
+| 3 | Evidence-based rule induction | `exact` v0.10.68 ran on the training machine. Every candidate was judged. Exact sentences were 15/15 on reference and unseen seeds. Neural opens 0. Not autonomous learning |
 | 4 | Unify neural acquisition and structural retention | `balance` v0.10.60. The v0.10.59 relation score was below a constant `is`. Width is compared and not promoted. Not yet run on the training machine |
 | 5 | Scale cumulative learning from 10 to 100 to 1,000 to 10,000 and above | Later |
 | 6 | Scarce activation and INT4 | Later |

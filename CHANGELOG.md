@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.68 — 2026-12-05
 
-`exact` judges every discovered candidate. The training machine has not run it. The expected rule is not supplied. Two held-out supporters can keep a candidate. A global opposition rejects it. An outside context does not. Exact sentences are scored from ground files opened after admission. The v0.10.67 five-seed reference has to remain unchanged. The outside context is a programmed distinction, not a discovered cause. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`exact` was run on the training machine. The frozen five-seed reference held: discovery 18/45, precision 0.40, recall 1.00, and 15 false refusals of 30 at each floor. Every discovered candidate was then judged without the expected rule. Reference seeds: 75 candidates, 15 admitted, 15 of 15 exact sentences. Unseen seeds: 75 candidates, 15 admitted, 15 of 15 exact sentences. Restart kept the last three. A global opposition rejected a candidate. An outside context did not. The outside context is a programmed distinction, not a discovered cause. Neural opens 0. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.67 — 2026-12-05
 
