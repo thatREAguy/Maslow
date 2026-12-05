@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.65 — 2026-12-05
 
-`screen` checks the validation entities and the contradicting held-out entities on every `ask`. The training machine has not run it. Withdrawing `n2001` drops the license while `n2002` and the discovery set remain. `n2003 is shut at market` blocks the license once it has two witnesses. One witness does not. Source independence remains false. The search procedure is still programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`screen` checks the validation entities and the contradicting held-out entities on every `ask`. On the training machine, withdrawing `n2001` dropped the license while `n2002` and the discovery set remained. `n2003 is shut at market` blocked the license once it had two witnesses. One witness did not. Restart stayed missing. Neural opens 0. Forwards 0. Source independence remains false. The search procedure is still programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.64 — 2026-12-05
 
