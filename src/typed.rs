@@ -98,6 +98,8 @@ pub const DEEP_PARAMETERS: usize = ROLE_PARAMS + 49_728;
 /// Hinge on pointer mass. No parameter is added.
 pub const SWAP_MARGIN: f64 = 0.2;
 pub const SWAP_MARGIN_WEIGHT: f64 = 0.5;
+/// Fixed context-logit bias on the word after at, in, or by. No parameter is added.
+pub const LOCATIVE_BIAS: f64 = 2.0;
 const TRAIN_COUNT: usize = 35;
 const HELD_OUT_COUNT: usize = 4;
 const NEURAL_REQUESTS: usize = TRAIN_COUNT + HELD_OUT_COUNT + 2;
@@ -635,6 +637,24 @@ impl TypedTransformer {
         Ok((loss + margin.affine(SWAP_MARGIN_WEIGHT, 0.0)?)?)
     }
 
+    fn loss_locative(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights_locative(&hidden, &ids, role_q, &lengths)?;
+        let mut loss = (pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?;
+        if weights.dim(1)? == 5 {
+            let entity = weights.narrow(1, 1, 1)?;
+            let context = weights.narrow(1, 3, 1)?;
+            let outcome = weights.narrow(1, 4, 1)?;
+            let overlap = ((entity.clone() * context.clone())?.sum_all()? + (entity * outcome.clone())?.sum_all()? + (context * outcome)?.sum_all()?)?;
+            let batch = weights.dim(0)? as f64;
+            loss = (loss + overlap.affine(1.0 / batch, 0.0)?)?;
+        }
+        let margin = pointer_swap_margin(&weights, spans, SWAP_MARGIN)?;
+        Ok((loss + margin.affine(SWAP_MARGIN_WEIGHT, 0.0)?)?)
+    }
+
     fn loss_avoid(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>], avoids: &[(usize, usize)]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
@@ -716,6 +736,32 @@ impl TypedTransformer {
         let hidden = self.backbone(&ids)?;
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
         let weights = anchored_role_weights_closed(&hidden, &ids, role_q, &lengths)?.squeeze(0)?.to_vec2::<f32>()?;
+        let len = lengths[0];
+        let operation_pick = top_word(sentence, weights.first().map(Vec::as_slice).unwrap_or(&[]), len);
+        let words = content_words(sentence, &weights, len, true, true);
+        let (chosen, abstain) = assign_content(&words, assign);
+        let relation = if operation_pick.0 == "not" { "is not".to_string() } else if operation_pick.0 == "is" { "is".to_string() } else { String::new() };
+        let [(entity, entity_mass), (context, context_mass), (outcome, outcome_mass)] = chosen;
+        Ok(BoundRead {
+            entity,
+            entity_mass,
+            context,
+            context_mass,
+            outcome,
+            outcome_mass,
+            relation,
+            operation: operation_pick.0,
+            entity_abstain: abstain[0],
+            context_abstain: abstain[1],
+            outcome_abstain: abstain[2],
+        })
+    }
+
+    fn point_assign_locative(&self, sentence: &str, assign: Assign) -> candle_core::Result<BoundRead> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights_locative(&hidden, &ids, role_q, &lengths)?.squeeze(0)?.to_vec2::<f32>()?;
         let len = lengths[0];
         let operation_pick = top_word(sentence, weights.first().map(Vec::as_slice).unwrap_or(&[]), len);
         let words = content_words(sentence, &weights, len, true, true);
@@ -1166,14 +1212,18 @@ fn role_weights(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], apart: bool
 }
 
 fn anchored_role_weights(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize], mask_function: bool) -> candle_core::Result<Tensor> {
-    anchored_role_weights_at(hidden, token_ids, role_q, lengths, mask_function, false)
+    anchored_role_weights_at(hidden, token_ids, role_q, lengths, mask_function, false, false)
 }
 
 fn anchored_role_weights_closed(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
-    anchored_role_weights_at(hidden, token_ids, role_q, lengths, true, true)
+    anchored_role_weights_at(hidden, token_ids, role_q, lengths, true, true, false)
 }
 
-fn anchored_role_weights_at(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize], mask_function: bool, closed: bool) -> candle_core::Result<Tensor> {
+fn anchored_role_weights_locative(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+    anchored_role_weights_at(hidden, token_ids, role_q, lengths, true, true, true)
+}
+
+fn anchored_role_weights_at(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize], mask_function: bool, closed: bool, locative: bool) -> candle_core::Result<Tensor> {
     let (batch, seq, dim) = hidden.dims3()?;
     let ids = token_ids.to_vec2::<u32>()?;
     let mut reduce = vec![0.0f32; batch * seq * seq];
@@ -1212,6 +1262,7 @@ fn anchored_role_weights_at(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor
         for (row, len) in lengths.iter().enumerate() {
             let mut cursor = 0usize;
             let limit = (*len).min(seq);
+            let mut previous_locative = false;
             while cursor < limit {
                 if ids[row][cursor] == b' ' as u32 {
                     cursor += 1;
@@ -1228,7 +1279,10 @@ fn anchored_role_weights_at(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor
                     for role in [1usize, 3, 4] {
                         block[(row * roles + role) * seq + start] = penalty;
                     }
+                } else if locative && previous_locative {
+                    block[(row * roles + 3) * seq + start] += LOCATIVE_BIAS as f32;
                 }
+                previous_locative = word == "at" || word == "in" || word == "by";
             }
         }
         scores.broadcast_add(&Tensor::from_vec(block, (batch, roles, seq), device)?)?
@@ -1609,6 +1663,10 @@ impl LocalModel {
 
     pub fn point_assign_closed(&self, sentence: &str, assign: Assign) -> Result<BoundRead> {
         self.model.point_assign_closed(sentence, assign).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    pub fn point_assign_locative(&self, sentence: &str, assign: Assign) -> Result<BoundRead> {
+        self.model.point_assign_locative(sentence, assign).map_err(|error| anyhow::anyhow!("{error}"))
     }
 }
 
@@ -2103,6 +2161,47 @@ pub fn train_staged(source: &Path, dest: &Path, canonical: &[SpanRow], later: &[
         let (owned, spans, cues) = span_batch(later, &mut cursor);
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_margin(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps: first_steps + later_steps, window: 32, source_unchanged: before == after })
+}
+
+/// The staged schedule, with the fixed locative bias on every forward. The source file is not written.
+pub fn train_locative(source: &Path, dest: &Path, canonical: &[SpanRow], later: &[SpanRow], first_steps: u32, later_steps: u32, later_rate: f64) -> Result<SideNote> {
+    if source == dest || canonical.is_empty() || later.is_empty() || first_steps == 0 || later_steps == 0 || later_rate <= 0.0 {
+        anyhow::bail!("the locative lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut locked = TypedTransformer::with_local(&Device::Cpu)?;
+    locked.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if locked.parameter_count() != ROLE_PARAMS {
+        anyhow::bail!("the locked reader has {} parameters, not {ROLE_PARAMS}", locked.parameter_count());
+    }
+    let mut model = TypedTransformer::with_deep(&Device::Cpu)?;
+    model.graft_from(&locked).map_err(|error| anyhow::anyhow!("{error}"))?;
+    drop(locked);
+    let parameters = model.parameter_count();
+    if parameters != DEEP_PARAMETERS {
+        anyhow::bail!("the deep reader has {parameters} parameters, not {DEEP_PARAMETERS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..first_steps {
+        let (owned, spans, cues) = span_batch(canonical, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_locative(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    let mut opt = model.optimizer(LEARNING_RATE * later_rate)?;
+    let mut cursor = 0usize;
+    for _ in 0..later_steps {
+        let (owned, spans, cues) = span_batch(later, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_locative(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
         model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     drop(opt);

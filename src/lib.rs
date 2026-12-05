@@ -73,6 +73,7 @@ pub mod space;
 pub mod nerve;
 pub mod depth;
 pub mod stage;
+pub mod anchor;
 pub mod meta;
 pub mod select;
 pub mod bridge;
