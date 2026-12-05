@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.63 — 2026-12-05
 
-`guard` puts validation, opposition and withdrawal on `ask`. The training machine has not run it. The rule witnesses are external files. A copied file is not a second witness. Source independence remains false. One opposing witness does not block an antecedent. Two do. The ledger saved for restart is the withdrawn rule, and the question stays missing. 200 structural lookups are timed. That timing is not a scaling result. The search procedure is still programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`guard` puts validation, opposition and withdrawal on `ask`. On the training machine the rule witnesses were external files. A copied file was not a second witness. Source independence remained false. One opposing witness did not block an antecedent. Two did. The ledger saved for restart was the withdrawn rule, and the question stayed missing. 200 structural lookups took 3824 microseconds on that ledger. That timing is not a scaling result. Neural opens 0. Forwards 0. The search procedure is still programmed. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.62 — 2026-12-05
 
