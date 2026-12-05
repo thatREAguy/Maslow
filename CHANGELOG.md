@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.78 — 2026-12-05
 
-`head` keeps the masked reader and asks for the head noun. The same proposition is trained with and without a modifier. One candidate adds the modifier's own span to the loss. A prenominal rule scores 12/12 on that construction and 0/6 when a trailing word splits the noun. Tying that rule is not a learned role. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+`head` was run on the training machine. The prenominal rule scored the head noun 12/12. The reference selected the adjective, 0/12. Modifier exposure reached 6/12 and cut the clear-set entity score from 12/12 to 6/12. The loss on the modifier span scored 5/12 and did not beat that exposure. No candidate beat the prenominal rule. A trailing word, where the rule abstains, reached entity 4/6 and neural-full 2/6. No neural proposal was stored. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.77 — 2026-12-05
 

@@ -1,18 +1,22 @@
 # Maslow v0.10.78 — The head noun
 
-**Status:** implemented. The training machine has not pasted this run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+**Status:** run on the training machine. The protocol held. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning. Step 4 is not completed.
 
-`head` defines the entity as the head noun. `old pebble is warm at marsh` and `pebble is warm at marsh` are the same proposition. `old` is not the entity. Four candidates each train for 48 updates on 36 sentences. No parameter is added. The leading checkpoint is not written.
+`head` scored twelve clear sentences, twelve prenominal heads, and six trailing distractors. Seeds 7, 11, and 13 only shuffled the lesson. The sample is not 36 sentences. No parameter was added. The leading checkpoint was not written. Each candidate used 48 updates. Wall-clock time was 556 ms to 715 ms. The rejected proposal was checked and was not stored.
 
-| Candidate | Lesson | Loss |
-|---|---|---|
-| Reference | The 36 varied sentences, no modifier | Masked spans |
-| Modifier | The same propositions with and without one modifier | Masked spans |
-| Avoid | That modifier lesson | Masked spans, plus the mass sitting on the modifier |
-| Balanced | Modifiers, rearrangements, and a trailing `now`, 36 sentences | Masked spans |
+The first-word parser scored the clear sentences 12/12 and the prenominal heads 0/12. The head rule scored both of those 12/12, and it scored the distractors 0/6 because a trailing `then` splits the run and the rule abstains.
 
-The modifier words in the lesson are `big`, `long`, `raw`, `hard`, `wide`, and `flat`. They do not appear in the score file.
+| Candidate | Clear entity | Head entity | Distractor entity | Head neural-full |
+|---|---|---|---|---|
+| Reference | 12, 12, 12 | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+| Modifier | 6, 6, 6 | 6, 6, 5 | 2, 2, 3 | 3, 3, 2 |
+| Avoid | 6, 5, 6 | 5, 5, 4 | 3, 3, 3 | 2, 2, 2 |
+| Balanced | 6, 5, 6 | 5, 5, 5 | 4, 4, 4 | 5, 5, 5 |
 
-Two parsers are scored before any candidate. The first-word parser takes the first remaining content word. It scores the twelve clear sentences and misses every prenominal head. The head rule takes the last word of the one remaining content run, so `old pebble` yields `pebble`. It scores 12/12 on those heads. A trailing `then` splits the run, and the head rule abstains. It scores 0/6 there. A candidate that only ties the head rule has not shown a learned role. A candidate that only beats the first-word parser has beaten the parser that v0.10.77 already showed was too weak.
+The reference repeated the earlier result and then selected the adjective. On seed 7, `old pebble` was `old` at mass 0.98, and the other five bare frames did the same.
 
-The twelve clear sentences, the twelve head-noun sentences, and the six distractors are held out of every lesson. A rejected proposal cannot be a training target and is not written into the ledger.
+Seeing modifiers in the lesson is what moved the head entity off zero. The best head-entity count is 6/12, from the modifier candidate, not from the avoid loss. Adding the modifier span to the loss scored 5, 5, and 4. It beat the reference on 3 of 3 seeds only because the reference scored 0. It did not beat the modifier lesson, and it did not beat the head rule on any seed. The best neural full count on the twelve heads is 5/12, from the balanced candidate.
+
+Every candidate that saw a modifier cut the clear-set entity score from 12/12 to 5/12 or 6/12. The clear neural-full count fell from 8 or 9 to 0, 1, or 2.
+
+On the distractors the head rule scores 0 because it abstains. Balanced scored entity 4/6 and neural-full 2/6. Avoid scored entity 3/6 and neural-full 0/6. Being above an abstention is not a learned role. No candidate tied the head rule. No neural proposal was stored. Six heads against a rule that scores twelve is not role mastery. Nothing is promoted.
