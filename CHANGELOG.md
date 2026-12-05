@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.81 — 2026-12-05
 
-`whole` keeps the v0.10.80 lesson, witnesses, and route. The fallback supplies only the entity. The context, outcome, and polarity stay with the anchors the rule already had. A proposal is admitted only when that entity completes one of the two witnessed facts. An unwitnessed entity is not admitted. The decoy is not admitted. The neural four fields are printed and are not the admission count. An admitted fact reloads without the checkpoint. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+`whole` was run on the training machine. The entity was right on 3 of 6 and the neural four fields on 2 of 6. Flint and linen were complete and had no witness, so they were not admitted. Cedar's entity completed `cedar is damp at inlet`, which was admitted and reloaded with the checkpoint closed. Pebble was not admitted because the entity was `old`. The decoy was not admitted. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.80 — 2026-12-05
 
