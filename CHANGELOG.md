@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.83 — 2026-12-05
 
-`need` freezes the v0.10.82 extension and does not weaken it. The extension, the neural entity, and the extension-then-neural hybrid are scored on the same sentences. The score file is read after admission. Two documents for a different noun with the same context and outcome can admit the wrong reading. One document, a contradiction, and an unrelated pair are refused. The ungated hybrid is a separate file and is not the ledger. The hybrid does not override the extension. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+`need` ran on the training machine. The frozen extension scored 6/6 on the reference abstentions. The neural entity scored 3/6 there and 1/4 on the ambiguous sentences. It filled 1 of 2 abstentions and agreed with both wrong extension nouns. Two supported facts were admitted that are not the sentence's subject. The unevidenced outcome word was refused. Nine facts reconstructed with the checkpoint closed. No parameter was added. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.82 — 2026-12-05
 

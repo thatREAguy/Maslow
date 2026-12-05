@@ -1,18 +1,18 @@
 # Maslow v0.10.83 — Where a reader is necessary
 
-**Status:** implemented. The training machine has not pasted this run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+**Status:** run on the training machine. Not promoted. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. This is not a 99.4% result. This is not autonomous learning.
 
-`need` freezes the v0.10.82 extension. The function is not weakened. On the six reference abstentions it still returns the head noun. On `ann or peg is warm at bay` and `kit by yew is bare at fen` it returns the last noun, `peg` and `yew`. On `ann is warm at bay ox by` and `kit is bare at fen ax go` it abstains. The frozen route still answers 24 sentences and does not call the reader for them.
+`need` froze the v0.10.82 extension. The route still answered 24 sentences with no neural call. The score file was read after the ledger was saved.
 
-Four candidates read the same sentences. The score file is opened after the ledger is saved.
-
-| Candidate | What it is allowed to do |
+| Candidate | Training-machine result |
 |---|---|
-| Extension only | The frozen trailing-word rule. No neural call. |
-| Neural only | The fallback's entity, including sentences the extension already answered. |
-| Extension, then neural | The extension wins when it answers. The neural entity is used only on an abstention. |
-| Ungated hybrid | The same hybrid proposals, written to a separate file, with no evidence check. That file is not the ledger. |
+| Extension on the six reference abstentions | 6/6 |
+| Neural entity on those six | 3/6. It said `mild`, `sour`, and `old` where the extension said `amber`, `cobalt`, and `pebble`. |
+| Extension on the four ambiguous sentences | 0 correct, 2 wrong, 2 abstentions. It returned `peg` and `yew`. |
+| Neural entity on those four | 1/4. It agreed with `peg` and `yew`. On the two abstentions it said `kit` and `warm`. |
+| Extension, then neural | 7/10. The neural entity was used only where the extension abstained, and it filled 1 of those 2. |
+| Would the neural entity have replaced a wrong extension | 0. The hybrid did not let it try. |
 
-`ann` and `peg` are both evidenced as warm at bay. `kit` and `yew` are both evidenced as bare at fen. A second document for `ox` and for `ax` gives the same anchors to another entity. Two agreeing documents can therefore admit the wrong noun. One document, a contradiction, and an unrelated pair are still refused. No entity name is excluded by the matcher.
+`peg is warm at bay` and `yew is bare at fen` were admitted. Both have two documents. Neither is the subject of the sentence that proposed it. The proposal `warm is warm at bay` had no second document, so the gate refused it. That is the one ungated line. One lone document, one contradiction, and one unrelated pair were refused. Nine gated facts reconstructed twice with the checkpoint closed.
 
-The training machine reports whether the neural entity fills an abstention, whether it would have replaced a confident extension error, and how many gated facts are evidenced but not the sentence's subject. The hybrid does not use a neural entity to override the extension. Nothing is promoted.
+The reader is necessary only where the extension abstains. On this run it filled one of those two gaps and selected an outcome word for the other. It did not beat the extension where the extension already answers, and it did not disagree with the extension where the extension is wrong. Nothing is promoted.
