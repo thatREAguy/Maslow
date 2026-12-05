@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.82 — 2026-12-05
 
-`repeat` freezes the v0.10.81 route. The score file is read only after admission. Two agreeing documents can admit a fact. One document, a contradiction, and an unrelated pair cannot. No entity name is excluded by the matcher. A parser extension that drops a trailing word is scored and is not the route. Admitted facts are reconstructed twice after restart, one witness is withdrawn, and a different document restores that fact. The checkpoint stays closed on the reload. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+`repeat` was run on the training machine. The score was read after admission. Three facts with two agreeing documents were admitted. One document, one contradiction, and one unrelated pair were refused. The trailing-word extension scored the entity 6/6. The neural entity scored 3/6 and was not above the extension. The reload reconstructed the three facts twice, withdrew one witness, kept the other two, and restored the withdrawn fact with the checkpoint closed. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.81 — 2026-12-05
 

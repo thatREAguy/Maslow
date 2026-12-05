@@ -1,11 +1,24 @@
 # Maslow v0.10.82 — The score is late
 
-**Status:** implemented. The training machine has not pasted this run. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+**Status:** run on the training machine. The protocol held. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning. Step 4 is not completed.
 
-`repeat` freezes the v0.10.81 route. The prenominal rule still answers 24 sentences without a forward. The fallback still opens only on the 6 abstentions. The score file is not opened until the ledger has been saved.
+`repeat` kept the v0.10.81 route. Seeds 7, 11, and 13 each answered 24 sentences with the frozen rule and called the fallback on 6 abstentions. The side reader trained for 48 updates, 760 ms. No parameter was added. The leading checkpoint was not written. Locked forwards were 0. The score file was read after the ledger was saved.
 
-Evidence is grouped by the documents. Two agreeing documents make a fact eligible. One document does not. Two documents that disagree on the same entity and context do not. An eligible fact that shares no anchor with a proposal is not stored. No entity name is excluded by the matcher. The proposal entity is the fallback's. The context, outcome, and polarity remain the rule's anchors.
+The six reads:
 
-A stronger parser drops a trailing one-word run and then uses the frozen rule. It is scored after admission. It is not the route, and it is not a witness. The training machine reports whether the neural entity is above that extension. A higher entity count from the extension means the neural selection did not add an entity the parser extension missed.
+| Sentence | Neural entity | Extension entity | Admitted |
+|---|---|---|---|
+| dry flint is bare at grove then | flint | flint | yes |
+| soft linen is pale at ridge then | linen | linen | yes |
+| dark amber is mild at cliff then | mild | amber | no |
+| red cedar is damp at inlet then | cedar | cedar | yes |
+| cobalt is sour at heath then | sour | cobalt | no |
+| old pebble is warm at marsh then | old | pebble | no |
 
-Admitted facts are asked twice after restart with the checkpoint closed. One witness of one fact is withdrawn. The other facts stay. A different document stating the withdrawn fact restores it. A wrong neural entity is not overwritten by a witness. Nothing is promoted.
+The extension entity was 6/6. The neural entity was 3/6. Neural above the extension was false. The three admitted facts are the three the neural entity got right, and the extension got those three as well. The neural reader did not select an entity the extension missed. Amber's entity was the outcome `mild`. Cobalt's entity was the outcome `sour`. Pebble's entity was the modifier `old`.
+
+One document was refused. One contradicted pair was refused. One unrelated pair matched nothing. No entity name was excluded by the matcher.
+
+The reload asked the three admitted facts twice, 6 reconstructions, with the checkpoint closed. One witness of one fact was withdrawn. The other two facts stayed. A different document restored the withdrawn fact. Forwards were 0.
+
+The lifecycle held. The neural entity did not beat the trailing-word extension. Nothing is promoted.
