@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.74 — 2026-12-05
+
+`roles` keeps the twelve clear sentences and scores them against an anchor rule that finishes all twelve. Misses are counted as a swap, a landing on the outcome, a landing on `at`, `is`, or `not`, or another word, and the two frames are split. A 48-step pool is the equal-compute control for the combined arm. Three seeds shuffle the same twelve sentences. Six sentences put the outcome where neither trained cue points. The training machine has not run it. No parameter is added. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.73 — 2026-12-05
 
 `order` was run on the training machine. Three seeds, 24 steps, no added parameter. The positional rule scored full 0/12 on the new orders and full 4/4 on the old frame. The reference arm scored full 10/24 on that old frame and full 0/36 on the new orders. The polarity arm kept the locked content scores and its nine relation hits were all negations. The varied pool beat the positional rule on context, 27/36 against 0/12, and tied it on entity. The combined arm scored relation 21/36, negation 6/18, and full 5/36. The probe order scored full 0/12. Five full sentences against a baseline of zero is not role mastery. No neural proposal was stored. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.
