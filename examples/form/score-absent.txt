@@ -1,0 +1,7 @@
+n1006 is open at market
+n1007 is open at market
+n1008 is open at market
+n1011 is open at market
+n1012 is open at market
+n1010 is hot at dawn
+n1010 is shut at frost
