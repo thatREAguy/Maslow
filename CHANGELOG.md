@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.76 — 2026-12-05
 
-`bind` keeps the function-word mask as the candidate. It scores that mask in training and at readout separately, compares greedy span assignment with a joint maximum over distinct spans, and holds a role whose mass is below 0.50, within 0.15 of the next span, or shared with another role. The mixed lesson balances assertions with negations and familiar orders with relocated ones. Six sentences use an order that is not in the lesson. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+`bind` was run on the training machine. Greedy and joint assignment agreed on every clear sentence and raised full sentences from 6/12 or 7/12 to 8/12 or 9/12. Entity and context reached 12/12 because the leftover content word filled the duplicated pointer. Relation did not move, and it set the full count. Masked training without the readout mask scored full 0/12. Abstention removed every wrong entity and context assertion on the twelve and did not add a full sentence. The mixed lesson and the six sentences with no `at` stayed at full 0/6 or 1/6. The anchor rule remained at 12/12. No neural proposal was stored. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.75 — 2026-12-05
 
