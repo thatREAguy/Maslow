@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.75 — 2026-12-05
+
+`bound` trains a function-word mask, a content-role exclusivity constraint, and a lesson that moves the outcome, each alone and then together. The 48-step pool is the control. Each arm reports updates and wall-clock time. Seed 7 records the chosen word and its attention mass for every miss. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+
 ## v0.10.74 — 2026-12-05
 
 `assign` was run on the training machine. The anchor rule scored full 12/12. The 48-step pool scored full 3/12, all on the entity-first frame, and never finished an `at`-first sentence. Swap was 0. The misses landed on a function word or another word. Outcome was 12/12 on the trained orders and 0/6 when the outcome was neither last nor the word after `is`. The combined arm did not beat the equal-step pool on any of the three seeds. Seeds 7 and 11 agreed on every line. No neural proposal was stored. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.

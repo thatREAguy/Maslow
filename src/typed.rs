@@ -536,7 +536,7 @@ impl TypedTransformer {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
-        let weights = anchored_role_weights(&hidden, &ids, role_q, &lengths)?;
+        let weights = anchored_role_weights(&hidden, &ids, role_q, &lengths, false)?;
         Ok((pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?)
     }
 
@@ -554,20 +554,49 @@ impl TypedTransformer {
         let hidden = self.backbone(&ids)?.detach();
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
         let operation = role_q.narrow(0, 0, 1)?;
-        let weights = anchored_role_weights(&hidden, &ids, &operation, &lengths)?;
+        let weights = anchored_role_weights(&hidden, &ids, &operation, &lengths, false)?;
         pointer_cue(&weights, cues)
+    }
+
+    fn loss_constrained(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>], mask: bool, exclusive: bool) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights(&hidden, &ids, role_q, &lengths, mask)?;
+        let mut loss = (pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?;
+        if exclusive && weights.dim(1)? == 5 {
+            let entity = weights.narrow(1, 1, 1)?;
+            let context = weights.narrow(1, 3, 1)?;
+            let outcome = weights.narrow(1, 4, 1)?;
+            let overlap = ((entity.clone() * context.clone())?.sum_all()? + (entity * outcome.clone())?.sum_all()? + (context * outcome)?.sum_all()?)?;
+            let batch = weights.dim(0)? as f64;
+            loss = (loss + overlap.affine(1.0 / batch, 0.0)?)?;
+        }
+        Ok(loss)
     }
 
     fn point_anchored(&self, sentence: &str) -> candle_core::Result<FieldPoint> {
         let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
-        let weights = anchored_role_weights(&hidden, &ids, role_q, &lengths)?.squeeze(0)?.to_vec2::<f32>()?;
+        let weights = anchored_role_weights(&hidden, &ids, role_q, &lengths, false)?.squeeze(0)?.to_vec2::<f32>()?;
         let len = lengths[0];
         let word = |row: usize| top_word(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len).0;
         let operation = word(0);
         let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
         Ok(FieldPoint { entity: word(1), context: word(3), relation, outcome: word(4), operation })
+    }
+
+    fn point_bound(&self, sentence: &str, mask: bool, exclusive: bool) -> candle_core::Result<BoundRead> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights(&hidden, &ids, role_q, &lengths, mask)?.squeeze(0)?.to_vec2::<f32>()?;
+        let len = lengths[0];
+        let operation_pick = top_word(sentence, weights.first().map(Vec::as_slice).unwrap_or(&[]), len);
+        let (entity, entity_mass, context, context_mass, outcome, outcome_mass) = choose_content(sentence, &weights, len, exclusive);
+        let relation = if operation_pick.0 == "not" { "is not".to_string() } else if operation_pick.0 == "is" { "is".to_string() } else { String::new() };
+        Ok(BoundRead { entity, entity_mass, context, context_mass, outcome, outcome_mass, relation, operation: operation_pick.0 })
     }
 
     fn loss_match(&self, sentences: &[&str], teacher: &Tensor) -> candle_core::Result<Tensor> {
@@ -998,7 +1027,7 @@ fn role_weights(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], apart: bool
     Tensor::cat(&[&op_weights, &mixed.narrow(1, 1, 4)?], 1)
 }
 
-fn anchored_role_weights(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+fn anchored_role_weights(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize], mask_function: bool) -> candle_core::Result<Tensor> {
     let (batch, seq, dim) = hidden.dims3()?;
     let ids = token_ids.to_vec2::<u32>()?;
     let mut reduce = vec![0.0f32; batch * seq * seq];
@@ -1032,6 +1061,32 @@ fn anchored_role_weights(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, l
     let scores = (scores / (dim as f64).sqrt())?;
     let scores = scores.broadcast_add(&pad_mask(lengths, seq, device)?)?;
     let scores = scores.broadcast_add(&keep)?;
+    let scores = if mask_function && roles == 5 {
+        let mut block = vec![0.0f32; batch * roles * seq];
+        for (row, len) in lengths.iter().enumerate() {
+            let mut cursor = 0usize;
+            let limit = (*len).min(seq);
+            while cursor < limit {
+                if ids[row][cursor] == b' ' as u32 {
+                    cursor += 1;
+                    continue;
+                }
+                let start = cursor;
+                while cursor < limit && ids[row][cursor] != b' ' as u32 {
+                    cursor += 1;
+                }
+                let word = ids[row][start..cursor].iter().map(|byte| *byte as u8 as char).collect::<String>();
+                if word == "at" || word == "is" || word == "not" {
+                    for role in [1usize, 3, 4] {
+                        block[(row * roles + role) * seq + start] = f32::NEG_INFINITY;
+                    }
+                }
+            }
+        }
+        scores.broadcast_add(&Tensor::from_vec(block, (batch, roles, seq), device)?)?
+    } else {
+        scores
+    };
     ops::softmax(&scores, D::Minus1)
 }
 
@@ -1310,6 +1365,12 @@ impl LocalModel {
     pub fn point_anchored(&self, sentence: &str) -> Result<FieldPoint> {
         self.model.point_anchored(sentence).map_err(|error| anyhow::anyhow!("{error}"))
     }
+
+    /// Content roles can ignore function words, and they can be forced onto different words.
+    /// Neither choice adds a parameter.
+    pub fn point_bound(&self, sentence: &str, mask: bool, exclusive: bool) -> Result<BoundRead> {
+        self.model.point_bound(sentence, mask, exclusive).map_err(|error| anyhow::anyhow!("{error}"))
+    }
 }
 
 pub fn write_untrained_local(path: &Path) -> Result<usize> {
@@ -1339,6 +1400,17 @@ pub struct FieldPoint {
     pub context: String,
     pub relation: String,
     pub outcome: String,
+    pub operation: String,
+}
+
+pub struct BoundRead {
+    pub entity: String,
+    pub entity_mass: f32,
+    pub context: String,
+    pub context_mass: f32,
+    pub outcome: String,
+    pub outcome_mass: f32,
+    pub relation: String,
     pub operation: String,
 }
 
@@ -1381,6 +1453,54 @@ impl TypedTransformer {
 
 fn top_word(sentence: &str, weights: &[f32], len: usize) -> (String, f32) {
     top_word_scored(sentence, weights, len, false)
+}
+
+fn choose_content(sentence: &str, weights: &[Vec<f32>], len: usize, exclusive: bool) -> (String, f32, String, f32, String, f32) {
+    let bytes = sentence.as_bytes();
+    let mut words = Vec::new();
+    let mut start = 0usize;
+    while start < len {
+        while start < len && bytes[start] == b' ' { start += 1; }
+        if start >= len { break; }
+        let mut end = start;
+        while end < len && bytes[end] != b' ' { end += 1; }
+        let text = sentence[start..end].to_string();
+        words.push((text, start, end));
+        start = end;
+    }
+    let roles = [1usize, 3, 4];
+    let mut chosen = vec![(String::new(), 0.0f32); 3];
+    if !exclusive {
+        for (index, role) in roles.iter().enumerate() {
+            let row = weights.get(*role).map(Vec::as_slice).unwrap_or(&[]);
+            let mut best = (String::new(), f32::NEG_INFINITY);
+            for (text, start, end) in &words {
+                let mass = row.get(*start..*end).unwrap_or(&[]).iter().sum::<f32>();
+                if mass > best.1 { best = (text.clone(), mass); }
+            }
+            if best.0.is_empty() { best.1 = 0.0; }
+            chosen[index] = best;
+        }
+    } else {
+        let mut pairs = Vec::new();
+        for (index, role) in roles.iter().enumerate() {
+            let row = weights.get(*role).map(Vec::as_slice).unwrap_or(&[]);
+            for (text, start, end) in &words {
+                let mass = row.get(*start..*end).unwrap_or(&[]).iter().sum::<f32>();
+                pairs.push((mass, index, text.clone()));
+            }
+        }
+        pairs.sort_by(|left, right| right.0.partial_cmp(&left.0).unwrap_or(std::cmp::Ordering::Equal));
+        let mut role_taken = [false; 3];
+        let mut word_taken = std::collections::BTreeSet::new();
+        for (mass, index, text) in pairs {
+            if role_taken[index] || word_taken.contains(&text) { continue; }
+            chosen[index] = (text.clone(), mass);
+            role_taken[index] = true;
+            word_taken.insert(text);
+        }
+    }
+    (chosen[0].0.clone(), chosen[0].1, chosen[1].0.clone(), chosen[1].1, chosen[2].0.clone(), chosen[2].1)
 }
 
 fn top_word_scored(sentence: &str, weights: &[f32], len: usize, average: bool) -> (String, f32) {
@@ -1566,6 +1686,31 @@ fn train_side_rows(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32, kin
 
 pub fn train_anchored(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
     train_side_rows(source, dest, rows, steps, "anchored")
+}
+
+pub fn train_constrained(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32, mask: bool, exclusive: bool) -> Result<SideNote> {
+    if source == dest || rows.is_empty() {
+        anyhow::bail!("the constrained lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the constrained reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, cues) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_constrained(&sentences, &spans, &cues, mask, exclusive).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
 }
 
 pub fn train_not_focus(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
