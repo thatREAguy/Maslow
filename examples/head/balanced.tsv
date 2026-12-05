@@ -1,0 +1,36 @@
+anvil is bright at mill	anvil	mill	bright
+big anvil is bright at mill	anvil	mill	bright
+bright is anvil at mill	anvil	mill	bright
+big anvil is not dull at mill	anvil	mill	dull
+anvil is bright at mill now	anvil	mill	bright
+at mill anvil is bright	anvil	mill	bright
+ladle is dull at yard	ladle	yard	dull
+long ladle is dull at yard	ladle	yard	dull
+dull is ladle at yard	ladle	yard	dull
+long ladle is not firm at yard	ladle	yard	firm
+ladle is dull at yard now	ladle	yard	dull
+at yard ladle is dull	ladle	yard	dull
+hinge is sharp at cove	hinge	cove	sharp
+raw hinge is sharp at cove	hinge	cove	sharp
+sharp is hinge at cove	hinge	cove	sharp
+raw hinge is not dull at cove	hinge	cove	dull
+hinge is sharp at cove now	hinge	cove	sharp
+at cove hinge is sharp	hinge	cove	sharp
+spool is loose at wharf	spool	wharf	loose
+hard spool is loose at wharf	spool	wharf	loose
+loose is spool at wharf	spool	wharf	loose
+hard spool is not dull at mill	spool	mill	dull
+spool is loose at wharf now	spool	wharf	loose
+at wharf spool is loose	spool	wharf	loose
+lathe is firm at glen	lathe	glen	firm
+wide lathe is firm at glen	lathe	glen	firm
+firm is lathe at glen	lathe	glen	firm
+wide lathe is not dull at glen	lathe	glen	dull
+lathe is firm at glen now	lathe	glen	firm
+at glen lathe is firm	lathe	glen	firm
+clamp is thick at forge	clamp	forge	thick
+flat clamp is thick at forge	clamp	forge	thick
+thick is clamp at forge	clamp	forge	thick
+flat clamp is not dull at mill	clamp	mill	dull
+clamp is thick at forge now	clamp	forge	thick
+at forge clamp is thick	clamp	forge	thick

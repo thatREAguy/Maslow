@@ -575,6 +575,32 @@ impl TypedTransformer {
         Ok(loss)
     }
 
+    fn loss_avoid(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>], avoids: &[(usize, usize)]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights(&hidden, &ids, role_q, &lengths, true)?;
+        let loss = (pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?;
+        let (batch, _, seq) = weights.dims3()?;
+        let mut mask = vec![0.0f32; batch * seq];
+        let mut count = 0.0f64;
+        for (row, (start, end)) in avoids.iter().enumerate() {
+            if *end > *start && *end <= seq {
+                for col in *start..*end { mask[row * seq + col] = 1.0; }
+                count += 1.0;
+            }
+        }
+        if count == 0.0 { return Ok(loss); }
+        let device = weights.device();
+        let avoid = Tensor::from_vec(mask, (batch, 1, seq), device)?;
+        let entity = weights.narrow(1, 1, 1)?;
+        let context = weights.narrow(1, 3, 1)?;
+        let outcome = weights.narrow(1, 4, 1)?;
+        let mass = ((entity + context)? + outcome)?;
+        let on = (mass.broadcast_mul(&avoid)?.sum_all()? / count)?;
+        Ok((loss + on)?)
+    }
+
     fn point_anchored(&self, sentence: &str) -> candle_core::Result<FieldPoint> {
         let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
         let hidden = self.backbone(&ids)?;
@@ -1817,6 +1843,52 @@ pub fn train_constrained(source: &Path, dest: &Path, rows: &[SpanRow], steps: u3
         let (owned, spans, cues) = span_batch(rows, &mut cursor);
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_constrained(&sentences, &spans, &cues, mask, exclusive).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+#[derive(Clone)]
+pub struct HeadRow {
+    pub sentence: String,
+    pub entity: String,
+    pub context: String,
+    pub outcome: String,
+    pub avoid: String,
+}
+
+/// The avoid span is a non-target. Mass on it is added to the loss. No parameter is added.
+pub fn train_head(source: &Path, dest: &Path, rows: &[HeadRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rows.is_empty() {
+        anyhow::bail!("the head lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the head reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let mut sentences = Vec::with_capacity(BATCH);
+        let mut spans = Vec::with_capacity(BATCH);
+        let mut cues = Vec::with_capacity(BATCH);
+        let mut avoids = Vec::with_capacity(BATCH);
+        for _ in 0..BATCH {
+            let row = &rows[cursor % rows.len()];
+            cursor += 1;
+            sentences.push(row.sentence.clone());
+            spans.push([marked(&row.sentence, &row.entity), marked(&row.sentence, &row.context), marked(&row.sentence, &row.outcome)]);
+            cues.push(vec![operation_cue(&row.sentence)]);
+            avoids.push(marked(&row.sentence, &row.avoid));
+        }
+        let borrowed: Vec<&str> = sentences.iter().map(String::as_str).collect();
+        let loss = model.loss_avoid(&borrowed, &spans, &cues, &avoids).map_err(|error| anyhow::anyhow!("{error}"))?;
         model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     drop(opt);
