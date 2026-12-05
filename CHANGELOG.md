@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.66 — 2026-12-05
 
-`choose` selects the validators from the ledger. The training machine has not run it. Four held-out entities match `examples/choose/score.txt`. `n2004` and `n2005` share `source harness`, so source independence remains false. One contradicting witness blocks a measured floor of one and not the live floor of two. A stray witness blocks neither. Two witnesses block both. The live threshold stays two. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
+`choose` selects the validators from the ledger. On the training machine four held-out entities matched `examples/choose/score.txt`. `n2004` and `n2005` share `source harness`, so source independence remained false. One contradicting witness blocked a measured floor of one and not the live floor of two. A stray witness blocked neither. Two witnesses blocked both. The live threshold stayed two. Neural opens 0. Forwards 0. This is not autonomous learning. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.65 — 2026-12-05
 
