@@ -1,0 +1,75 @@
+ask	elm via ash is damp at wick
+doc	elm-a.txt
+doc	elm-b.txt
+doc	ash-a.txt
+doc	ash-copy.txt
+ask	elm via ash is damp at wick
+doc	ash-b.txt
+ask	elm via ash is damp at wick
+doc	ann-a.txt
+doc	ann-b.txt
+doc	peg-a.txt
+doc	peg-b.txt
+doc	peg-c.txt
+doc	peg-d.txt
+note	via-ann.txt
+note	via-ann-copy.txt
+ask	is damp at wick elm via ash
+doc	fig-a.txt
+doc	fig-b.txt
+doc	yam-a.txt
+doc	yam-b.txt
+doc	yam-c.txt
+doc	yam-d.txt
+note	via-fig.txt
+ask	is damp at wick elm via ash
+ask	ash via elm is damp at wick
+doc	pit-a.txt
+doc	pit-b.txt
+doc	cow-a.txt
+doc	cow-b.txt
+ask	cow via pit is firm at dock
+doc	yew-a.txt
+doc	yew-b.txt
+doc	kit-a.txt
+doc	kit-b.txt
+doc	ant-a.txt
+doc	ant-b.txt
+doc	bee-a.txt
+doc	bee-b.txt
+doc	nib-a.txt
+doc	nib-b.txt
+doc	rue-a.txt
+doc	rue-b.txt
+note	amid-kit.txt
+note	amid-kit-copy.txt
+ask	nib rue amid is mild at tar
+note	amid-bee.txt
+ask	nib rue amid is mild at tar
+ask	is mild at tar rue amid nib
+doc	ivy-a.txt
+doc	ivy-b.txt
+doc	ivy-c.txt
+doc	ivy-d.txt
+doc	oak-glen-a.txt
+doc	oak-glen-b.txt
+ask	ivy amid oak is cool at glen
+doc	gem-a.txt
+doc	gem-b.txt
+doc	pip-a.txt
+doc	pip-b.txt
+doc	jot-a.txt
+doc	jot-b.txt
+note	via-middle.txt
+ask	gem via pip jot is dark at rim
+doc	solo-a.txt
+doc	solo-b.txt
+ask	solo is calm at pier
+doc	brass-a.txt
+ask	brass is warm at quay
+doc	oak-wick-a.txt
+doc	oak-wick-b.txt
+ask	oak is damp at wick lo do
+note	via-ann-oppose.txt
+ask	is damp at wick elm via ash
+ask	nib rue amid is mild at tar

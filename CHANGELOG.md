@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.88 — 2026-12-05
+
+`cause` is implemented and has not been run on the training machine. A document, a query and a clarification count only when the journal reaches them. A repeated document does not become a second witness. A repeated clarification does not become a second vote. The cues `via` and `amid` are not in a table. A middle noun is not a vote. Licensed sentences do not open the reader. A neural proposal is scored on its own and is not admitted while two nouns are supported. Acquisition and restart are timed. The gate stays at two documents. No parameter is added. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.87 — 2026-12-05
 
 `when` ran on the training machine. Rules were `none` at the first sentence. `or:left:2` appeared only after two agreeing exposures, and `by:right:2` only after its own two. `elm` and `pit` were licensed against the extension. `oak` at `glen` was licensed, and the extension agreed. A larger document count was not selected. A second naming of `peg` dropped `or` immediately, withdrew `elm` and `pit`, and kept `by`. Early neural forwards were 4. Licensed neural forwards were 0. Returned neural forwards were 1. Uncovered neural forwards were 1. Every open abstained. The locked reader did not name `oak`. Evidenced but wrong was 0. Reload kept `by:right:2` only. `elm` and `pit` stayed retracted. Forwards on reload were 0. The gate stayed at two documents. No parameter was added. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
