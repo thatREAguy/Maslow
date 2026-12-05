@@ -4,6 +4,103 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org/)
 
+## What Maslow is
+
+Maslow is a small research model written in Rust with Hugging Face Candle. It pairs a transformer that reads a sentence into five typed fields with a grammar and fact ledger that retain, recall and refuse. The transformer has 70,235 parameters and a 32-byte window, and it is trained from scratch in this repository.
+
+The design bet is that reading new wording may need the network, while answering from knowledge already retained should not: recall from the ledger runs no forward pass. What the repository measures today is mostly the grammar, the ledger and the routing between them, on closed synthetic sentence sets. The reader is the weak part. On 20 unseen paraphrases it matched the expected fields once (1/20, v0.10.28), and the scope files record that result, and the other negative ones, next to the passes.
+
+### The model, part by part
+
+| Part | What the code does | Where |
+|---|---|---|
+| Reader (neural) | A from-scratch transformer over bytes (vocabulary 256, width 64, 4 heads, one attention block and one feed-forward block of width 256, maximum 32 bytes). It has no language-model head. Five classification heads output the operation (assert, query, negate), entity, relation, context and value, and five 64-dimensional role vectors point at the input words. 69,915 parameters plus 320 role-vector parameters is 70,235. | `src/typed.rs` (`TypedTransformer`, `LocalModel`) |
+| Reader training | `maslow local` trains four seeds for at most 2,000 steps each (patience 200) with AdamW at learning rate 1e-3 and batch size 8. The loss is the five field losses plus a pointer loss at weight 0.50. The data is template-generated, labelled sentences over five entities (sky, grass, snow, coal, sun), four contexts and eight colors. The checkpoint with the best validation score is kept. | `src/fields.rs` (`run_local`, `train_seed`) |
+| Byte-level `TinyTransformer` | The earlier specialist: the same body with a next-byte head, 84,800 parameters. The gate trains it for 960 steps on 14 fixed sentences. In `maslow serve` with no argument its output is recorded and never spoken as an answer. | `src/specialists/language.rs`, `src/gate.rs` |
+| Binder and grammar (symbolic) | Fixed word frames and a template grammar with a closed lexicon (5 entities, 4 contexts, 8 colors) turn a sentence into the same five-field record, with no weights loaded. | `src/reader.rs` (`bind`, `ordinary`), `src/fields.rs` (`rust_parse`) |
+| Gate | Bookkeeping inside the process. It holds an inference budget in credits (a checkpoint load costs 2,000 and one forward 1,000), a learning-step budget and a core reserve, and it moves a specialist through dormant, loading, active and unloading. The reader is authorized before any checkpoint byte is read and is released after the forward. The planning specialist is a stub that returns a placeholder string. | `src/gate.rs`, `src/specialists/planning.rs` |
+| Ledgers (symbolic) | Three JSON stores on disk. The color ledger `maslow_v095_facts.json` (`src/verify.rs`) backs `verify`, `recall` and `serve`. The session ledger (`src/foundation.rs`, `Session`) holds records of entity, context, relation, outcome, standing, sources and retractions, with in-memory `BTreeMap` indexes, and backs `route`, `scale`, `hops` and most later commands. The actions ledger `maslow_v097_acts.json` (`src/acts.rs`) answers "what does the X do". | see the files |
+| Commands | `src/main.rs` dispatches about 200 subcommands, mostly locked experiment protocols. The no-argument usage text has 62 lines, which cover only part of that set. `route`, `hops`, `diverse`, `consolidate`, `fieldscore` and `expose` are not in that list. | `src/main.rs` |
+
+### How input flows
+
+This is the `maslow serve` path (`src/serve.rs`, `src/learn.rs`). The v0.10.28 `maslow route` interface (`src/route.rs`) differs in that it asks the session ledger (`Session::ask`) first and opens the reader once, only if the grammar has nothing to say and the budget allows.
+
+```
+ input sentence
+      |
+      v
+ action question? ("what does the sun do at night")  -> actions ledger
+      |
+      v
+ binder + grammar: bind, ordinary, rust_parse        no weights loaded
+      |                                  |
+      | recognized                       | not recognized
+      |                                  v
+      |                       refuse if longer than 32 bytes ("truncated")
+      |                       gate: refuse if the budget cannot cover load + forward ("budget")
+      |                       refuse if no committed reader checkpoint exists ("unresolved")
+      |                                  |
+      |                                  v
+      |                       reader: one forward, then released     src/typed.rs
+      |                       a reading that is an assertion with the word "appears"
+      |                       and whose words support its fields may be entered;
+      |                       everything else is refused
+      |                                  |
+      v                                  v
+ color ledger                            src/reconstruct.rs (admit_ids), src/verify.rs
+   assert  -> entered (new key) or kept/refused (existing key)
+   query   -> look up the standing of the key
+   negate  -> REFUSE not a query
+      |
+      v
+ consistent   -> answer with provenance (seeded or entered)
+ otherwise    -> REFUSE <status>  (contradicted, unverified, invalid, absent, unspoken)
+```
+
+The gate sits on the reader, not in front of the whole path. A recognized sentence reaches the ledger without opening it (structural forwards were 0 in the v0.10.28 run).
+
+Two routes exist from reader to ledger, and they differ. In the `serve`/`learn` path above, an assertion the reader reads may be entered as a `consistent` fact with provenance `entered` if it passes `supported_assertion` in `src/learn.rs`: it must contain the word `appears` and the sentence must contain the entity, context and color words the reading names. In the v0.10.x session ledger, a reading admitted with `Session::admit_neural` is recorded as `unverified` with source `neural`, is not spoken, and becomes `consistent` only with a file witness or an `agreed` source (`judge_claims` in `src/foundation.rs`).
+
+### Ledger states
+
+For the color ledger (`src/verify.rs`, `src/reconstruct.rs`):
+
+| State | What the ledger holds | What a query gets |
+|---|---|---|
+| `consistent` | Retained value with at least one piece of evidence, all of it agreeing | The value, with provenance (`seeded` or `entered`) |
+| `contradicted` | Evidence for two different values | `REFUSE`; neither value is returned |
+| `unverified` | A retained value with no evidence | `REFUSE` |
+| `invalid` | A retained fact later marked invalid (`verify invalidate`) | `REFUSE` |
+| `absent` | No record for the key | `REFUSE` |
+| `unspoken` | A consistent fact the grammar has no sentence for | `REFUSE` |
+
+`recall` prints `MISS` for any refused key. The session ledger uses `consistent`, `contradicted`, `unverified` and `retracted`, and its answers are `recognized`, `reconstructed`, `qualified`, `missing` and `refused`.
+
+The example run under [Quick start](#quick-start) shows one key in each of four of these states. These are measured behaviors on closed test sets. They do not say the retained values are true, and they do not cover cases the tests do not contain. Limits that the code shows:
+
+- The evidence `verify` checks against is a fixed list of eight sentences in `src/verify.rs`.
+- An `entered` fact is marked `consistent` when it is written and is skipped by later evidence checks. For example, `serve "snow holds black night"` on the example table is entered, even though that evidence list contains "night snow is white".
+- `ROADMAP_LOCK.md` records that one live witness can leave a standing `consistent`, and that one contradicting witness does not yet block a license at the live threshold.
+
+### How to read the 1/20 result
+
+The 1/20 is a failed reader result, and the repository reports it as one. Three things are also recorded about it.
+
+- The 19 misses were not stored and not asserted (`SCOPE_v0.10.28.md`). The route run withholds every neural reading, the matching one included, so those 19 are not cases where the model judged a parse uncertain and declined.
+- Reader confidence is not a usable gate. In the v0.10.29 field-score run the one exact reading (`the day sky is not gray`) had confidence 0.728 and was withheld by the 0.90 rule, while the four readings admitted at 0.968 to 0.997 confidence were all wrong, each with the wrong context word (`SCOPE_v0.10.29.md`). An admitted reading stays `unverified` and is not spoken, so in that path it is the ledger rule, and not the reader, that keeps those errors from becoming answers.
+- A later run notes that zero false admissions there is "the threshold withholding every reading, not a proof that the confident readings are the correct ones" (`SCOPE_v0.10.31.md`).
+
+What the result shows is that the reader, as trained, does not reliably map unseen wording to the expected fields, and that none of the misses reached the ledger as an assertion. Whether the cause is capacity, training, or something else has not been tested; see [BENCHMARKS.md](BENCHMARKS.md#open-tests).
+
+### For researchers, grant reviewers and contributors
+
+**Researchers.** The question under test is whether a small reader can sit in front of a symbolic ledger, with its reading treated as a proposal that is checked before anything is answered and with recall costing no forward pass. Measured so far, on closed sets: structural inputs open the reader 0 times, routing was 100/100 on a pre-written 100-input set, and false assertions were 0 on that set (`SCOPE_v0.10.28.md`). Unmeasured: unseen-wording comprehension, polarity (the `expose` run in v0.10.71 did not beat always predicting `is`), and anything above the 70,235-parameter reader. Every result, including the failures, has a `SCOPE_v*.md` file. [BENCHMARKS.md](BENCHMARKS.md) lists them with status and hardware.
+
+**Grant reviewers.** This is feasibility-stage work on a CPU-only Rust codebase (Candle, no GPU feature enabled). It shows the grammar, ledger, refusal and routing mechanics on closed synthetic sets, with the reader and its limits documented. It does not show a working language front end. The hardware used is recorded where the repository records it, and not otherwise; see [BENCHMARKS.md](BENCHMARKS.md#hardware). The v0.10.1 deployment targets are references, not achieved results.
+
+**Contributors.** Pull requests are not being accepted yet ([CONTRIBUTING.md](CONTRIBUTING.md)), and weights are not published, so the most useful input is a specific experiment or a reproduction. The open bottleneck is the reader's role pointers: they can attend to the wrong word, and negation is not read reliably (1/4 on the v0.10.71 side file). [BENCHMARKS.md](BENCHMARKS.md#open-tests) lists the tests that are locked and not yet run. Use [Issues and Discussions](https://github.com/thatREAguy/Maslow/discussions) for results or proposals.
+
 ## Executive summary
 
 Maslow is an experimental hybrid artificial intelligence architecture designed to fundamentally reduce the computational cost of acquiring, retaining and applying knowledge.
@@ -24,7 +121,7 @@ These measurements are not interchangeable. The first is a scored paraphrase che
 - **1.5 µs** median structural recall latency
 - **0** additional neural parameters required for corrective retention and structural generalization
 
-These results were achieved on a consumer-grade Lenovo IdeaPad Slim 3 (15AMN8, model 82XQ) with approximately 6 GB of RAM (5.8 GB usable).
+These results were achieved on a consumer-grade Lenovo IdeaPad Slim 3 (15AMN8, model 82XQ) with approximately 6 GB of RAM (5.8 GB usable). The scope-file sources for each figure, the conditions, and the results that failed are collected in [BENCHMARKS.md](BENCHMARKS.md).
 
 ### Why it matters
 

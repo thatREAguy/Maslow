@@ -1,0 +1,165 @@
+# Benchmarks and results sheet
+
+A single reference for what Maslow has measured, on what, with which command, and with what status. It consolidates figures that are recorded in the `SCOPE_v*.md` files, [CHANGELOG.md](CHANGELOG.md), [README.md](README.md) and [ROADMAP_LOCK.md](ROADMAP_LOCK.md). It adds no new measurements. Where a figure is not recorded in the repository, this sheet says so.
+
+Written against research tip **v0.10.71** (commit `b2f889c`). Counts below, such as the number of scope files, will drift as new locks land.
+
+Nothing here is promoted: v0.9.4.7 (70,235 parameters, 32-byte window) is still the sole leading reader. None of these results is autonomous learning. The 99.4% figure in the scope files is a size-reduction target, not a measured result.
+
+## Contents
+
+- [Hardware](#hardware)
+- [Reproduction](#reproduction)
+- [Metric definitions](#metric-definitions)
+- [Measured results](#measured-results)
+- [Failures and negative results](#failures-and-negative-results)
+- [Not run, not started, or not achieved](#not-run-not-started-or-not-achieved)
+- [Open tests](#open-tests)
+
+## Hardware
+
+The repository records hardware in two forms.
+
+| Applies to | Hardware recorded | Source |
+|---|---|---|
+| The "Current results" figures in the README (1/20 paraphrase, 40/40 structural fill, 10,000+ records, 1.5 µs median recall, 0 added parameters) | Lenovo IdeaPad Slim 3 (15AMN8, model 82XQ), approximately 6 GB RAM (5.8 GB usable) | `README.md`, "Current results" and "Quick start" |
+| Most locks from v0.10.31 onward, marked "measured on the training machine" or "run on the training machine" | Not recorded. The specification of the training machine does not appear in the repository. | `SCOPE_v0.10.31.md` and later |
+| Process memory in the v0.10.31 `vocab` run | Peak RSS 27,631,616 bytes (process high-water mark). This is a memory figure, not a machine specification. | `SCOPE_v0.10.31.md`, line 328 |
+
+The individual SCOPE files for v0.10.28 and v0.10.31 do not repeat the IdeaPad specification. The README attributes the headline figures to it. Treat that attribution as the README's statement, not as something each scope file independently records.
+
+Compute: the code uses the Candle CPU device, and `Cargo.toml` enables no GPU feature. The networks run in FP32. Quantization is a possible future step and has not been done.
+
+The v0.10.1 deployment targets (a laptop plus about 1.5 TB of INT4 storage, a phone plus 8 GB USB) are references in `SCOPE_v0.10.1.md`. They are not achieved results.
+
+## Reproduction
+
+Rust 1.85 or later (`rust-version` in `Cargo.toml`, tested in CI on stable Linux, stable Windows and Rust 1.85 Linux).
+
+| Goal | Command | Needs |
+|---|---|---|
+| Run the test suite | `cargo test --release --locked -- --test-threads=1` | Nothing extra. This is the CI command. |
+| Ledger states, no weights | `cp examples/maslow_v0947_structures.json .` then `cargo run --release -- verify` | The example ledger table in `examples/` |
+| Recall and serve from that ledger | `cargo run --release -- recall "day grass color?"`, `cargo run --release -- serve "coal holds black night"` | The ledger written by `verify` |
+| Foundation harness (v0.10.2) and diversity check (v0.10.26) | `cargo run --release -- foundation`, `cargo run --release -- diverse` | Both ran to `PASS` in a clean directory holding only the example table, with no checkpoint present |
+| Train the in-service reader | `cargo run --release -- local` | Writes `maslow_v0947_*.safetensors` in the current directory |
+| Hops (v0.10.27), scale (v0.10.21 to v0.10.25), route (v0.10.28) | `cargo run --release -- hops`, `scale`, `route` | A trained checkpoint from `local`. Without one they stop with "no local checkpoint". |
+| Field scores (v0.10.29, v0.10.30) | `cargo run --release -- fieldscore` | A trained checkpoint |
+| Candidate suites (v0.10.31) | `exposure`, `window`, `capacity`, `revise`, then `consolidate` | A trained checkpoint. `consolidate` needs the output of `revise` first. |
+
+Running the binary with no arguments prints a usage list that does not include `route`, `hops`, `diverse`, `consolidate`, `fieldscore` or `expose`; the dispatch in `src/main.rs` has about 200 subcommands.
+
+`verify` does not load weights and does not train. It prints the ledger states, and ends with `PASS: verification did not train, did not load weights, and did not invent a fact.`
+
+Two limits on reproducing the headline results:
+
+- The checkpoint behind the v0.10.28 route result is not published. A reader trained with `local` is a new training run, and this sheet does not claim it reproduces the recorded counts.
+- Most results from v0.10.32 onward are recorded from the training machine, and the sources of those runs are the scope files and `examples/` score files, not CI.
+
+## Metric definitions
+
+Each definition is the one the scope file or the code uses.
+
+| Term | Definition | Source |
+|---|---|---|
+| route (`maslow route`) | One interface over 100 mixed inputs: 20 recognized structural queries, 20 unseen paraphrases, 20 multi-hop, 20 contradicted or incomplete, 20 unknown. The expected answer, route and whether a neural forward is allowed are written before the input is parsed. The ledger is asked first; the reader opens only if the grammar has nothing to say and the budget allows. | `SCOPE_v0.10.28.md`; `src/route.rs` |
+| routing | Fraction of inputs whose chosen route (structural, neural, refused) matches the pre-written route | `src/route.rs`, `score` |
+| semantic (structural) | Decision, spoken sentence and conflict text all match the pre-written expectation, with 0 forwards | `src/route.rs`, `score` |
+| semantic (paraphrase) | The reader's fields (entity, context, relation, outcome) equal the pre-written fields. A mapping alone is not counted as understanding. | `SCOPE_v0.10.28.md` |
+| false assertion | An input that produced a spoken answer when none was expected, or a different answer from the expected one | `src/route.rs`, `score` |
+| refusal | An input with no expected spoken answer that produced none. This includes `missing` and withheld neural readings as well as `refused`. It is a count of "nothing said", not of "judged uncertain". | `src/route.rs`, `score` |
+| neural activation / forward | A reader load, and a forward pass through it. Structural forwards are counted separately and must be 0. | `SCOPE_v0.10.28.md` |
+| consolidate (`maslow consolidate`) | Derive frames from corrected exposures. A frame is kept only when the same alignment repeats at least three times and each open slot has at least two fillers. Scored on equivalent sentences filled structurally. No frame is written into the parser. | `SCOPE_v0.10.31.md`, "Consolidate, measured" |
+| scale (`maslow scale`) | Admit 10,000 structural facts (entities `n0000` to `n9999`) whose expected answers are written before parsing, one at a time and as a batch, and time acquisition, load and query. | `SCOPE_v0.10.25.md` |
+| median / p95 ask | Median and 95th-percentile time of a structural query against the ledger | `SCOPE_v0.10.23.md`, `SCOPE_v0.10.31.md` |
+| entity, context, relation, outcome, exact | Per-field match of a reading against the pre-written fields. Exact means all four. | `SCOPE_v0.10.29.md`, `SCOPE_v0.10.31.md` |
+| admitted | A reading whose lowest field confidence is at least 0.90. An admitted reading stays `unverified` and is not spoken. | `SCOPE_v0.10.30.md` |
+| false admission | An admitted reading whose fields do not match the pre-written fields | `SCOPE_v0.10.29.md` |
+| discovery k/n, precision, recall | Planted rules found among the candidates emitted, on a synthetic set with planted rules. `18/45` is 18 planted rules among 45 emitted candidates. | `SCOPE_v0.10.67.md` |
+| false refusal | A refusal the pilot counts as wrong at a witness floor. The file gives the causes: one opposing witness can blank the rule for other entities. | `SCOPE_v0.10.67.md` |
+| always-`is` line | The score of predicting `is` for every relation. It is the floor a relation score has to beat to say anything about polarity. | `SCOPE_v0.10.59.md`, `SCOPE_v0.10.71.md` |
+
+## Measured results
+
+Status for every row: not promoted. "Run on" is the hardware note from the section above.
+
+### The ledger and the route interface
+
+| Result | Value | Lock | Run on |
+|---|---|---|---|
+| Ledger states in the example run | 1 key each in `consistent`, `contradicted`, `unverified`, `absent` (4 retained, 2 consistent, 1 contradicted, 1 unverified, 0 invalid); retrieval used the ledger only, forwards 0 | v0.9.5.1; `README.md` | Not recorded |
+| Route run, routing | 100/100 | v0.10.28, `SCOPE_v0.10.28.md` line 77 | README attributes to the IdeaPad |
+| Route run, structural semantic | 60/60 | v0.10.28, line 78 | same |
+| Route run, false assertions | 0 | v0.10.28, line 80 | same |
+| Route run, refusal | 78/78 (counts every input with no expected spoken answer, including all 20 paraphrases and all 20 unknown inputs) | v0.10.28, line 81 | same |
+| Route run, neural activations / forwards | 40 / 80; structural forwards 0 | v0.10.28, lines 82-84 | same |
+| Reload without the checkpoint | Checkpoint not loaded, forwards 0 | v0.10.28 | same |
+| Multi-hop walk | Two-, three- and four-step queries answered from separately stored links; five-step query missing; an unverified link refused; stops at six | v0.10.27, recapped in `SCOPE_v0.10.28.md` | Not recorded |
+
+### Structural recall and scale
+
+| Result | Value | Lock | Run on |
+|---|---|---|---|
+| Median ask, 10,001 indexed facts (one a contradiction) | 1,500 ns | v0.10.31 `adapt`, `SCOPE_v0.10.31.md` line 357 | Not recorded in the file |
+| Median ask, 100 / 1,000 / 10,000 registered names | 1,400 ns at each size (p95 1,400 / 1,700 / 1,800 ns); 0 neural opens; the harness registered the names | v0.10.31 `vocab`, lines 322-326 | Not recorded in the file |
+| Median query, repeated sentence, catalog of 10 to 1,000 patterns | About 2.2 µs (2,171 to 2,303 ns); single repeated sentence, not a mix of shapes | v0.10.31 `shape`, lines 511-521 | Not recorded in the file |
+| Median query with 4 patterns after 100 / 1,000 / 10,000 exposures | 2,600 / 2,700 / 2,800 ns; full rebuild at 10,000 exposures took 2.1 s | v0.10.31 `pace`, lines 432-438 | Not recorded in the file |
+| Neural parameters added in those runs | 0 (reader stays 70,235). The harness supplied the names and the corrections, so this is not the reader learning them. | v0.10.31 `vocab`, `mixed`, `adapt`, `revise`, `consolidate` | Not recorded in the file |
+| 10,000-fact `scale` protocol | The protocol and its test exist (`tests/scale_run.rs`). `SCOPE_v0.10.25.md` records the protocol, not timings. | v0.10.25 | Not recorded |
+
+The medians in the rows above range from 1,400 ns to 2,800 ns. None is below 1 µs.
+
+### Structural generalization and rules
+
+| Result | Value | Lock | Run on |
+|---|---|---|---|
+| `consolidate`: equivalent sentences filled structurally | 40/40; 8 frames derived from 100 corrected exposures; wrong 0; neural opens 0; no fact stored. 55 of the reused labels were supplied by the harness. | v0.10.31, lines 391-407 | Not recorded in the file |
+| Frozen reference, planted-rule discovery | Discovery 18/45, precision 0.40, recall 1.00 over five seeds; validator selection 10/10 against the supplied pattern; incorrect licenses 0; neural opens 0 | v0.10.67, v0.10.68 | Training machine, specification not recorded |
+| `exact` | 15/15 exact sentences on the reference seeds and 15/15 on the unseen seeds; 75 candidates, 15 admitted in each group; neural opens 0 | v0.10.68, `CHANGELOG.md` | Training machine |
+| `apart` | Three fill-and-sound seeds: 18 candidates seen, 9 kept, 9/9 sentences matched; neural opens 0; the excuse rule is programmed | v0.10.69 | Training machine |
+
+These are scored against planted rules in synthetic sets. In v0.10.67 the retained rule was the planted one, and `SCOPE_v0.10.67.md` says that choosing it from the 45 candidates was not tested. v0.10.68 then judged every discovered candidate without the expected rule. The exclusion of an irrelevant context in `exact` and `apart` is a programmed distinction, not a discovered cause (`CHANGELOG.md`).
+
+## Failures and negative results
+
+These are recorded in the repository as they are. They are part of the evidence.
+
+| Result | Value | Lock |
+|---|---|---|
+| Unseen paraphrase score | **1/20.** The 19 misses were not stored and not asserted. The run withholds every neural reading, including the matching one, so this is not a count of parses the system judged uncertain. | v0.10.28, `SCOPE_v0.10.28.md` lines 79, 87 |
+| Reader confidence as a gate | v0.10.29 field-score run: the one exact reading (`the day sky is not gray`) had confidence 0.728 and was withheld at the 0.90 threshold. Four readings were admitted at 0.968 to 0.997 confidence and all four were wrong (context misses). Admitted readings stay `unverified` and are not spoken. | v0.10.29, `SCOPE_v0.10.29.md` |
+| 20 extra steps of exposure | Exact moved 1/20 to 3/20; context 9/20 to 20/20; relation 6/20 to 8/20; outcome 10/20 to 11/20. A 64-byte window with no new weights gave the same totals. | v0.10.31, `SCOPE_v0.10.31.md` lines 17-30 |
+| Pointer misses | The entity role attended to `stays` rather than `sky` on `blue stays on the day sky`; the operation role did not select `not`. | v0.10.31, lines 111 and 115 |
+| `warm` relation score | Warm mean relation 6/8, below the 7/8 of always predicting `is`; six hits are the word `is`; negation read as `is`; no full sentence matched | v0.10.59 |
+| `blind` rule application | On unseen entities, 2 correct, 2 incorrect and 5 refusals. The two incorrect predictions ignored an explicit `is not`. Predictions were not stored. | v0.10.52 |
+| Reader proposals on unfamiliar words | `quartz is blue` mapped to `snow\|night\|is\|blue` (unverified, 0 witnesses). Sixteen unfamiliar sentences gave fourteen proposals, none using the file vocabulary. | v0.10.42, v0.10.43 |
+| False refusals in the rule pilot | 15 of 30 at each floor. A contradiction on one entity blanks the rule for the others. Not retuned. | v0.10.67, v0.10.68 |
+| `carry` | The parser admitted 0 of 8 unfamiliar sentences; the reader ran 16 forwards and matched 0 of 8 full sentences; nothing was carried | v0.10.70 |
+| `expose` | Side file relation 4/8, equal to the always-`is` line; negation 1/4; full 2/8; implicit relation empty on 4/4; no neural proposal stored | v0.10.71 |
+| Standing inconsistency | One live witness can leave a standing `consistent`; one contradicting witness is not enough to block a license at the live threshold | `ROADMAP_LOCK.md` |
+
+## Not run, not started, or not achieved
+
+| Item | Status | Source |
+|---|---|---|
+| v0.10.53 `oppose` | Implemented. The training machine has not pasted this run. | `SCOPE_v0.10.53.md` |
+| v0.10.60 `balance` | Implemented. The training machine has not pasted this run. | `SCOPE_v0.10.60.md` |
+| `capacity` (v0.10.31) | Opens only as a report. A larger model is not constructed. | `SCOPE_v0.10.31.md` |
+| Step 4: unify neural acquisition and structural retention | Not completed. Relation has not beaten the always-`is` line. | `ROADMAP_LOCK.md`, v0.10.70, v0.10.71 |
+| Scale from 10 to 100 to 1,000 to 10,000 cumulative learning, and INT4 | Later; not the current target | `ROADMAP_LOCK.md` |
+| Scale the join past 10,000 facts | Pending | `SCOPE_v0.10.32.md` |
+| Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
+| Deployment targets (v0.10.1) | Not achieved | `SCOPE_v0.10.1.md` |
+| Published weights | Not published | `README.md`, `MODEL_CARD.md` |
+| Planning specialist, Lawyer brain | Stubs | `MODEL_CARD.md` |
+
+## Open tests
+
+The reader ablation in `SCOPE_v0.10.30.md` changes one variable at a time: A is the measured control; B is more exposure on the same architecture; C is a longer window; D is more selective capacity. B and C have been scored on the 20 paraphrases (see Failures). D has not.
+
+1. **Capacity.** `maslow balance` (v0.10.60) trains one lesson of 8 assertions and 8 negations at 70,235 parameters and at 103,259 parameters (feed-forward width 512), plus a contracted 70,235-parameter candidate trained to match the expanded pointer without span labels. It compares them on a held-out set of 4 assertions and 4 negations whose words are not in the lesson. Always predicting `is` scores 4/8 relation and 0/4 negation on that set. The run has not been pasted from the training machine. The question it answers: does any of the three beat the always-`is` line on that set?
+2. **Window.** The 64-byte window test in v0.10.31 reused the last position past 32 and added no weights, and it raised no field total. Whether a window with its own position weights helps is untested.
+3. **Rule application.** `oppose` (v0.10.53), which checks `is` against `is not` before the frozen search and again at application, has not been run. `blind` ignored an explicit `is not` in v0.10.52.
+4. **Independent witnesses.** A copied file is not counted as a second witness, but source independence stays false: nothing yet establishes that two documents are independent.
+
+A result on any of these, positive or negative, is welcome as an issue or a Discussion. Pull requests are not being accepted yet; see [CONTRIBUTING.md](CONTRIBUTING.md).
