@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.80 — 2026-12-05
 
-`fallback` keeps the prenominal rule first, including after the reader is open. A side reader trains only on sentences that rule abstains on. Three shuffles score the same split. A proposal is admitted only when two separate witness documents match all four fields. The score file is not a witness. A decoy witness is not admitted. An admitted fact reloads without the checkpoint. No parameter is added. The training machine has not run it. Nothing is promoted. This is not a 99.4% result.
+`fallback` was run on the training machine. Three shuffles kept the rule on 24 sentences and the side reader on 6. The side reader scored entity 3/6 and a complete proposal 2/6. Both complete proposals lacked a witness, so nothing was admitted. The decoy was not admitted. The reload reconstructed nothing. The leading checkpoint was not written. Nothing is promoted. This is not a 99.4% result.
 
 ## v0.10.79 — 2026-12-05
 

@@ -15,7 +15,7 @@ Programming a rule into Maslow is not Maslow learning a rule.
 | Generalized inference | A controlled demonstration. The rules were supplied |
 | Persistent rule acquisition | Measured in v0.10.37. A supplied document, not an induced rule |
 | Evidence-based rule induction | `apart` v0.10.69 ran on the training machine. The v0.10.68 reference held. 18 candidates, 9 admitted, 9/9 exact. An irrelevant context did not excuse a contradiction. Neural opens 0. Not autonomous learning |
-| Integrated adaptive learning | `fallback` v0.10.80. Side reader on abstentions only. Not yet run on the training machine. Not a completed unification |
+| Integrated adaptive learning | `fallback` v0.10.80 ran on the training machine. Side reader entity 3/6. Complete proposals 2/6, neither witnessed. Nothing admitted |
 | Cross-domain scale past 10,000 facts | Later. Not this target |
 | INT4 deployment | Later. Not this target |
 
@@ -28,7 +28,7 @@ The foundation standing inconsistency remains open. One live witness can leave `
 | 1 | Cross-domain synthesis | Done within the experimental scope |
 | 2 | Persistent rule acquisition | Measured as `target`. A supplied document, not an induced rule |
 | 3 | Evidence-based rule induction | `apart` v0.10.69 ran on the training machine. 9/9 exact on the new families. Neural opens 0. Not autonomous learning |
-| 4 | Unify neural acquisition and structural retention | `fallback` v0.10.80. Not yet run on the training machine. A witness is not the score file |
+| 4 | Unify neural acquisition and structural retention | `fallback` v0.10.80 ran on the training machine. The route held. A complete proposal and a witness did not meet. Not completed |
 | 5 | Scale cumulative learning from 10 to 100 to 1,000 to 10,000 and above | Later |
 | 6 | Scarce activation and INT4 | Later |
 

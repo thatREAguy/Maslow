@@ -89,7 +89,6 @@ pub fn read(dir: &Path) -> Result<()> {
         let mut entity_hits = 0usize;
         let mut full_hits = 0usize;
         let mut hits = Vec::new();
-        let mut opened = false;
         for row in &rows {
             let parsed = head_rule(&row.sentence);
             let mark = model.forwards();
@@ -98,7 +97,6 @@ pub fn read(dir: &Path) -> Result<()> {
                 if parsed == row.entity { structural += 1; }
                 continue;
             }
-            opened = true;
             let read = model.point_assign(&row.sentence, true, Assign::Greedy)?;
             if model.forwards() == mark { bail!("an abstention did not run the fallback") }
             calls += 1;
@@ -108,7 +106,6 @@ pub fn read(dir: &Path) -> Result<()> {
                 full_hits += 1;
                 if seed == SEEDS[0] { hits.push(Proposal { entity: read.entity, context: read.context, relation, outcome: read.outcome }); }
             }
-            let _ = opened;
         }
         if structural != 24 || calls != 6 { bail!("the shuffled route did not keep the split") }
         orders.push((seed, entity_hits));
