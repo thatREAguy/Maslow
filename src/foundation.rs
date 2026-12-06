@@ -823,6 +823,13 @@ fn mark_retracted(records: &mut [Record], members: &[usize]) {
 }
 
 fn judge_claims(records: &mut [Record], members: &[usize]) {
+    let mut seen: Vec<usize> = members.to_vec();
+    for index in color_family_mates(records, members) {
+        if !seen.contains(&index) {
+            seen.push(index);
+        }
+    }
+    let members = seen.as_slice();
     let mut groups: BTreeMap<(String, String, String), Vec<usize>> = BTreeMap::new();
     for index in members {
         let record = &records[*index];
@@ -862,6 +869,30 @@ fn judge_claims(records: &mut [Record], members: &[usize]) {
             records[*index].standing = if (neural && (files >= 1 || agreed)) || files >= 2 { "consistent".into() } else { "unverified".into() };
         }
     }
+}
+
+fn color_family_mates(records: &[Record], members: &[usize]) -> Vec<usize> {
+    let mut mates = Vec::new();
+    for index in members {
+        let record = &records[*index];
+        if record.relation != "is" && record.relation != "is not" {
+            continue;
+        }
+        let Some(family) = attribute_family(&record.outcome) else { continue };
+        for (other, candidate) in records.iter().enumerate() {
+            if other == *index || mates.contains(&other) || members.contains(&other) {
+                continue;
+            }
+            if candidate.entity == record.entity
+                && candidate.context == record.context
+                && (candidate.relation == "is" || candidate.relation == "is not")
+                && attribute_family(&candidate.outcome) == Some(family)
+            {
+                mates.push(other);
+            }
+        }
+    }
+    mates
 }
 
 fn fresh_capability() -> String {

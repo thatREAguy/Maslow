@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.113 — 2026-12-06
+
+`persist` is phase 2 and has not been run on the training machine. One document is not enough. A copy is not a second witness. Two different documents make one emitted fact `consistent`, and one contradicting document blocks it. The other `gain` rows are not admitted. Phase 3 is not this command. The locked checkpoint is not overwritten. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.112 — 2026-12-06
 
 Three phases are locked. `gain` ran on the training machine. The 20 exact rows scored 20 of 20. The second fact was 2 of 2. The reject row held. Nothing was stored. The side file was not promoted. The locked checkpoint was not written. The earlier untouched count stays 16 of 22. This set uses frames the path already had, with new nouns. Phases 2 and 3 did not run. This is not a 99.4% result. This is not autonomous learning.

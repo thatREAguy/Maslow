@@ -150,7 +150,7 @@ In the v0.10.43 training-machine `outside` run, sixteen unfamiliar sentences pro
 
 The v0.10.102 side file scored 29/29 on the inspected stress suite. That score uses programmed frames: a color word cannot be the entity, a color stem is the ledger word, and a one-clause relative does not keep an interior context. `though white by day` still does not emit its second fact. The locked reader was not replaced.
 
-Source: Maslow v0.10.112 ([https://github.com/thatREAguy/Maslow](https://github.com/thatREAguy/Maslow)), alongside reported experimental results. `gain` ran on the training machine. The new sentences scored 20 of 20 exact on the existing frames. Nothing was stored. The untouched count on the earlier set stays 16 of 22. The closed-head score stays 1 of 20. The locked file was not overwritten. The weights are not in this repository.
+Source: Maslow v0.10.113 ([https://github.com/thatREAguy/Maslow](https://github.com/thatREAguy/Maslow)), alongside reported experimental results. `persist` is implemented and has not been run on the training machine. `gain` scored 20 of 20 exact inside existing frames, and nothing was stored. The untouched count on the earlier set stays 16 of 22. The closed-head score stays 1 of 20. The locked file was not overwritten. The weights are not in this repository.
 
 Maslow is a public research project in Rust: a neuro-symbolic architecture implemented with Hugging Face Candle. A small language model interprets unfamiliar wording, and validated knowledge is retained in a structural fact ledger so later recall does not re-run the network. New facts can be entered and retrieved without fine-tuning the reader, which is continual learning without retraining, and that is how the project aims to reduce inference cost once knowledge has been checked. The implemented networks run on CPU, and the current-results figures were measured on consumer hardware with low RAM. When evidence conflicts or a fact is missing, Maslow refuses instead of guessing. Weights are trained from scratch in this repository; they are not derived from a pretrained model. The code is licensed under the [Apache License, Version 2.0](LICENSE). The weights will be released under the same license. None are published yet, because language training is in progress.
 
@@ -232,7 +232,7 @@ Details are in [MODEL_CARD.md](MODEL_CARD.md). `ARCHITECTURE.md` and `NEXT_PHASE
 
 ## Project status
 
-The locked research tip is **v0.10.112**. `gain` ran on the training machine. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.112.md`. Phase 1 scored 20/20 exact on 21 new sentences that use the existing frames, with new nouns. Nothing was stored. The earlier untouched count stays 16/22. Phases 2 and 3 did not run. The closed-head score stays 1/20.
+The locked research tip is **v0.10.113**. `persist` is implemented and has not been run on the training machine. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.113.md`. Phase 2 admits one emitted fact only after two different documents, and one contradiction blocks it. The `gain` rows are not admitted because they matched. Phase 3 has not started.
 
 Language training is in progress. Model weights, checkpoints, and runtime experience or structure files are not committed.
 
