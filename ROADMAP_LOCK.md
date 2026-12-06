@@ -35,3 +35,14 @@ The foundation standing inconsistency remains open. One live witness can leave `
 ## Constraints
 
 No unnecessary neural parameter is added. An unvalidated reader is not promoted. A derived conclusion is not admitted as evidence. Handcoded reasoning rules are not expanded as a substitute for acquisition. Scale and INT4 wait.
+
+## Three phases
+
+These three are locked. A later command does not start the next phase by rewriting the previous score. INT4 is not one of them.
+
+| Phase | What it measures | Status |
+|---|---|---|
+| 1 | Generalized acquisition. A new sentence set, scored by the existing route path. No frame is added after the score. A miss stays a miss. | `gain`, v0.10.112. Not yet run on the training machine |
+| 2 | Persistent admission. One proposal the route file emitted. Two documents that are not copies. Reload shows `consistent`. One contradicting witness blocks it. One witness is not enough. The gold rows are not admitted because they matched. | Not this command |
+| 3 | Validated weight contraction. The same path on the locked 70,235-parameter file, scored on the same twenty route paraphrases. If that count is also 20/20, the second block did not earn this score. | Not this command |
+

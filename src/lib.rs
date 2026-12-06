@@ -87,6 +87,7 @@ pub mod lemma;
 pub mod hold;
 pub mod stem;
 pub mod fresh;
+pub mod gain;
 pub mod promote;
 pub mod fit;
 pub mod live;
