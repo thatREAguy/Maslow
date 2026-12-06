@@ -222,7 +222,7 @@ fn score_fresh(model: &LocalModel, item: &crate::fresh::Row) -> Result<(bool, bo
     Ok((exact, second_hit, reject, ledgers))
 }
 
-fn fit_ledger(sentence: &str, ledger: &str) -> String {
+pub(crate) fn fit_ledger(sentence: &str, ledger: &str) -> String {
     let mut parts: Vec<String> = ledger.split('|').map(|part| part.to_string()).collect();
     if parts.len() != 4 { return ledger.to_string(); }
     if follows_copula(sentence, &parts[0]) && nounish(&parts[3]) && !follows_copula(sentence, &parts[3]) {

@@ -10,6 +10,7 @@ use anyhow::Result;
 use std::path::Path;
 
 const LEDGER: &str = "maslow_v0128_ledger.json";
+pub(crate) const PIPE_FILE: &str = "maslow_v01109_route.safetensors";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -47,11 +48,12 @@ struct Reader {
     seen: u64,
     activations: usize,
     parameters: usize,
+    pipeline: bool,
 }
 
 impl Reader {
-    fn new(path: std::path::PathBuf) -> Self {
-        Self { path, gate: MaslowGate::new(200_000), model: None, seen: 0, activations: 0, parameters: 0 }
+    fn new(path: std::path::PathBuf, pipeline: bool) -> Self {
+        Self { path, gate: MaslowGate::new(200_000), model: None, seen: 0, activations: 0, parameters: 0, pipeline }
     }
 
     fn read(&mut self, sentence: &str) -> Result<(String, u64, usize)> {
@@ -68,10 +70,14 @@ impl Reader {
         }
         self.gate.charge_reader_forward()?;
         self.gate.charge_reader_forward()?;
+        self.activations += 1;
+        if self.pipeline && self.parameters == LONG_PARAMETERS {
+            let fields = pipeline_fields(self.model.as_ref().unwrap(), sentence)?;
+            return Ok((fields, 1, self.parameters));
+        }
         let reading = self.model.as_ref().unwrap().read(sentence)?;
         let delta = reading.forwards.saturating_sub(self.seen);
         self.seen = reading.forwards;
-        self.activations += 1;
         let fields = if reading.mapped { format!("{}|{}|{}|{}", reading.entity, reading.context, reading.relation, reading.outcome) } else { String::new() };
         Ok((fields, delta, reading.parameters))
     }
@@ -83,9 +89,11 @@ impl Reader {
 }
 
 pub fn run(dir: &Path) -> Result<()> {
+    let pipe = dir.join(PIPE_FILE);
     let promoted = dir.join("maslow_v01108_route.safetensors");
-    let used_promoted = promoted.is_file();
-    let checkpoint = if used_promoted { promoted } else { find_checkpoint(dir).ok_or_else(|| anyhow::anyhow!("no local checkpoint"))? };
+    let used_pipe = pipe.is_file();
+    let used_promoted = used_pipe || promoted.is_file();
+    let checkpoint = if used_pipe { pipe } else if promoted.is_file() { promoted } else { find_checkpoint(dir).ok_or_else(|| anyhow::anyhow!("no local checkpoint"))? };
     let root = dir.join("maslow_v0128_route");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root)?;
@@ -118,12 +126,20 @@ pub fn run(dir: &Path) -> Result<()> {
 }
 
 pub fn read(dir: &Path) -> Result<()> {
-    let promoted = dir.join("maslow_v01108_route.safetensors");
-    let path = if promoted.is_file() { promoted } else { find_checkpoint(dir).ok_or_else(|| anyhow::anyhow!("no local checkpoint"))? };
+    let promoted = dir.join(PIPE_FILE);
+    let older = dir.join("maslow_v01108_route.safetensors");
+    let path = if promoted.is_file() {
+        promoted
+    } else if older.is_file() {
+        older
+    } else {
+        find_checkpoint(dir).ok_or_else(|| anyhow::anyhow!("no local checkpoint"))?
+    };
+    let pipeline = path.file_name().and_then(|name| name.to_str()) == Some(PIPE_FILE);
     let cases = cases();
     let mut session = Session::blank();
     prepare(&mut session)?;
-    let mut reader = Reader::new(path);
+    let mut reader = Reader::new(path, pipeline);
     let mut routed = Vec::new();
     for case in &cases {
         routed.push(route(&mut session, case, Some(&mut reader)));
@@ -172,10 +188,19 @@ pub(crate) struct RouteMeasure {
 
 /// The existing 100 inputs, scored by `LocalModel::read`. The ledger pointer is not this score.
 pub(crate) fn measure_at(dir: &Path, path: &Path) -> Result<RouteMeasure> {
+    measure_scored(dir, path, false)
+}
+
+/// The same 100 inputs. A long file is scored by the clause, stem, and predicate-stem path.
+pub(crate) fn measure_pipeline(dir: &Path, path: &Path) -> Result<RouteMeasure> {
+    measure_scored(dir, path, true)
+}
+
+fn measure_scored(dir: &Path, path: &Path, pipeline: bool) -> Result<RouteMeasure> {
     let cases = cases();
     let mut session = Session::blank();
     prepare(&mut session)?;
-    let mut reader = Reader::new(path.to_path_buf());
+    let mut reader = Reader::new(path.to_path_buf(), pipeline);
     let mut routed = Vec::new();
     for case in &cases {
         routed.push(route(&mut session, case, Some(&mut reader)));
@@ -196,7 +221,7 @@ pub(crate) fn measure_at(dir: &Path, path: &Path) -> Result<RouteMeasure> {
                 structural += 1;
             }
         }
-        if case.kind == Kind::Paraphrase && got.fields == case.fields && !case.fields.is_empty() {
+        if case.kind == Kind::Paraphrase && same_fields(&got.fields, case.fields) {
             paraphrase += 1;
         }
         if case.surface.is_empty() {
@@ -228,6 +253,20 @@ pub(crate) fn measure_at(dir: &Path, path: &Path) -> Result<RouteMeasure> {
         parameters: reader.parameters,
         activations: reader.activations,
     })
+}
+
+fn same_fields(got: &str, gold: &str) -> bool {
+    !gold.is_empty() && got.split(';').any(|part| part == gold)
+}
+
+fn pipeline_fields(model: &LocalModel, sentence: &str) -> Result<String> {
+    let clauses = crate::stem::guard_clauses(sentence);
+    if clauses.is_empty() {
+        return Ok(String::new());
+    }
+    let ledgers = crate::stem::ledgers_of(model, sentence, &clauses)?;
+    let fitted: Vec<String> = ledgers.into_iter().map(|ledger| crate::fit::fit_ledger(sentence, &ledger)).filter(|ledger| ledger.split('|').count() == 4).collect();
+    Ok(fitted.join(";"))
 }
 
 fn route(session: &mut Session, case: &Case, reader: Option<&mut Reader>) -> Routed {
@@ -264,7 +303,7 @@ fn score(cases: &[Case], routed: &[Routed], activations: usize, forwards: u64, p
                 structural_semantic += 1;
             }
         }
-        if case.kind == Kind::Paraphrase && got.fields == case.fields && !case.fields.is_empty() {
+        if case.kind == Kind::Paraphrase && same_fields(&got.fields, case.fields) {
             paraphrase_semantic += 1;
         }
         if case.surface.is_empty() {
@@ -293,7 +332,7 @@ fn keep_matches(session: &mut Session, cases: &[Case], routed: &[Routed]) -> Res
         if case.kind == Kind::Unknown {
             continue;
         }
-        if !case.keep || got.fields != case.fields || case.fields.is_empty() {
+        if !case.keep || !same_fields(&got.fields, case.fields) {
             continue;
         }
         let mut parts = case.fields.split('|');

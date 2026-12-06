@@ -76,6 +76,7 @@ pub mod stage;
 pub mod anchor;
 pub mod open;
 pub mod pair;
+pub mod pipe;
 pub mod prior;
 pub mod probe;
 pub mod stress;
