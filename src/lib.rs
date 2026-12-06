@@ -82,6 +82,7 @@ pub mod stress;
 pub mod clause;
 pub mod color;
 pub mod lemma;
+pub mod hold;
 pub mod meta;
 pub mod select;
 pub mod bridge;

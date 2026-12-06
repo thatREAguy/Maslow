@@ -2,7 +2,7 @@
 
 A single reference for what Maslow has measured, on what, with which command, and with what status. It consolidates figures that are recorded in the `SCOPE_v*.md` files, [CHANGELOG.md](CHANGELOG.md), [README.md](README.md) and [ROADMAP_LOCK.md](ROADMAP_LOCK.md). It adds no new measurements. Where a figure is not recorded in the repository, this sheet says so.
 
-Written against research tip **v0.10.71** (commit `b2f889c`). Counts below, such as the number of scope files, will drift as new locks land.
+Written against research tip **v0.10.103**. The rows through v0.10.71 are unchanged. Counts below, such as the number of scope files, will drift as new locks land.
 
 Nothing here is promoted: v0.9.4.7 (70,235 parameters, 32-byte window) is still the sole leading reader. None of these results is autonomous learning. The 99.4% figure in the scope files is a size-reduction target, not a measured result.
 
@@ -120,6 +120,18 @@ The medians in the rows above range from 1,400 ns to 2,800 ns. None is below 1 Â
 
 These are scored against planted rules in synthetic sets. In v0.10.67 the retained rule was the planted one, and `SCOPE_v0.10.67.md` says that choosing it from the 45 candidates was not tested. v0.10.68 then judged every discovered candidate without the expected rule. The exclusion of an irrelevant context in `exact` and `apart` is a programmed distinction, not a discovered cause (`CHANGELOG.md`).
 
+### Side file, not in service
+
+The locked reader is still v0.9.4.7. These rows are a 122,011-parameter side file. It was not promoted.
+
+| Result | Value | Lock | Run on |
+|---|---|---|---|
+| Inspected stress suite, exact | 29/29. Nine copula sentences stayed exact. The second fact was 3/4. `neither` did not assert gray or green. No sentence was stored. | v0.10.102 `lemma`, `SCOPE_v0.10.102.md` | Training machine, 2,054,483 Âµs, 80 steps. Specification not recorded. |
+| Original twenty, ledger pointer, on that run | 20/20. The raw route score on those paraphrases remains 1/20. These are not the same measurement. | v0.10.102 | same |
+| Locked reader parameters on that run | 70,235, not written. Side file 122,011, not in service. | v0.10.102 | same |
+
+The 29/29 uses programmed frames written while that suite was being read: a color word cannot be the entity, a color stem is the ledger word, and a one-clause relative does not keep an interior context. `though white by day` still does not emit its second fact. A held-out set that those frames did not see is `hold` in v0.10.103. It has not been run on the training machine.
+
 ## Failures and negative results
 
 These are recorded in the repository as they are. They are part of the evidence.
@@ -150,6 +162,8 @@ These are recorded in the repository as they are. They are part of the evidence.
 | Scale the join past 10,000 facts | Pending | `SCOPE_v0.10.32.md` |
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
 | Deployment targets (v0.10.1) | Not achieved | `SCOPE_v0.10.1.md` |
+| Promotion gate | Not a command. A stem and a relative rewrite are frames. | `SCOPE_v0.10.99.md` |
+| `hold` (v0.10.103) | Implemented. The training machine has not pasted this run. The sentences were not in the stress suite. No rule is added. | `SCOPE_v0.10.103.md` |
 | Published weights | Not published | `README.md`, `MODEL_CARD.md` |
 | Planning specialist, Lawyer brain | Stubs | `MODEL_CARD.md` |
 
