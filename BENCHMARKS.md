@@ -139,6 +139,7 @@ The 29/29 uses programmed frames written while that suite was being read: a colo
 | Untouched sentences after those rules, exact | 16/22. No rule was added. All ten copulas matched. The second fact was 1/4. The reject row held. The inspected thirty stayed 29/29. | v0.10.105 `fresh`, `SCOPE_v0.10.105.md` | Training machine, 1,914,155 µs, 80 steps. Specification not recorded. |
 | Promotion gate | Three of four lines. Structural forwards 0 on 60 inputs. False consistent 0. Side ahead of locked: paraphrase raw 9 against 0, ledger 20; stress raw 20 against 1, ledger 29. Recall median 2000 ns on 201 asks. The line requires under 2000 ns. The checkpoint was not written. | v0.10.106 `promote`, `SCOPE_v0.10.106.md` | Training machine. Specification not recorded. |
 | Same 22 sentences after the predicate swap | 17/22. The second fact was 2/4. The reject row held. The inspected thirty stayed 29/29. The warm median of 1,000 asks was 1,900 ns. This is not a new held-out. The 16/22 remains the count with no rule added. The checkpoint was not written. | v0.10.107 `fit`, `SCOPE_v0.10.107.md` | Training machine. Specification not recorded. |
+| Route paraphrase, side file, closed heads | 1/20. The locked route is also 1/20. Structural forwards 0. False assertions 0. Consistent paraphrases 0. Recall median 1,900 ns. The promotion file was not written. The ledger 20/20 did not appear on this scorer. | v0.10.108 `live`, `SCOPE_v0.10.108.md` | Training machine. Specification not recorded. |
 
 ## Failures and negative results
 
@@ -171,7 +172,6 @@ These are recorded in the repository as they are. They are part of the evidence.
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
 | Deployment targets (v0.10.1) | Not achieved | `SCOPE_v0.10.1.md` |
 | Published weights | Not published | `README.md`, `MODEL_CARD.md` |
-| `live` (v0.10.108) | Implemented. The training machine has not pasted this run. It scores the side file with `LocalModel::read` on the 100-input route. The ledger 20/20 is not this score. The locked file is not overwritten. | `SCOPE_v0.10.108.md` |
 | Planning specialist, Lawyer brain | Stubs | `MODEL_CARD.md` |
 
 ## Open tests
