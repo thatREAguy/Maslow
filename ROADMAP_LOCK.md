@@ -52,7 +52,7 @@ These four phases are what closes step 4. The three phases above do not. A frame
 
 | Phase | What closes it | Status |
 |---|---|---|
-| 1 | Parser admits none. Sentences are at most 32 bytes. The locked reader's own `point_split` fields match, both sum and mean. The frame path is not called. | `bare`, v0.10.115. Not yet run on the training machine |
+| 1 | Parser admits none. Sentences are at most 32 bytes. The locked reader's own `point_split` fields match, both sum and mean. The frame path is not called. | `bare` v0.10.115 ran on the training machine. Parser admitted 0. Mean full 0 of 8. Sum full 0 of 8. Closed heads 0 of 8. Mean relation 2 of 8, below always-is 4 of 8. Phase 1 closed false. Not promoted |
 | 2 | The same own relation field beats always predicting `is` on a balanced set, negation included. | Not this command |
 | 3 | Two different documents retain a matched own reading. A copy does not count. One contradiction blocks it. `persist` does not count. | Not this command |
 | 4 | The reader that produced those fields is the reader in service. | Not this command |

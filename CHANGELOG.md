@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.115 — 2026-12-06
 
-Four phases are locked for step 4. `bare` is phase 1 and has not been run on the training machine. The parser must admit none of eight sentences of at most 32 bytes. The score is the locked reader's own `point_split` fields. The frame path is not called. Nothing is stored. Phases 2, 3, and 4 are not this command. The locked checkpoint is not overwritten. Step 4 is not closed. This is not a 99.4% result. This is not autonomous learning.
+Four phases are locked for step 4. `bare` ran on the training machine. The parser admitted 0 of 8. The locked reader's own mean fields matched 0 of 8, and the sum fields matched 0 of 8. The closed heads matched 0 of 8. Mean relation was 2 of 8, below always predicting `is` at 4 of 8. The mean outcome word matched 8 of 8. The mean entity matched 0 of 8. Phase 1 closed false. Nothing was stored. Nothing was promoted. Phases 2, 3, and 4 did not run. Step 4 is not closed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.114 — 2026-12-06
 
