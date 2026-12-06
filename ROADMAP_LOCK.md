@@ -85,6 +85,6 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `word` v0.10.129 ran on the training machine. Operation row one score per word. Original eight 4 of 8 and 4 of 8. Affirmative 4 of 4, including `kelp`. Negative 0 of 4. `wren`, `vole`, and `moth` put the operation on `is`. `puck` put the operation on `not` and the outcome on `not`. Wide 53 of 64 and 53 of 64. Sealed 17 of 32 and 17 of 32. Admitted 0. Contradiction not reached. Service file not installed. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.129.md`.
 
-`grid`, v0.10.130, is not yet run. The slot loss and the word loss are each read by the byte decoder and the word decoder. The original eight are not the gate. The 64-sentence suite and the sealed pairs are. A shared operation score is not two polarity readings. See `SCOPE_v0.10.130.md`.
+`grid` v0.10.130 ran on the training machine. Slot loss and word loss, each under both decoders, three seeds. Wide, mean then sum: slot byte 43/43, 46/44, 49/50; slot word 52/54, 55/55, 57/59; word byte 53/52, 58/59, 57/58; word word 53/53, 55/55, 55/56. Arm D seed 0 repeated the v0.10.129 reading. On that same word file the byte decoder scored the original eight 6 of 8. Sealed stayed under 24 of 32. Held 8 of 8 on one seed was not the gate. Admitted 0. Contradiction not reached. Service file not installed. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.130.md`.
 
 

@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.130 — 2026-12-06
 
-`grid` is implemented and has not been run on the training machine. The slot loss and the word loss are each read by the byte decoder and the word decoder. Three seeds share one lesson, one start, and 200 steps. The original eight are not the gate. The 64-sentence suite and the sealed pairs are. A shared operation score is not counted as two polarity readings. Nothing is installed until every seed of one arm passes and the contradiction runs. The parameter count stays 70,235. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`grid` ran on the training machine. The slot loss and the word loss were each read by the byte decoder and the word decoder. Three seeds, one lesson, 200 steps. Wide scores, mean then sum: slot byte 43/43, 46/44, 49/50; slot word 52/54, 55/55, 57/59; word byte 53/52, 58/59, 57/58; word word 53/53, 55/55, 55/56. Seed 0 of the last arm repeated v0.10.129 at 4 of 8, 53 of 64, and 17 of 32. On the same slot file the word decoder raised wide and left the wide negative count unchanged. On the same word file the byte decoder read the original eight as 6 of 8. The sealed set stayed under 24 of 32. A held 8 of 8 was not the gate. Admitted 0. Contradiction not reached. Service file not installed. Step 4 stays open. The parameter count stays 70,235. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.129 — 2026-12-06
 
