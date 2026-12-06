@@ -625,6 +625,21 @@ impl TypedTransformer {
         Ok(((nll + peaked)? + avoid)?)
     }
 
+    /// The extra cue weight is split across both polarities. The decoder is unchanged.
+    /// `is` is supervised only when that word is the cue span, so a negative row is not given an `is` target.
+    fn loss_even(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let nll = pointer_nll(&weights, spans)?;
+        let cue = pointer_cue(&weights, cues)?;
+        let is_word = pointer_cue_word(&weights, cues, sentences, "is")?;
+        let not_word = pointer_cue_word(&weights, cues, sentences, "not")?;
+        let avoid = role_on_word(&weights, sentences, 4, "not")?;
+        let peaked = ((cue.affine(8.0, 0.0)? + is_word.affine(2.0, 0.0)?)? + not_word.affine(2.0, 0.0)?)?;
+        Ok(((nll + peaked)? + avoid)?)
+    }
+
     /// Same decoder scores. No token is removed at read time.
     fn loss_close(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
@@ -3577,6 +3592,32 @@ pub fn train_slot(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> R
         let (owned, spans, cues) = span_batch(rows, &mut cursor);
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_slot(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// Same schedule as the slot reader. Only the extra cue weights change.
+pub fn train_even(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rows.is_empty() || steps == 0 {
+        anyhow::bail!("the even lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the even reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, cues) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_even(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
         model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     drop(opt);

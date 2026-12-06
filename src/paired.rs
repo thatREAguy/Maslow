@@ -14,7 +14,7 @@ const STEPS: u32 = 200;
 const SEEDS: [u64; 3] = [0, 1, 2];
 const ARMS: [&str; 2] = ["paired", "existing"];
 
-const RESERVED: &[Held] = &[
+pub(crate) const RESERVED: &[Held] = &[
     Held { sentence: "pike is gray at bay", entity: "pike", context: "bay", relation: "is", outcome: "gray" },
     Held { sentence: "wisp is green at gap", entity: "wisp", context: "gap", relation: "is", outcome: "green" },
     Held { sentence: "clam is white at lea", entity: "clam", context: "lea", relation: "is", outcome: "white" },

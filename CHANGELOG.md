@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.126 — 2026-12-06
+
+`even` is implemented and has not been run on the training machine. Both arms use the current lesson, the locked file, 200 steps, one block, and the 32-byte window. The slot arm keeps the extra weight of 4 on `not`. The other arm puts 2 on `is` and 2 on `not`. The `is` term applies only when that word is the cue span. No inference rule is added. A new suite is the gate. Context copies of the entity are counted separately. The service check, if reached, still decodes the file directly. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.125 — 2026-12-06
 
 `paired` ran on the training machine. No margin was added. Every run saw 800 positive rows and 800 negative rows. Seed 0 was identical across arms: reserved 7 of 8 and 5 of 8, affirmative 1 of 4, negative 4 of 4, regression 6 of 8 and 6 of 8. Paired seed 1 reached reserved 7 of 8 and 7 of 8, affirmative 3 of 4, and regression 7 of 8 and 7 of 8. `puck` landed on `black`. `kelp` stayed on `green`. `buck` put the context on `buck`. Paired seed 2 did not repeat that reserved sum. No run was a candidate. Admitted was 0. The service file was not installed. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.

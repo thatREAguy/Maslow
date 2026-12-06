@@ -77,4 +77,6 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `paired` v0.10.125 ran on the training machine. No margin. Slot loss. Exposure 800 and 800 on every run. Seed 0 identical: reserved 7 of 8 and 5 of 8, affirmative 1 of 4, negative 4 of 4. Paired seed 1: reserved 7 of 8 and 7 of 8, affirmative 3 of 4, regression 7 of 8 and 7 of 8. `puck` landed on `black`. `kelp` stayed on `green`. `buck` context was `buck`. Paired seed 2 did not repeat the reserved sum. Admitted 0. Service file not installed. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.125.md`.
 
+`even`, v0.10.126, is not yet run. The lesson order is shared. The slot arm keeps 4 on `not`. The other arm uses 2 on `is` and 2 on `not`. No inference rule is added. A new suite is the gate. See `SCOPE_v0.10.126.md`.
+
 

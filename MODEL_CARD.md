@@ -10,7 +10,7 @@ This card describes the models implemented in the source. It does not report unp
 - **Author:** Elijah Godsil
 - **Type:** research prototype
 - **Framework:** Rust, [Hugging Face Candle](https://github.com/huggingface/candle) (`candle-core`, `candle-nn`)
-- **Current research tip:** v0.10.125, ran on the training machine. The command is `paired`. No margin was added. Step 4 stays open. Seed 0 reserved was 7 of 8 and 5 of 8. Paired seed 1 reserved was 7 of 8 and 7 of 8. Paired seed 2 did not repeat the sum. Nothing was admitted. The service file was not installed. The parameter count stayed 70,235. The earlier untouched count stays 16 of 22. The closed-head score on the route paraphrases stays 1 of 20. The weights are not published. This is not autonomous learning. The v0.10.1 deployment targets are not achieved.
+- **Current research tip:** v0.10.126, implemented, not yet run on the training machine. The command is `even`. No inference rule is added. Step 4 stays open. The parameter count stays 70,235. The v0.10.125 paired seed 1 reserved score stays 7 of 8 and 7 of 8 and did not repeat. Nothing was installed. The earlier untouched count stays 16 of 22. The closed-head score on the route paraphrases stays 1 of 20. The weights are not published. This is not autonomous learning. The v0.10.1 deployment targets are not achieved.
 - **Leading reader:** the 70,235-parameter role model at pointer weight 0.50, first locked as v0.9.4.7. It is still the file the other commands open. `maslow route` opens `maslow_v01110_route.safetensors` when that file is present. That file is 122,011 parameters, two blocks, and a 64-byte window. It is not in this repository. `serve` does not open it.
 
 Two networks appear in the locked tests:
