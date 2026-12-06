@@ -135,6 +135,7 @@ The 29/29 uses programmed frames written while that suite was being read: a colo
 | Result | Value | Lock | Run on |
 |---|---|---|---|
 | Held-out sentences, exact | 15/21. No rule was added. The inspected thirty stayed 29/29. The second fact was 1/3. The reject row held. `redness` and `brownish` stayed surface forms. `because` was read as the subordinate clause. `are` was read as the entity. | v0.10.103 `hold`, `SCOPE_v0.10.103.md` | Training machine, 1,944,511 µs, 80 steps. Specification not recorded. |
+| Same 21 sentences after four rules | 21/21. The second fact was 3/3. The reject row held. The inspected thirty stayed 29/29. This is not a new held-out. The 15/21 remains the count with no rule added. | v0.10.104 `stem`, `SCOPE_v0.10.104.md` | Training machine, 1,891,349 µs, 80 steps. Specification not recorded. |
 
 ## Failures and negative results
 
@@ -167,7 +168,6 @@ These are recorded in the repository as they are. They are part of the evidence.
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
 | Deployment targets (v0.10.1) | Not achieved | `SCOPE_v0.10.1.md` |
 | Promotion gate | Not a command. A stem and a relative rewrite are frames. | `SCOPE_v0.10.99.md` |
-| `stem` (v0.10.104) | Implemented. The training machine has not pasted this run. It rescores the v0.10.103 sentences. It is not a new held-out. | `SCOPE_v0.10.104.md` |
 | Published weights | Not published | `README.md`, `MODEL_CARD.md` |
 | Planning specialist, Lawyer brain | Stubs | `MODEL_CARD.md` |
 

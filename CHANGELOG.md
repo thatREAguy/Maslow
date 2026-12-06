@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.104 — 2026-12-06
 
-`stem` is implemented and has not been run on the training machine. `hold` is unchanged. `red`, `brown`, and `pale` are colors for the ledger step. `redness` is `red` and `brownish` is `brown`. `witness` is not stripped. A color chosen as the entity is swapped with a noun chosen as the outcome. `are` is `is`, and each noun before it keeps the predicate. `because` keeps the main clause. A noun after `at` does not stay the entity when another noun is the context. The same 21 sentences are scored again. This is not a new held-out. The side file stays 122,011 parameters. The locked reader stays 70,235 parameters. The promotion gate is not this command. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+`stem` ran on the training machine. The side training took 80 steps and 1891349 us. The same 21 sentences scored 21 of 21. The second fact was 3 of 3. The reject row held. The inspected thirty stayed at 29 of 29. The original twenty stayed at a ledger pointer of 20 of 20. `redness` was `red`. `brownish` was `brown`. `witness` was not stripped. `at frost` was the context. `because` kept the main clause. `are` shared the predicate. This is the v0.10.103 set after four rules. It is not a new held-out. The 15 of 21 remains the count with no rule added. No sentence was stored. The locked reader stayed 70,235 parameters and was not written. The side file is 122,011 parameters and is not in service. The promotion gate was not run. Nothing was promoted. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.103 — 2026-12-06
 
