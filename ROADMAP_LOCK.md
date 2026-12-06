@@ -73,4 +73,6 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `ablate` v0.10.123 ran on the training machine. Slot loss kept. Operation margin only. Regression 6 of 8 and 6 of 8. Fresh mean 5 of 8. Fresh sum 6 of 8. Fresh rows not stored. `kelp` operation stayed on `green`. `puck` outcome stayed on `not` while the operation was already on `not`. Contradiction not reached. Service file not installed. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.123.md`.
 
+`factor`, v0.10.124, is not yet run. It trains the outcome margin alone, then both margins, on the same lesson and the same suites. The fresh score is not an install gate. A decoded tuple is what can be retained. No parameter is added. See `SCOPE_v0.10.124.md`.
+
 

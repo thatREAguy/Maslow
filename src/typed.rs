@@ -651,6 +651,29 @@ impl TypedTransformer {
         Ok((slot + operation)?)
     }
 
+    /// Slot terms plus the outcome margin. The operation margin is absent.
+    fn loss_yield(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let weights = self.factor_weights(sentences)?;
+        let slot = slot_terms(&weights, sentences, spans, cues)?;
+        let outcome = outcome_margin(&weights, sentences, spans, cues)?;
+        Ok((slot + outcome)?)
+    }
+
+    /// Slot terms plus both margins. No other term is added.
+    fn loss_joint(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let weights = self.factor_weights(sentences)?;
+        let slot = slot_terms(&weights, sentences, spans, cues)?;
+        let operation = operation_margin(&weights, sentences, cues)?;
+        let outcome = outcome_margin(&weights, sentences, spans, cues)?;
+        Ok(((slot + operation)? + outcome)?)
+    }
+
+    fn factor_weights(&self, sentences: &[&str]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        Ok(self.role_bundle(&ids, &hidden, &lengths)?.1)
+    }
+
     fn loss_operation_column(&self, sentences: &[&str], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?.detach();
@@ -1953,6 +1976,15 @@ fn word_text(row: &[u32], start: usize, end: usize) -> String {
     row[start..end].iter().map(|byte| *byte as u8 as char).collect()
 }
 
+fn slot_terms(weights: &Tensor, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+    let nll = pointer_nll(weights, spans)?;
+    let cue = pointer_cue(weights, cues)?;
+    let not_word = pointer_cue_word(weights, cues, sentences, "not")?;
+    let avoid = role_on_word(weights, sentences, 4, "not")?;
+    let peaked = (cue.affine(8.0, 0.0)? + not_word.affine(4.0, 0.0)?)?;
+    Ok(((nll + peaked)? + avoid)?)
+}
+
 fn pointer_cue(weights: &Tensor, cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
     let (batch, _, seq) = weights.dims3()?;
     let mut mask = vec![0.0f32; batch * seq];
@@ -2203,6 +2235,28 @@ fn operation_margin(weights: &Tensor, sentences: &[&str], cues: &[Vec<(usize, us
             total = (total + word_hinge(&operation_row, cue.0, cue.1, start, end)?)?;
             count += 1.0;
         }
+    }
+    if count == 0.0 {
+        return Tensor::zeros((), weights.dtype(), weights.device());
+    }
+    Ok((total / count)?)
+}
+
+/// Outcome span only. The operation row is not in this term.
+fn outcome_margin(weights: &Tensor, _sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+    let (batch, _, seq) = weights.dims3()?;
+    let outcome = weights.narrow(1, 4, 1)?.squeeze(1)?;
+    let mut total = Tensor::zeros((), weights.dtype(), weights.device())?;
+    let mut count = 0.0f64;
+    for row in 0..batch {
+        let cue = cues.get(row).and_then(|row| row.first()).copied().unwrap_or((0, 0));
+        let gold = spans.get(row).copied().unwrap_or([(0, 0); 3])[2];
+        if cue.1 <= cue.0 || cue.1 > seq || gold.1 <= gold.0 || gold.1 > seq || gold == cue {
+            continue;
+        }
+        let outcome_row = outcome.narrow(0, row, 1)?.squeeze(0)?;
+        total = (total + word_hinge(&outcome_row, gold.0, gold.1, cue.0, cue.1)?)?;
+        count += 1.0;
     }
     if count == 0.0 {
         return Tensor::zeros((), weights.dtype(), weights.device());
@@ -3561,6 +3615,45 @@ pub fn train_ablate(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) ->
         let (owned, spans, cues) = span_batch(rows, &mut cursor);
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_ablate(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// Slot loss plus the outcome margin. The operation margin is not trained.
+pub fn train_yield(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    train_margin(source, dest, rows, steps, false)
+}
+
+/// Slot loss plus both margins.
+pub fn train_joint(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    train_margin(source, dest, rows, steps, true)
+}
+
+fn train_margin(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32, operation: bool) -> Result<SideNote> {
+    if source == dest || rows.is_empty() || steps == 0 {
+        anyhow::bail!("the margin lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the margin reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, cues) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = if operation {
+            model.loss_joint(&sentences, &spans, &cues)
+        } else {
+            model.loss_yield(&sentences, &spans, &cues)
+        }.map_err(|error| anyhow::anyhow!("{error}"))?;
         model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     drop(opt);

@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.124 — 2026-12-06
+
+`factor` is implemented and has not been run on the training machine. One arm adds only the outcome margin. The other adds both margins. The slot loss stays in both. No parameter is added. The fresh suite is not an install gate. Retention uses the decoded tuple, not the reference row. The service file is copied only after the contradiction test. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.123 — 2026-12-06
 
 `ablate` ran on the training machine. The slot loss stayed. Only the operation margin was added. No parameter was added. Regression mean full was 6 of 8. Regression sum full was 6 of 8. Fresh mean full was 5 of 8. Fresh sum full was 6 of 8. The fresh rows were not stored. `kelp` still put the operation on `green`. `puck` still put `not` in the outcome slot, with the operation already on `not`. Documents were not applied. The contradiction test was not reached. The service file was not installed. Step 4 stays open. The v0.10.121 retention of six rows stays. This is not a 99.4% result. This is not autonomous learning.

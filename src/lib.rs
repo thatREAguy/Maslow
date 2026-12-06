@@ -99,6 +99,7 @@ pub mod stem;
 pub mod fresh;
 pub mod gain;
 pub mod promote;
+pub mod factor;
 pub mod fit;
 pub mod fold;
 pub mod live;

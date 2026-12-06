@@ -13,7 +13,7 @@ use std::path::Path;
 const STEPS: u32 = 200;
 const MEMORY: &str = "maslow_v01123.json";
 
-const FRESH: &[Held] = &[
+pub(crate) const FRESH: &[Held] = &[
     Held { sentence: "newt is gray at vale", entity: "newt", context: "vale", relation: "is", outcome: "gray" },
     Held { sentence: "slug is green at reef", entity: "slug", context: "reef", relation: "is", outcome: "green" },
     Held { sentence: "toad is white at dune", entity: "toad", context: "dune", relation: "is", outcome: "white" },
@@ -193,7 +193,7 @@ fn blank_rank(word: &str) -> &str {
     if word.is_empty() { "none" } else { word }
 }
 
-fn guard_rows(lesson: &[crate::compiler::SpanRow], trained: &BTreeSet<&str>, rows: &[Held], name: &str) -> Result<()> {
+pub(crate) fn guard_rows(lesson: &[crate::compiler::SpanRow], trained: &BTreeSet<&str>, rows: &[Held], name: &str) -> Result<()> {
     if rows.len() != 8 { bail!("the {name} set moved") }
     let mut guard = Session::blank();
     let positives = rows.iter().filter(|row| row.relation == "is").count();
