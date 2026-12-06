@@ -18,15 +18,15 @@ const PHASE2_RATE: f64 = 0.3;
 const SIDE: &str = "maslow_v0198_side.safetensors";
 const MEMORY: &str = "maslow_v0198.json";
 
-struct Item {
-    input: &'static str,
-    fields: &'static str,
-    second: &'static str,
-    kind: &'static str,
-    forbid: &'static [&'static str],
+pub(crate) struct Item {
+    pub(crate) input: &'static str,
+    pub(crate) fields: &'static str,
+    pub(crate) second: &'static str,
+    pub(crate) kind: &'static str,
+    pub(crate) forbid: &'static [&'static str],
 }
 
-const SET: &[Item] = &[
+pub(crate) const SET: &[Item] = &[
     Item { input: "the sky takes on a blue tint in daylight", fields: "sky|day|is|blue", second: "", kind: "exact", forbid: &[] },
     Item { input: "snow loses its green color during the day", fields: "snow|day|is not|green", second: "", kind: "exact", forbid: &[] },
     Item { input: "darkness settles over the night sky", fields: "sky|night|is|dark", second: "", kind: "exact", forbid: &[] },

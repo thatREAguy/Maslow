@@ -55,7 +55,7 @@ pub use typed::field_confidence;
 pub use typed::train_side;
 pub use typed::trained_sentences;
 pub use typed::warm_operation;
-pub use typed::{distill_balanced, split_balanced, train_anchored, train_balanced, train_constrained, train_deep, train_head, train_locative, train_not_focus, train_open, train_operation_column, train_pair, train_prior, train_probe, train_staged, Assign, BoundRead, FieldPoint, HeadRow, SpanRow, COPULA_BIAS, DEEP_PARAMETERS, LOCATIVE_BIAS, LONG_PARAMETERS, NEGATION_BIAS, OPEN_WINDOW, PAIR_LOCK, PREP_BIAS, SWAP_MARGIN, SWAP_MARGIN_WEIGHT, WIDE_PARAMETERS, adjunct_object, copula_frame, first_prep_object, ledger_alias, makes_frame, prenominal_pair, relation_bias_name};
+pub use typed::{distill_balanced, split_balanced, train_anchored, train_balanced, train_clause, train_constrained, train_deep, train_head, train_locative, train_not_focus, train_open, train_operation_column, train_pair, train_prior, train_probe, train_staged, Assign, BoundRead, FieldPoint, HeadRow, SpanRow, COPULA_BIAS, DEEP_PARAMETERS, LOCATIVE_BIAS, LONG_PARAMETERS, NEGATION_BIAS, OPEN_WINDOW, PAIR_LOCK, PREP_BIAS, SWAP_MARGIN, SWAP_MARGIN_WEIGHT, WIDE_PARAMETERS, adjunct_object, clause_closed, copula_frame, first_prep_object, ledger_alias, makes_frame, prenominal_pair, read_clauses, relation_bias_name};
 pub use typed::read_side;
 pub use typed::operation_cue;
 pub use typed::forced_operation;

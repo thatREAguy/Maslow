@@ -744,6 +744,24 @@ impl TypedTransformer {
         Ok((loss + margin.affine(SWAP_MARGIN_WEIGHT, 0.0)?)?)
     }
 
+    fn loss_clause(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights_clause(&hidden, &ids, role_q, &lengths)?;
+        let mut loss = (pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?;
+        if weights.dim(1)? == 5 {
+            let entity = weights.narrow(1, 1, 1)?;
+            let context = weights.narrow(1, 3, 1)?;
+            let outcome = weights.narrow(1, 4, 1)?;
+            let overlap = ((entity.clone() * context.clone())?.sum_all()? + (entity * outcome.clone())?.sum_all()? + (context * outcome)?.sum_all()?)?;
+            let batch = weights.dim(0)? as f64;
+            loss = (loss + overlap.affine(1.0 / batch, 0.0)?)?;
+        }
+        let margin = pointer_swap_margin(&weights, spans, SWAP_MARGIN)?;
+        Ok((loss + margin.affine(SWAP_MARGIN_WEIGHT, 0.0)?)?)
+    }
+
     fn loss_avoid(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>], avoids: &[(usize, usize)]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
@@ -932,6 +950,32 @@ impl TypedTransformer {
         let len = lengths[0];
         let flat = weights.squeeze(0)?.to_vec2::<f32>()?;
         let words = content_words_probe(sentence, &flat, len);
+        let (chosen, abstain) = assign_content(&words, assign);
+        let relation = biased_relation(self, &ids, &hidden, &lengths, &weights, sentence)?;
+        let [(entity, entity_mass), (context, context_mass), (outcome, outcome_mass)] = chosen;
+        Ok(BoundRead {
+            entity,
+            entity_mass,
+            context,
+            context_mass,
+            outcome,
+            outcome_mass,
+            relation: relation.clone(),
+            operation: relation,
+            entity_abstain: abstain[0],
+            context_abstain: abstain[1],
+            outcome_abstain: abstain[2],
+        })
+    }
+
+    fn point_assign_clause(&self, sentence: &str, assign: Assign) -> candle_core::Result<BoundRead> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights_clause(&hidden, &ids, role_q, &lengths)?;
+        let len = lengths[0];
+        let flat = weights.squeeze(0)?.to_vec2::<f32>()?;
+        let words = content_words_clause(sentence, &flat, len);
         let (chosen, abstain) = assign_content(&words, assign);
         let relation = biased_relation(self, &ids, &hidden, &lengths, &weights, sentence)?;
         let [(entity, entity_mass), (context, context_mass), (outcome, outcome_mass)] = chosen;
@@ -1562,6 +1606,14 @@ fn anchored_role_weights_pair(hidden: &Tensor, token_ids: &Tensor, role_q: &Tens
 }
 
 fn anchored_role_weights_probe(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+    anchored_role_weights_stopped(hidden, token_ids, role_q, lengths, probe_stop)
+}
+
+fn anchored_role_weights_clause(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+    anchored_role_weights_stopped(hidden, token_ids, role_q, lengths, clause_stop)
+}
+
+fn anchored_role_weights_stopped(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize], stop: fn(&str) -> bool) -> candle_core::Result<Tensor> {
     let (batch, seq, dim) = hidden.dims3()?;
     let ids = token_ids.to_vec2::<u32>()?;
     let mut reduce = vec![0.0f32; batch * seq * seq];
@@ -1600,7 +1652,7 @@ fn anchored_role_weights_probe(hidden: &Tensor, token_ids: &Tensor, role_q: &Ten
         for (row, len) in lengths.iter().enumerate() {
             let tokens = row_tokens(&ids[row], (*len).min(seq));
             for (start, word) in &tokens {
-                if probe_stop(word) {
+                if stop(word) {
                     for role in [1usize, 3, 4] {
                         block[(row * roles + role) * seq + *start] = -1.0e9;
                     }
@@ -1613,7 +1665,7 @@ fn anchored_role_weights_probe(hidden: &Tensor, token_ids: &Tensor, role_q: &Ten
             }
             let mut pending_object = false;
             for (start, word) in &tokens {
-                if pending_object && !probe_stop(word) {
+                if pending_object && !stop(word) {
                     block[(row * roles + 3) * seq + *start] += PREP_BIAS as f32;
                     block[(row * roles + 1) * seq + *start] = -1.0e9;
                     block[(row * roles + 4) * seq + *start] = -1.0e9;
@@ -1625,7 +1677,7 @@ fn anchored_role_weights_probe(hidden: &Tensor, token_ids: &Tensor, role_q: &Ten
             }
             let mut pending_adjunct = false;
             for (start, word) in &tokens {
-                if pending_adjunct && !probe_stop(word) {
+                if pending_adjunct && !stop(word) {
                     block[(row * roles + 1) * seq + *start] = -1.0e9;
                     block[(row * roles + 4) * seq + *start] = -1.0e9;
                     pending_adjunct = false;
@@ -1637,7 +1689,7 @@ fn anchored_role_weights_probe(hidden: &Tensor, token_ids: &Tensor, role_q: &Ten
             for index in 0..tokens.len().saturating_sub(1) {
                 let (modifier_at, modifier) = &tokens[index];
                 let (head_at, head) = &tokens[index + 1];
-                if prenominal_word(modifier) && !probe_stop(head) {
+                if prenominal_word(modifier) && !stop(head) {
                     block[(row * roles + 3) * seq + *modifier_at] = PAIR_LOCK as f32;
                     block[(row * roles + 1) * seq + *modifier_at] = -1.0e9;
                     block[(row * roles + 4) * seq + *modifier_at] = -1.0e9;
@@ -1647,7 +1699,7 @@ fn anchored_role_weights_probe(hidden: &Tensor, token_ids: &Tensor, role_q: &Ten
                 }
             }
             let words: Vec<&str> = tokens.iter().map(|(_, word)| word.as_str()).collect();
-            let (entity, context, outcome) = probe_locks(&words);
+            let (entity, context, outcome) = probe_locks_stopped(&words, stop);
             if let Some(index) = context {
                 lock_role_exclusive(&mut block, row, roles, seq, &tokens, index, 3);
             }
@@ -2154,6 +2206,10 @@ impl LocalModel {
     pub fn point_assign_probe(&self, sentence: &str, assign: Assign) -> Result<BoundRead> {
         self.model.point_assign_probe(sentence, assign).map_err(|error| anyhow::anyhow!("{error}"))
     }
+
+    pub fn point_assign_clause(&self, sentence: &str, assign: Assign) -> Result<BoundRead> {
+        self.model.point_assign_clause(sentence, assign).map_err(|error| anyhow::anyhow!("{error}"))
+    }
 }
 
 pub fn write_untrained_local(path: &Path) -> Result<usize> {
@@ -2290,6 +2346,76 @@ fn probe_stop(word: &str) -> bool {
     pair_stop(word) || clause_verb(word) || word == "how"
 }
 
+fn clause_stop(word: &str) -> bool {
+    probe_stop(word)
+        || word == "that"
+        || word == "which"
+        || word == "under"
+        || word == "takes"
+        || word == "puts"
+        || word == "wears"
+        || word == "sits"
+        || word == "holds"
+        || word == "loses"
+        || word == "lend"
+        || word == "brings"
+        || word == "keeps"
+        || word == "leave"
+        || word == "settles"
+}
+
+pub fn clause_closed(word: &str) -> bool {
+    clause_stop(word)
+}
+
+pub fn read_clauses(sentence: &str) -> Vec<String> {
+    for marker in [" and ", " but ", " though "] {
+        if let Some(at) = sentence.find(marker) {
+            let left = sentence[..at].trim();
+            let right = sentence[at + marker.len()..].trim();
+            if left.split_whitespace().any(predicate_copula) && right.split_whitespace().any(predicate_copula) {
+                return vec![left.to_string(), right.to_string()];
+            }
+        }
+    }
+    if let Some((relative, main)) = relative_pair(sentence) {
+        let mut clauses = vec![relative];
+        if main.split_whitespace().count() > 1 && main != clauses[0] {
+            clauses.push(main);
+        }
+        return clauses;
+    }
+    vec![sentence.to_string()]
+}
+
+fn relative_pair(sentence: &str) -> Option<(String, String)> {
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    let pronoun = words.iter().position(|word| *word == "which" || *word == "that")?;
+    let copula = (pronoun + 1..words.len()).find(|index| predicate_copula(words[*index]))?;
+    let mut end = copula + 1;
+    while end < words.len() && clause_stop(words[end]) {
+        end += 1;
+    }
+    if end < words.len() {
+        end += 1;
+    }
+    if end < words.len() && (locative_word(words[end]) || words[end] == "under") {
+        end += 1;
+        while end < words.len() && matches!(words[end], "the" | "a" | "an") {
+            end += 1;
+        }
+        if end < words.len() {
+            end += 1;
+        }
+    }
+    let prefix = words[..pronoun].join(" ");
+    let body = words[copula..end].join(" ");
+    let suffix = words[end..].join(" ");
+    let relative = format!("{prefix} {body}");
+    let main = format!("{prefix} {suffix}").split_whitespace().collect::<Vec<_>>().join(" ");
+    Some((relative, main))
+}
+
 fn predicate_copula(word: &str) -> bool {
     word == "is" || word == "looks" || word == "appears"
 }
@@ -2310,11 +2436,11 @@ fn lock_role_exclusive(block: &mut [f32], row: usize, roles: usize, seq: usize, 
     }
 }
 
-fn object_indexes(words: &[&str], marker: fn(&str) -> bool) -> std::collections::BTreeSet<usize> {
+fn object_indexes(words: &[&str], marker: fn(&str) -> bool, stop: fn(&str) -> bool) -> std::collections::BTreeSet<usize> {
     let mut found = std::collections::BTreeSet::new();
     let mut pending = false;
     for (index, word) in words.iter().enumerate() {
-        if pending && !probe_stop(word) {
+        if pending && !stop(word) {
             found.insert(index);
             pending = false;
         }
@@ -2326,52 +2452,54 @@ fn object_indexes(words: &[&str], marker: fn(&str) -> bool) -> std::collections:
 }
 
 fn probe_locks(words: &[&str]) -> (Option<usize>, Option<usize>, Option<usize>) {
+    probe_locks_stopped(words, probe_stop)
+}
+
+fn probe_locks_stopped(words: &[&str], stop: fn(&str) -> bool) -> (Option<usize>, Option<usize>, Option<usize>) {
     if let Some(index) = words.iter().position(|word| *word == "makes") {
         if matches!(words.get(index + 1).copied(), Some("the" | "a" | "an")) {
-            let context = (0..index).rev().find(|at| !probe_stop(words[*at]));
+            let context = (0..index).rev().find(|at| !stop(words[*at]));
             let mut cursor = index + 2;
-            while cursor < words.len() && probe_stop(words[cursor]) {
+            while cursor < words.len() && stop(words[cursor]) {
                 cursor += 1;
             }
             let entity = (cursor < words.len()).then_some(cursor);
             cursor = cursor.saturating_add(1);
-            while cursor < words.len() && probe_stop(words[cursor]) {
+            while cursor < words.len() && stop(words[cursor]) {
                 cursor += 1;
             }
             let outcome = (cursor < words.len()).then_some(cursor);
             return (entity, context, outcome);
         }
     }
-    let adjuncts = object_indexes(words, adjunct_word);
-    let locatives = object_indexes(words, locative_word);
+    let adjuncts = object_indexes(words, adjunct_word, stop);
+    let locatives = object_indexes(words, locative_word, stop);
     let mut carried: Option<(usize, Option<usize>)> = None;
     for (index, word) in words.iter().enumerate() {
         if !predicate_copula(word) {
             continue;
         }
         let mut cursor = index + 1;
-        while cursor < words.len() && probe_stop(words[cursor]) {
+        while cursor < words.len() && stop(words[cursor]) {
             cursor += 1;
         }
         if cursor >= words.len() || locatives.contains(&cursor) {
             continue;
         }
         if words.get(cursor + 1) == Some(&"of") {
-            let before = (0..index).rev().find(|at| !probe_stop(words[*at]));
-            let pair = words.iter().enumerate().find(|(at, word)| prenominal_word(word) && words.get(at + 1).is_some_and(|head| !probe_stop(head)));
+            let before = (0..index).rev().find(|at| !stop(words[*at]));
+            let pair = words.iter().enumerate().find(|(at, word)| prenominal_word(word) && words.get(at + 1).is_some_and(|head| !stop(head)));
             let entity = pair.map(|(at, _)| at + 1);
             let context = pair.map(|(at, _)| at);
             return (entity, context, before);
         }
         if (cursor + 1..words.len()).any(|at| predicate_copula(words[at]) || words[at] == "makes" || words[at] == "covers") {
-            carried = Some((cursor, (0..index).rev().find(|at| !probe_stop(words[*at]))));
+            carried = Some((cursor, (0..index).rev().find(|at| !stop(words[*at]))));
             continue;
         }
         let outcome = Some(cursor);
-        let before = (0..index).rev().find(|at| !probe_stop(words[*at]) && !adjuncts.contains(at) && !locatives.contains(at));
-        let entity = before.or_else(|| {
-            (0..words.len()).rev().find(|at| !probe_stop(words[*at]) && !locatives.contains(at) && !adjuncts.contains(at) && Some(*at) != outcome)
-        });
+        let before = (0..index).rev().find(|at| !stop(words[*at]) && !adjuncts.contains(at) && !locatives.contains(at));
+        let entity = before.or_else(|| (0..words.len()).rev().find(|at| !stop(words[*at]) && !locatives.contains(at) && !adjuncts.contains(at) && Some(*at) != outcome));
         return (entity, None, outcome);
     }
     if let Some((entity, outcome)) = carried {
@@ -2543,6 +2671,30 @@ fn content_words_probe(sentence: &str, weights: &[Vec<f32>], len: usize) -> Vec<
         while end < len && bytes[end] != b' ' { end += 1; }
         let text = sentence[start..end].to_string();
         if !probe_stop(&text) {
+            let mut mass = [0.0f32; 3];
+            for (index, role) in roles.iter().enumerate() {
+                let row = weights.get(*role).map(Vec::as_slice).unwrap_or(&[]);
+                mass[index] = row.get(start..end).unwrap_or(&[]).iter().sum();
+            }
+            words.push(WordMass { text, mass });
+        }
+        start = end;
+    }
+    words
+}
+
+fn content_words_clause(sentence: &str, weights: &[Vec<f32>], len: usize) -> Vec<WordMass> {
+    let bytes = sentence.as_bytes();
+    let roles = [1usize, 3, 4];
+    let mut words = Vec::new();
+    let mut start = 0usize;
+    while start < len {
+        while start < len && bytes[start] == b' ' { start += 1; }
+        if start >= len { break; }
+        let mut end = start;
+        while end < len && bytes[end] != b' ' { end += 1; }
+        let text = sentence[start..end].to_string();
+        if !clause_stop(&text) {
             let mut mass = [0.0f32; 3];
             for (index, role) in roles.iter().enumerate() {
                 let row = weights.get(*role).map(Vec::as_slice).unwrap_or(&[]);
@@ -3109,6 +3261,50 @@ pub fn train_probe(source: &Path, dest: &Path, canonical: &[SpanRow], later: &[S
         let (owned, spans, cues) = span_batch(later, &mut cursor);
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_probe(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps: first_steps + later_steps, window: OPEN_WINDOW, source_unchanged: before == after })
+}
+
+/// The probe read, plus a stop on a pronoun or a light verb, and up to two clauses. The locked file is not written.
+pub fn train_clause(source: &Path, dest: &Path, canonical: &[SpanRow], later: &[SpanRow], first_steps: u32, later_steps: u32, later_rate: f64) -> Result<SideNote> {
+    if source == dest || canonical.is_empty() || later.is_empty() || first_steps == 0 || later_steps == 0 || later_rate <= 0.0 {
+        anyhow::bail!("the clause lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut locked = TypedTransformer::with_local(&Device::Cpu)?;
+    locked.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if locked.parameter_count() != ROLE_PARAMS {
+        anyhow::bail!("the locked reader has {} parameters, not {ROLE_PARAMS}", locked.parameter_count());
+    }
+    let mut model = TypedTransformer::with_long(&Device::Cpu)?;
+    model.graft_from(&locked).map_err(|error| anyhow::anyhow!("{error}"))?;
+    drop(locked);
+    let parameters = model.parameter_count();
+    if parameters != LONG_PARAMETERS {
+        anyhow::bail!("the long reader has {parameters} parameters, not {LONG_PARAMETERS}");
+    }
+    if model.max_seq != OPEN_WINDOW {
+        anyhow::bail!("the long window is not {OPEN_WINDOW}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..first_steps {
+        let (owned, spans, cues) = span_batch(canonical, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_clause(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    let mut opt = model.optimizer(LEARNING_RATE * later_rate)?;
+    let mut cursor = 0usize;
+    for _ in 0..later_steps {
+        let (owned, spans, cues) = span_batch(later, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_clause(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
         model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     drop(opt);

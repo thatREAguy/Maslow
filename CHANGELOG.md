@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.100 — 2026-12-06
+
+`clause` is implemented and has not been run on the training machine. `stress` is unchanged. A compound sentence is read as at most two clauses. `that`, `which`, and `under` are closed, and so are the light verbs that took a role on the stress run. Twelve contrastive sentences are added in phase 2 only. They are not the thirty stress sentences, and they are not stored. The side file stays 122,011 parameters. The locked reader stays 70,235 parameters. A promotion gate is not this command. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.99 — 2026-12-05
 
 The promotion gate is specified and is not implemented. The v0.10.98 open count was 0 of 8. That does not meet a promotion case. There is no command. Nothing is promoted.
