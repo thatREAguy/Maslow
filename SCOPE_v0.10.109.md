@@ -1,6 +1,6 @@
 # Maslow v0.10.109 — The route, scored by the clause and stem path
 
-**Status:** implemented. Not yet run on the training machine. Not promoted. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. Not promoted. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. The side file is 122,011 parameters and is not in service. This is not a 99.4% result. This is not autonomous learning.
 
 The command is `pipe`. `live` is unchanged. Its closed-head count stays 1 of 20. `serve` is unchanged. The locked checkpoint is not overwritten.
 
@@ -19,3 +19,9 @@ A separate file, `maslow_v01109_route.safetensors`, is written only when every l
 If any line fails, nothing is written and `maslow route` keeps opening v0.9.4.7. If the file is written, `maslow route` opens it and scores it with this same path. A claim of 20 of 20 is allowed only if this command prints 20 of 20. A programmed frame is not an acquired rule.
 
 A local mechanism test checks that the locked bytes do not change. That test is not the training-machine result. An untrained checkpoint is not the route score.
+
+The training machine ran the side file through the clause and stem path on the existing 100 inputs. The route paraphrase count was 20 of 20. That is above the locked closed-head count of 1 of 20. Structural forwards were 0. Structural semantic was 60 of 60. False assertions were 0. Consistent paraphrases were 0. Reload held. Routing was 100 of 100. The reader activated 40 times. The file was 122,011 parameters.
+
+The recall median, after 200 discarded asks and 1,000 measured asks, was 2,000 ns. The line requires under 2,000 ns. That line did not hold. The promotion file was not written. The locked checkpoint was not written. `maslow route` still opens v0.9.4.7.
+
+This 20 of 20 is the clause and stem path. It is not the closed-head score. The closed-head score stays 1 of 20. A programmed frame is not an acquired rule. A median of 2,000 ns is not under 2,000 ns.

@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.109 — 2026-12-06
 
-`pipe` is implemented and has not been run on the training machine. It scores the side file on the existing 100-input route with the clause and stem path. The closed-head count from `live` stays 1 of 20. A separate file is written only if the printed paraphrase count is above 1 of 20, structural forwards are 0, false assertions are 0, no paraphrase is `consistent`, and the recall median is under 2,000 ns. The locked checkpoint is not overwritten. `maslow route` keeps opening v0.9.4.7 until that file exists. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+`pipe` ran on the training machine. The side file scored 20 of 20 on the clause and stem path. The locked closed-head count stays 1 of 20. Structural forwards were 0. False assertions were 0. Consistent paraphrases were 0. Reload held. Routing was 100 of 100. The reader activated 40 times. The file was 122,011 parameters. The recall median was 2,000 ns. The line requires under 2,000 ns. The promotion file was not written. The locked checkpoint was not written. Nothing was promoted. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.108 — 2026-12-06
 
