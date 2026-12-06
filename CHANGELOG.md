@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.111 — 2026-12-06
+
+The public pages now lead with the route file from v0.10.110. The count is 20 of 20 on the clause and stem path, with 0 false assertions and a ledger-recall median of 1,909 ns per ask. The closed-head score stays 1 of 20. The untouched count stays 16 of 22. The 17 of 22 is not described as zero-touch. `serve` is not described as having opened the file. No new command was run. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.110 — 2026-12-06
 
 `seat` ran on the training machine. The clause and stem path scored 20 of 20. The closed-head score stays 1 of 20. Structural forwards were 0. False assertions were 0. Consistent paraphrases were 0. Reload held. Routing was 100 of 100. The reader activated 40 times. The file was 122,011 parameters. The recall median was 1,909 ns per ask, from 100 samples of 100 asks. That is under 2,000 ns. The command wrote `maslow_v01110_route.safetensors` beside the locked file. The locked checkpoint was not written. `maslow route` opens the new file. Other commands still open v0.9.4.7. The weights are not in this repository. This is not the closed-head score. This is not a 99.4% result. This is not autonomous learning.
