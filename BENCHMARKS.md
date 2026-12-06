@@ -148,6 +148,7 @@ The 29/29 uses programmed frames written while that suite was being read: a colo
 | Own fields, parser admits none | 0/8 mean. 0/8 sum. 0/8 closed heads. Parser admitted 0. Mean relation 2/8, below always-`is` at 4/8. Mean outcome word 8/8. Mean entity 0/8. Phase 1 closed false. Nothing stored. Not promoted. Phases 2, 3, and 4 did not run. | v0.10.115 `bare`, `SCOPE_v0.10.115.md` | Training machine. Specification not recorded. |
 | Own relation against always-`is` | Mean 2/8. Sum 0/8. Negation 0/4. Always predicting `is` is 4/8. The two matches were both gold `is`. `silt is not white` was read as `is` and did not count. Phase 2 closed false. No rule added. Nothing stored. Not promoted. Phases 3 and 4 did not run. Phase 1 stays 0/8. | v0.10.116 `above`, `SCOPE_v0.10.116.md` | Training machine. Specification not recorded. |
 | Matched own reading retained | 0/8 matched. Documents applied false. Admitted 0. Contradiction not reached. Phase 3 closed false. Nothing stored. Not promoted. Phase 4 did not run. Phase 1 stays 0/8. Phase 2 stays 2/8. | v0.10.117 `kept`, `SCOPE_v0.10.117.md` | Training machine. Specification not recorded. |
+| Reader in service | The file `route` opens is `maslow_v01110_route.safetensors`, 122,011 parameters, frame path. It was not scored. The scored file was the locked reader, 70,235 parameters, matched 0/8. Same reader false. Phase 4 closed false. Nothing written. Not promoted. | v0.10.118 `service`, `SCOPE_v0.10.118.md` | Training machine. Specification not recorded. |
 
 ## Failures and negative results
 
@@ -174,8 +175,7 @@ These are recorded in the repository as they are. They are part of the evidence.
 | v0.10.53 `oppose` | Implemented. The training machine has not pasted this run. | `SCOPE_v0.10.53.md` |
 | v0.10.60 `balance` | Implemented. The training machine has not pasted this run. | `SCOPE_v0.10.60.md` |
 | `capacity` (v0.10.31) | Opens only as a report. A larger model is not constructed. | `SCOPE_v0.10.31.md` |
-| Step 4: unify neural acquisition and structural retention | Not completed. Phase 1 closed false at 0/8. Phase 2 closed false: mean relation 2/8, below always-`is` at 4/8. Phase 3 closed false: matched 0/8, admitted 0. Phase 4 is `service` and has not been run. The side file is not scored. | `ROADMAP_LOCK.md`, v0.10.70, v0.10.71, `SCOPE_v0.10.115.md`, `SCOPE_v0.10.118.md` |
-| `service` (v0.10.118) | Implemented. Step 4, phase 4 of 4. The training machine has not pasted this run. It names the file `route` opens and scores only the locked reader. The side file is not scored. | `SCOPE_v0.10.118.md` |
+| Step 4: unify neural acquisition and structural retention | Not completed. Phase 1 closed false at 0/8. Phase 2 closed false: mean relation 2/8, below always-`is` at 4/8. Phase 3 closed false: matched 0/8, admitted 0. Phase 4 closed false: the route file and the locked reader are not the same file. | `ROADMAP_LOCK.md`, v0.10.70, v0.10.71, `SCOPE_v0.10.115.md`, `SCOPE_v0.10.118.md` |
 | Scale from 10 to 100 to 1,000 to 10,000 cumulative learning, and INT4 | Later; not the current target | `ROADMAP_LOCK.md` |
 | Scale the join past 10,000 facts | Pending | `SCOPE_v0.10.32.md` |
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |

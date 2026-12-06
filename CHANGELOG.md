@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.118 — 2026-12-06
 
-`service` is phase 4 and has not been run on the training machine. It names the file `route` opens and scores only the locked reader's own fields. The side file is not scored. The frame path is not called. Nothing is written. Phase 4 closes only if that service file is the locked reader and at least one sentence matched. Phase 1 stays 0 of 8. Phase 2 stays 2 of 8. Phase 3 stays 0 of 8. Step 4 is not closed. This is not a 99.4% result. This is not autonomous learning.
+`service` ran on the training machine. The file `route` opens is `maslow_v01110_route.safetensors`, 122,011 parameters, and it uses the frame path. That file was not scored. The scored file was the locked reader, 70,235 parameters, and it matched 0 of 8. Same reader was false. Phase 4 closed false. Nothing was written. Nothing was promoted. Phase 1 stays 0 of 8. Phase 2 stays 2 of 8. Phase 3 stays 0 of 8. Step 4 is not closed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.117 — 2026-12-06
 
