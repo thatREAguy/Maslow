@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.126 — 2026-12-06
 
-`even` is implemented and has not been run on the training machine. Both arms use the current lesson, the locked file, 200 steps, one block, and the 32-byte window. The slot arm keeps the extra weight of 4 on `not`. The other arm puts 2 on `is` and 2 on `not`. The `is` term applies only when that word is the cue span. No inference rule is added. A new suite is the gate. Context copies of the entity are counted separately. The service check, if reached, still decodes the file directly. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`even` ran on the training machine. The lesson order was shared, 800 positive and 800 negative. No inference rule was added. The slot arm reproduced its earlier scores: new suite 4 of 8 and 4 of 8, reserved 7 of 8 and 5 of 8, original eight 6 of 8 and 6 of 8. The even arm scored the new suite at 6 of 8 and 6 of 8. `coot` stayed on `green`. `dace` stayed on `white`. The original eight, which were not the gate, scored 8 of 8 and 8 of 8. `kelp` landed on `is`. `puck` landed on `black`. `buck` moved from an exact row to `at` in the outcome slot. No context span copied the entity. Admitted was 0. The service file was not installed. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.125 — 2026-12-06
 
