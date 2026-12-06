@@ -167,6 +167,7 @@ These are recorded in the repository as they are. They are part of the evidence.
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
 | Deployment targets (v0.10.1) | Not achieved | `SCOPE_v0.10.1.md` |
 | Promotion gate | Not a command. A stem and a relative rewrite are frames. | `SCOPE_v0.10.99.md` |
+| `stem` (v0.10.104) | Implemented. The training machine has not pasted this run. It rescores the v0.10.103 sentences. It is not a new held-out. | `SCOPE_v0.10.104.md` |
 | Published weights | Not published | `README.md`, `MODEL_CARD.md` |
 | Planning specialist, Lawyer brain | Stubs | `MODEL_CARD.md` |
 
