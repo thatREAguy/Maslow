@@ -251,7 +251,7 @@ fn measure_scored(dir: &Path, path: &Path, pipeline: bool) -> Result<RouteMeasur
     })
 }
 
-fn seated(dir: &Path) -> Option<(std::path::PathBuf, bool)> {
+pub(crate) fn seated(dir: &Path) -> Option<(std::path::PathBuf, bool)> {
     for (name, pipeline) in [(SEAT_FILE, true), (PIPE_FILE, true), ("maslow_v01108_route.safetensors", false)] {
         let path = dir.join(name);
         if path.is_file() {
