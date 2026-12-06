@@ -25,7 +25,7 @@ pub(crate) const RESERVED: &[Held] = &[
     Held { sentence: "tern is not green at cay", entity: "tern", context: "cay", relation: "is not", outcome: "green" },
 ];
 
-const ILLUSTRATIVE: &[&str] = &["granite", "silver", "dawn", "moss", "amber", "dusk"];
+pub(crate) const ILLUSTRATIVE: &[&str] = &["granite", "silver", "dawn", "moss", "amber", "dusk"];
 
 pub fn run(dir: &Path) -> Result<()> {
     let Some(checkpoint) = crate::acquire::find_checkpoint(dir) else { bail!("no local checkpoint") };
@@ -240,7 +240,7 @@ fn retain_decoded(session: &mut Session, sentence: &str, point: &FieldPoint) -> 
     Ok(())
 }
 
-fn order_rows(rows: &[SpanRow], seed: u64, paired: bool) -> Result<Vec<SpanRow>> {
+pub(crate) fn order_rows(rows: &[SpanRow], seed: u64, paired: bool) -> Result<Vec<SpanRow>> {
     if !paired {
         let mut rows = rows.to_vec();
         shuffle(&mut rows, seed);
@@ -289,7 +289,7 @@ fn pair_rows(rows: &[SpanRow]) -> Result<Vec<(SpanRow, SpanRow)>> {
     Ok(pairs)
 }
 
-fn pairs_intact(rows: &[SpanRow]) -> bool {
+pub(crate) fn pairs_intact(rows: &[SpanRow]) -> bool {
     !rows.is_empty() && rows.len() % 2 == 0 && rows.chunks(2).all(|chunk| chunk[1].sentence == chunk[0].sentence.replacen(" is ", " is not ", 1))
 }
 

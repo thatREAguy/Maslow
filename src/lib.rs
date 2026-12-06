@@ -49,6 +49,7 @@ pub mod warm;
 pub mod balance;
 pub mod paired;
 pub mod even;
+pub mod cross;
 pub mod bare;
 pub mod kept;
 pub mod form;

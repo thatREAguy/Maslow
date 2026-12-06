@@ -13,7 +13,7 @@ use std::path::Path;
 
 const STEPS: u32 = 200;
 
-const UNTOUCHED: &[Held] = &[
+pub(crate) const UNTOUCHED: &[Held] = &[
     Held { sentence: "ibex is gray at mere", entity: "ibex", context: "mere", relation: "is", outcome: "gray" },
     Held { sentence: "coot is green at scar", entity: "coot", context: "scar", relation: "is", outcome: "green" },
     Held { sentence: "dace is white at fell", entity: "dace", context: "fell", relation: "is", outcome: "white" },

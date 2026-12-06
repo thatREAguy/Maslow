@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.127 — 2026-12-06
+
+`cross` is implemented and has not been run on the training machine. Four cells share the locked file, 200 steps, and seeds 0, 1, and 2. The losses are the slot loss and the even loss. The orders are the existing order and the paired order. The suite has 64 sentences, 32 affirmative and 32 negative. An eight-sentence score is not the gate. A file is installed only if every seed of the crossed cell is exact. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.126 — 2026-12-06
 
 `even` ran on the training machine. The lesson order was shared, 800 positive and 800 negative. No inference rule was added. The slot arm reproduced its earlier scores: new suite 4 of 8 and 4 of 8, reserved 7 of 8 and 5 of 8, original eight 6 of 8 and 6 of 8. The even arm scored the new suite at 6 of 8 and 6 of 8. `coot` stayed on `green`. `dace` stayed on `white`. The original eight, which were not the gate, scored 8 of 8 and 8 of 8. `kelp` landed on `is`. `puck` landed on `black`. `buck` moved from an exact row to `at` in the outcome slot. No context span copied the entity. Admitted was 0. The service file was not installed. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
