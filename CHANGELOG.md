@@ -11,11 +11,11 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.106 — 2026-12-06
 
-`promote` is implemented and has not been run on the training machine. It measures the four lines from v0.10.99. It does not add a frame. It does not store a sentence. The side file is two blocks. `route` and `serve` open one block. The locked checkpoint is not written even if the four lines are true. A second block is not a drop-in reader. A programmed frame is not an acquired rule. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+`promote` ran on the training machine. No rule was added. Sixty structural inputs were answered with 0 reader forwards. False consistent was 0. The side file was ahead of the locked reader on the raw pointer and on the ledger pointer: paraphrases 0 then 9 raw and 20 ledger, stress 1 then 20 raw and 29 ledger. The recall median was 2000 ns. The line requires under 2000 ns, so it did not hold. The four lines were not all true. The checkpoint was not written. The side file is a second block. `route` still opens one block. The locked reader stayed 70,235 parameters. Nothing was promoted. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.105 — 2026-12-06
 
-`fresh` is implemented and has not been run on the training machine. `stem` is unchanged. Twenty-two sentences and one reject sentence are not in the hold suite, the stress suite, the twenty paraphrases, or the phase-2 lesson. `pink` and `tan` are not in the color list. No rule is added. The inspected thirty are a control. The side file stays 122,011 parameters. The locked reader stays 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+`fresh` ran on the training machine. The side training took 80 steps and 1914155 us. No rule was added. The new sentences scored 16 of 22. The second fact was 1 of 4. The reject row held. All ten copulas matched, including `pink` and `tan`. The inspected thirty stayed at 29 of 29. The original twenty stayed at a ledger pointer of 20 of 20. `unless`, `so`, and `as well as` were not read as the main clause. `pink` stayed the entity on `turns pink at dusk`. `pinkness` was not a stem. No sentence was stored. The locked reader stayed 70,235 parameters and was not written. Nothing was promoted. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.104 — 2026-12-06
 
