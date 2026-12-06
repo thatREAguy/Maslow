@@ -12,6 +12,7 @@ use std::path::Path;
 const LEDGER: &str = "maslow_v0128_ledger.json";
 pub(crate) const PIPE_FILE: &str = "maslow_v01109_route.safetensors";
 pub(crate) const SEAT_FILE: &str = "maslow_v01110_route.safetensors";
+pub(crate) const OWN_FILE: &str = "maslow_v01119_own.safetensors";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -49,12 +50,12 @@ struct Reader {
     seen: u64,
     activations: usize,
     parameters: usize,
-    pipeline: bool,
+    mode: ServeMode,
 }
 
 impl Reader {
-    fn new(path: std::path::PathBuf, pipeline: bool) -> Self {
-        Self { path, gate: MaslowGate::new(200_000), model: None, seen: 0, activations: 0, parameters: 0, pipeline }
+    fn new(path: std::path::PathBuf, mode: ServeMode) -> Self {
+        Self { path, gate: MaslowGate::new(200_000), model: None, seen: 0, activations: 0, parameters: 0, mode }
     }
 
     fn read(&mut self, sentence: &str) -> Result<(String, u64, usize)> {
@@ -72,7 +73,15 @@ impl Reader {
         self.gate.charge_reader_forward()?;
         self.gate.charge_reader_forward()?;
         self.activations += 1;
-        if self.pipeline && self.parameters == LONG_PARAMETERS {
+        if self.mode == ServeMode::Own {
+            let before = self.model.as_ref().unwrap().forwards();
+            let (_sum, mean) = self.model.as_ref().unwrap().point_split(sentence)?;
+            let after = self.model.as_ref().unwrap().forwards();
+            self.seen = after;
+            let fields = format!("{}|{}|{}|{}", mean.entity, mean.context, mean.relation, mean.outcome);
+            return Ok((fields, after.saturating_sub(before), self.parameters));
+        }
+        if self.mode == ServeMode::Pipeline && self.parameters == LONG_PARAMETERS {
             let fields = pipeline_fields(self.model.as_ref().unwrap(), sentence)?;
             return Ok((fields, 1, self.parameters));
         }
@@ -127,15 +136,15 @@ pub fn run(dir: &Path) -> Result<()> {
 }
 
 pub fn read(dir: &Path) -> Result<()> {
-    let (path, pipeline) = if let Some(found) = seated(dir) {
+    let (path, mode) = if let Some(found) = seated(dir) {
         found
     } else {
-        (find_checkpoint(dir).ok_or_else(|| anyhow::anyhow!("no local checkpoint"))?, false)
+        (find_checkpoint(dir).ok_or_else(|| anyhow::anyhow!("no local checkpoint"))?, ServeMode::Closed)
     };
     let cases = cases();
     let mut session = Session::blank();
     prepare(&mut session)?;
-    let mut reader = Reader::new(path, pipeline);
+    let mut reader = Reader::new(path, mode);
     let mut routed = Vec::new();
     for case in &cases {
         routed.push(route(&mut session, case, Some(&mut reader)));
@@ -196,7 +205,7 @@ fn measure_scored(dir: &Path, path: &Path, pipeline: bool) -> Result<RouteMeasur
     let cases = cases();
     let mut session = Session::blank();
     prepare(&mut session)?;
-    let mut reader = Reader::new(path.to_path_buf(), pipeline);
+    let mut reader = Reader::new(path.to_path_buf(), if pipeline { ServeMode::Pipeline } else { ServeMode::Closed });
     let mut routed = Vec::new();
     for case in &cases {
         routed.push(route(&mut session, case, Some(&mut reader)));
@@ -251,11 +260,23 @@ fn measure_scored(dir: &Path, path: &Path, pipeline: bool) -> Result<RouteMeasur
     })
 }
 
-pub(crate) fn seated(dir: &Path) -> Option<(std::path::PathBuf, bool)> {
-    for (name, pipeline) in [(SEAT_FILE, true), (PIPE_FILE, true), ("maslow_v01108_route.safetensors", false)] {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ServeMode {
+    Closed,
+    Pipeline,
+    Own,
+}
+
+pub(crate) fn seated(dir: &Path) -> Option<(std::path::PathBuf, ServeMode)> {
+    for (name, mode) in [
+        (OWN_FILE, ServeMode::Own),
+        (SEAT_FILE, ServeMode::Pipeline),
+        (PIPE_FILE, ServeMode::Pipeline),
+        ("maslow_v01108_route.safetensors", ServeMode::Closed),
+    ] {
         let path = dir.join(name);
         if path.is_file() {
-            return Some((path, pipeline));
+            return Some((path, mode));
         }
     }
     None

@@ -57,4 +57,10 @@ These four phases are what closes step 4. The three phases above do not. A frame
 | 3 | Two different documents retain a matched own reading. A copy does not count. One contradiction blocks it. `persist` does not count. | `kept` v0.10.117 ran on the training machine. Matched 0 of 8. Documents applied false. Admitted 0. Contradiction not reached. Phase 3 closed false. Not promoted |
 | 4 | The reader that produced those fields is the reader in service. | `service` v0.10.118 ran on the training machine. Service file the 122,011-parameter route file. Scored file the locked reader, matched 0 of 8. Same reader false. Side file not scored. Phase 4 closed false. Not promoted |
 
+The four rows above stay failed. They are not rewritten by the next command.
+
+## Closeable path
+
+`own`, v0.10.119, is not yet run on the training machine. A new 70,235-parameter reader may train. It does not replace the locked file. The score is both of its own `point_split` readings on eight new sentences the parser cannot read. The relation field has to beat always predicting `is`, negation included. Only a full match is retained, by two documents. That file becomes the file `route` opens, and it serves those own fields, only if the three scores pass. The frame path is not called. See `SCOPE_v0.10.119.md`.
+
 

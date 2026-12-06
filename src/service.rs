@@ -5,7 +5,7 @@ use crate::acquire::find_checkpoint;
 use crate::bare::ROWS;
 use crate::compiler::{trained_sentences, LocalModel, LONG_PARAMETERS};
 use crate::foundation::{structurally_parsed, Session, LEADING_PARAMETERS, LEADING_READER};
-use crate::route::seated;
+use crate::route::{seated, ServeMode};
 use anyhow::{bail, Result};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -59,7 +59,7 @@ pub fn run(dir: &Path) -> Result<()> {
 pub fn read(dir: &Path) -> Result<()> {
     let Some(locked_path) = find_checkpoint(dir) else { bail!("no local checkpoint") };
     let locked_before = std::fs::read(&locked_path)?;
-    let (service_path, pipeline) = seated(dir).unwrap_or_else(|| (locked_path.clone(), false));
+    let (service_path, mode) = seated(dir).unwrap_or_else(|| (locked_path.clone(), ServeMode::Closed));
     let service_before = std::fs::read(&service_path)?;
     let trained: BTreeSet<&str> = trained_sentences().into_iter().collect();
     let mut guard = Session::blank();
@@ -82,6 +82,7 @@ pub fn read(dir: &Path) -> Result<()> {
     let forwards = locked.forwards();
     drop(locked);
     if forwards == 0 { bail!("the locked reader did not run") }
+    let pipeline = mode == ServeMode::Pipeline;
     let service_parameters = if same_file(&service_path, &locked_path) {
         LEADING_PARAMETERS
     } else {

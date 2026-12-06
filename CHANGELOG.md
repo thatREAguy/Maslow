@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.119 — 2026-12-06
+
+`own` is implemented and has not been run on the training machine. A new reader may train. It does not replace the locked file. The score is both of its own `point_split` readings on eight sentences that are not in the lesson. The relation field has to beat always predicting `is`. Only a full match is retained. The file is what `route` opens, and it serves those own fields, only if those scores pass. The v0.10.115 through v0.10.118 scores stay. The frame path is not called. The path is not closed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.118 — 2026-12-06
 
 `service` ran on the training machine. The file `route` opens is `maslow_v01110_route.safetensors`, 122,011 parameters, and it uses the frame path. That file was not scored. The scored file was the locked reader, 70,235 parameters, and it matched 0 of 8. Same reader was false. Phase 4 closed false. Nothing was written. Nothing was promoted. Phase 1 stays 0 of 8. Phase 2 stays 2 of 8. Phase 3 stays 0 of 8. Step 4 is not closed. This is not a 99.4% result. This is not autonomous learning.
