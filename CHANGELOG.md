@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.132 — 2026-12-06
 
-`walk` is built and has not been run. It does not train. It loads the diverse seed-0 file and reads one new sentence, `quoll is gray at voel`, through the live route. Witness lines are parsed from document bytes. A decoded tuple is not passed in as a claim. The reload is a second process and does not open the reader. `route` is a separate command. Its paraphrase line is not the spread score. Step 4 stays open. The four frozen rows stay failed. The parameter count stays 70,235. This is not a 99.4% result. This is not autonomous learning.
+`walk` is built. The training-machine binary that was asked to run it printed the usage text, so that binary did not contain the command. `route` did run. On the seated file: routing 100/100, structural semantic 60/60, paraphrase semantic 0/20, false assertions 0, refusal 78/78, neural activations 40, neural forwards 80, structural forwards 0. The closing line says "promoted side file" and does not name the file. `seated` opens the diverse seed-0 file when the word file is absent, and the word file was not installed. The 0/20 is that 32-byte reader on the original twenty. It is not the 64/64 spread score and not the 20/20 clause-and-stem score. `walk` does not train. Step 4 stays open. The four frozen rows stay failed. The parameter count stays 70,235. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.131 — 2026-12-06
 

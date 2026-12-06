@@ -1,8 +1,8 @@
 # Maslow v0.10.132 — Live walk
 
-**Status:** built. Not run on the training machine. The installed reader is not trained again. Step 4 stays open. The four frozen rows stay failed. This is not a 99.4% result. This is not autonomous learning.
+**Status:** `route` ran on the training machine. `walk` was not in that binary. Step 4 stays open. The four frozen rows stay failed. This is not a 99.4% result. This is not autonomous learning.
 
-`route` stays the 100-input benchmark. Its paraphrase line is the seated 32-byte reader on the original twenty sentences. That line is not the 64-of-64 spread score, and it is not evidence about sentences longer than 32 bytes.
+`route` on the seated file: routing 100/100, structural semantic 60/60, paraphrase semantic 0/20, false assertions 0, refusal 78/78, neural activations 40, neural forwards 80, structural forwards 0. The protocol passed. The closing line says "promoted side file" for any file `seated` finds. It did not print the name. `seated` checks the word file first, and that file was not installed, so this run opened `maslow_v01119_own.safetensors`. The 0/20 is that 32-byte reader on the original twenty. The 122,011-parameter clause-and-stem score of 20/20 is a different file and was not this run. The spread score of 64/64 is a different suite.
 
 `walk` loads `maslow_v01119_own.safetensors` and does not write it. One sentence, `quoll is gray at voel`, is not in the spread lesson, the sealed pairs, or the earlier suites. The parser does not read it. Structure is asked first. A miss opens the seated reader once, through the same function `route` uses, and then releases it.
 

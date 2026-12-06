@@ -120,6 +120,7 @@ pub fn run(dir: &Path) -> Result<()> {
     let exe = std::env::current_exe()?;
     println!("=== ROUTE v0.10.28 ===");
     println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. One interface. One hundred inputs.");
+    println!("seated file {}.", checkpoint.file_name().and_then(|name| name.to_str()).unwrap_or("unnamed"));
     let read = spawn(&exe, &root, "route-read")?;
     println!("{read}");
     if !read.contains("PASS: the route read held.") {

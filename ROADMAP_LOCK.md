@@ -89,6 +89,6 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `spread` v0.10.131 ran on the training machine. Existing lesson, three order seeds: sealed 39/64 and 40/64, 47/64 and 48/64, 44/64 and 44/64. Pairs 11, 15/16, and 14/13 of 32. Diverse lesson: 64 of 64 and 64 of 64 on every seed, pairs 32 of 32, held 8 of 8 and 8 of 8. False affirmations 0. Admitted 32. The negative reading was not stored. Contradiction blocked 32. Forwards 0. Diverse seed 0 installed as `maslow_v01119_own.safetensors`. `seated` opens it ahead of the 122,011-parameter route file. The locked checkpoint was not overwritten. The four frozen rows above stay failed. 70,235 parameters. See `SCOPE_v0.10.131.md`.
 
-`walk` v0.10.132 is built and has not been run. It does not train. It reads one new sentence through the live route and parses witness files instead of storing a decoded claim. `route` is not that command. Step 4 stays open. See `SCOPE_v0.10.132.md`.
+`walk` v0.10.132 is built. The binary that was asked to run it printed the usage text. `route` ran on the seated file: paraphrase 0/20, structural semantic 60/60, structural forwards 0, false assertions 0. That 0/20 is not the 64/64 spread score and not the 20/20 clause-and-stem score. Step 4 stays open. See `SCOPE_v0.10.132.md`.
 
 
