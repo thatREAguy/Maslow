@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.131 — 2026-12-06
 
-`spread` is implemented and has not been run on the training machine. The slot loss and the byte decoder stay. One arm uses the existing lesson, 14 entities and 6 contexts. The other uses a matched-pair lesson with 84 entities and 42 contexts. Both lessons have 1,344 rows, the same eight outcomes, and 800 affirmative and 800 negative exposures. Three seeds change order only. The gate is 32 new sealed pairs. The inspected holdout is not scored. The original eight are not the gate. Nothing is installed until every seed of one arm is exact and the contradiction test passes. The parameter count stays 70,235. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`spread` started on the training machine and stopped in the ledger. Seed 0 of the existing lesson read the new sealed set as 39 of 64 and 40 of 64, with 11 of 32 pairs. Seed 0 of the diverse lesson read 64 of 64 and 64 of 64, with 32 of 32 pairs, and the original eight, which are not the gate, as 8 of 8 and 8 of 8. The harness then tried to store both polarities of one triple. The ledger refused, so seeds 1 and 2 did not run. Admitted 0. The harness now stores the affirmative reading and uses the negative reading as the contradiction. The command has to be run again. Nothing is installed. Step 4 stays open. The parameter count stays 70,235. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.130 — 2026-12-06
 

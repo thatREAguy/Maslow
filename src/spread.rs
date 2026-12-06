@@ -102,7 +102,7 @@ pub fn run(dir: &Path) -> Result<()> {
         for seed in SEEDS {
             let mark = format!("arm {} seed {seed}", arm.label);
             let named = read.contains(&format!("{mark} candidate true."));
-            let verified = reload.contains(&format!("{mark} contradiction blocked {SEALED}.")) && reload.contains(&format!("{mark} verified true."));
+            let verified = reload.contains(&format!("{mark} contradiction blocked {PAIRS}.")) && reload.contains(&format!("{mark} verified true."));
             if named && !verified { bail!("the {mark} contradiction test did not pass") }
             if !named || !verified { ready = false; }
         }
@@ -172,11 +172,15 @@ pub fn read(dir: &Path) -> Result<()> {
                 continue;
             }
             let mut session = Session::blank();
+            let mut admitted = 0usize;
             for point in &score.decoded {
+                if point.relation != "is" { continue; }
                 retain(&mut session, point)?;
+                admitted += 1;
             }
+            if admitted != PAIRS { bail!("an affirmative reading was not retained") }
             session.save(&dir.join(memory_name(arm.label, seed)))?;
-            println!("arm {} seed {seed} documents applied true. admitted {SEALED}. held stored false. arm {} seed {seed} candidate true.", arm.label, arm.label);
+            println!("arm {} seed {seed} documents applied true. admitted {admitted}. polarity partner stored false. held stored false. arm {} seed {seed} candidate true.", arm.label, arm.label);
         }
     }
     if std::fs::read(&path)? != before { bail!("the locked file moved") }
@@ -304,7 +308,7 @@ fn verify(dir: &Path, label: char, seed: u64) -> Result<()> {
     }
     let mut session = Session::load(&memory)?;
     let mut blocked = 0usize;
-    for row in sealed() {
+    for row in sealed().into_iter().filter(|row| row.relation == "is") {
         if session.standing(row.entity, row.context, row.relation, row.outcome) != Some("consistent") { bail!("a decoded fact was not consistent") }
         let against = BoundClaim { entity: row.entity.into(), context: row.context.into(), relation: flip(row.relation).into(), outcome: row.outcome.into() };
         let bytes = format!("document three\n{}|{}|{}|{}\n", row.entity, row.context, flip(row.relation), row.outcome);
@@ -312,7 +316,7 @@ fn verify(dir: &Path, label: char, seed: u64) -> Result<()> {
         if session.standing(row.entity, row.context, row.relation, row.outcome) == Some("consistent") { bail!("one contradiction did not block the fact") }
         blocked += 1;
     }
-    if blocked != SEALED { bail!("a retained fact was not blocked") }
+    if blocked != PAIRS { bail!("a retained fact was not blocked") }
     println!("{mark} contradiction blocked {blocked}. {mark} verified true.");
     Ok(())
 }
@@ -472,6 +476,12 @@ mod tests {
         assert_eq!(candidate(64, 64, 8), candidate(64, 64, 0));
         assert!(candidate(64, 64, 0));
         assert!(!candidate(63, 64, 8));
+        let mut session = Session::blank();
+        let affirmative = FieldPoint { entity: "nard".into(), context: "scaw".into(), relation: "is".into(), outcome: "blue".into(), operation: "is".into() };
+        retain(&mut session, &affirmative).unwrap();
+        assert_eq!(session.standing("nard", "scaw", "is", "blue"), Some("consistent"));
+        let negative = FieldPoint { entity: "nard".into(), context: "scaw".into(), relation: "is not".into(), outcome: "blue".into(), operation: "not".into() };
+        assert!(retain(&mut session, &negative).is_err());
     }
 
     fn candidate(mean: usize, sum: usize, held: usize) -> bool {
