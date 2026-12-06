@@ -73,6 +73,14 @@ impl Reader {
         self.gate.charge_reader_forward()?;
         self.gate.charge_reader_forward()?;
         self.activations += 1;
+        if self.mode == ServeMode::Word {
+            let before = self.model.as_ref().unwrap().forwards();
+            let (_sum, mean) = self.model.as_ref().unwrap().point_word(sentence)?;
+            let after = self.model.as_ref().unwrap().forwards();
+            self.seen = after;
+            let fields = format!("{}|{}|{}|{}", mean.entity, mean.context, mean.relation, mean.outcome);
+            return Ok((fields, after.saturating_sub(before), self.parameters));
+        }
         if self.mode == ServeMode::Own {
             let before = self.model.as_ref().unwrap().forwards();
             let (_sum, mean) = self.model.as_ref().unwrap().point_split(sentence)?;
@@ -265,10 +273,14 @@ pub(crate) enum ServeMode {
     Closed,
     Pipeline,
     Own,
+    Word,
 }
+
+pub(crate) const WORD_FILE: &str = "maslow_v01129_word.safetensors";
 
 pub(crate) fn seated(dir: &Path) -> Option<(std::path::PathBuf, ServeMode)> {
     for (name, mode) in [
+        (WORD_FILE, ServeMode::Word),
         (OWN_FILE, ServeMode::Own),
         (SEAT_FILE, ServeMode::Pipeline),
         (PIPE_FILE, ServeMode::Pipeline),

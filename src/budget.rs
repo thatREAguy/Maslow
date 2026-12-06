@@ -193,7 +193,7 @@ fn add(model: &LocalModel, sentence: &str, entity: &str, context: &str, relation
     Ok(())
 }
 
-fn holdout() -> Vec<Row> {
+pub(crate) fn holdout() -> Vec<Row> {
     let mut rows = Vec::with_capacity(32);
     for index in 0..ENTITIES.len() {
         let entity = ENTITIES[index];

@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.129 — 2026-12-06
+
+`word` is implemented and has not been run on the training machine. The operation row is one score per word. The cue word has to beat every other word. No extra weight is put on `is`. No stop list is added. The parameter count stays 70,235. The original eight are the gate. The service file is copied only after a contradiction blocks all eight. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.128 — 2026-12-06
 
 `budget` ran on the training machine. Cells B and C were saved at 200, 400, and 800 steps. Every 200-step score on the 64-sentence suite matched v0.10.127. More steps did not close the suites. The best wide reading at 800 was 57 of 64 and 55 of 64. On that trajectory the sealed holdout fell from 28 of 32 to 18 of 32, and its negative half fell from 12 of 16 to 2 of 16. Nothing was installed. Promotion stayed disabled. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.

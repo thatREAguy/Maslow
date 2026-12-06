@@ -186,6 +186,7 @@ These are recorded in the repository as they are. They are part of the evidence.
 | v0.10.60 `balance` | Implemented. The training machine has not pasted this run. | `SCOPE_v0.10.60.md` |
 | `capacity` (v0.10.31) | Opens only as a report. A larger model is not constructed. | `SCOPE_v0.10.31.md` |
 | Step 4: unify neural acquisition and structural retention | Not completed. Structural retention was demonstrated on 6 rows. Phase 1 closed false at 0/8. The parameter count stays 70,235. A larger model is not the next measurement. | `ROADMAP_LOCK.md`, v0.10.70, v0.10.71, `SCOPE_v0.10.115.md`, `SCOPE_v0.10.121.md` |
+| `word` (v0.10.129) | Implemented. Not yet run. The operation row is one score per word. No stop list. The original eight are the gate. Installed only after contradiction. | `SCOPE_v0.10.129.md` |
 | Scale from 10 to 100 to 1,000 to 10,000 cumulative learning, and INT4 | Later; not the current target | `ROADMAP_LOCK.md` |
 | Scale the join past 10,000 facts | Pending | `SCOPE_v0.10.32.md` |
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |

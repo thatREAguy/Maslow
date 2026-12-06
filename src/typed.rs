@@ -625,6 +625,19 @@ impl TypedTransformer {
         Ok(((nll + peaked)? + avoid)?)
     }
 
+    /// Other roles keep their span loss. The operation row is a word, and the cue word has to beat the rest.
+    /// No extra weight is put on `is`. No token is removed.
+    fn loss_word(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let nll = pointer_nll(&weights, spans)?;
+        let avoid = role_on_word(&weights, sentences, 4, "not")?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let operation = word_operation_loss(&hidden, &ids, role_q, &lengths, cues)?;
+        Ok(((nll + avoid)? + operation)?)
+    }
+
     /// The extra cue weight is split across both polarities. The decoder is unchanged.
     /// `is` is supervised only when that word is the cue span, so a negative row is not given an `is` target.
     fn loss_even(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
@@ -2191,6 +2204,7 @@ fn pointer_swap_margin(weights: &Tensor, spans: &[[(usize, usize); 3]], margin: 
 
 const SUM_MARGIN: f64 = 0.08;
 const MEAN_MARGIN: f64 = 0.02;
+const WORD_MARGIN: f64 = 1.0;
 
 /// The operation cue has to win the same sum and mean word scores the decoder uses.
 /// The outcome span has to beat the operation span on those same scores.
@@ -2277,6 +2291,121 @@ fn outcome_margin(weights: &Tensor, _sentences: &[&str], spans: &[[(usize, usize
         return Tensor::zeros((), weights.dtype(), weights.device());
     }
     Ok((total / count)?)
+}
+
+/// One pooled vector per word, then one logit. Non-words stay out of the softmax.
+/// No word is forbidden and no copula logit is added.
+fn operation_word_logits(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+    let (batch, seq, dim) = hidden.dims3()?;
+    let ids = token_ids.to_vec2::<u32>()?;
+    let mut reduce = vec![0.0f32; batch * seq * seq];
+    let mut keep = vec![f32::NEG_INFINITY; batch * seq];
+    for (row, len) in lengths.iter().enumerate() {
+        let mut cursor = 0usize;
+        let limit = (*len).min(seq);
+        while cursor < limit {
+            if ids[row][cursor] == b' ' as u32 {
+                cursor += 1;
+                continue;
+            }
+            let start = cursor;
+            while cursor < limit && ids[row][cursor] != b' ' as u32 {
+                cursor += 1;
+            }
+            let width = (cursor - start) as f32;
+            keep[row * seq + start] = 0.0;
+            for pos in start..cursor {
+                reduce[(row * seq + start) * seq + pos] = 1.0 / width;
+            }
+        }
+    }
+    let device = hidden.device();
+    let reduce = Tensor::from_vec(reduce, (batch, seq, seq), device)?;
+    let pooled = reduce.matmul(hidden)?;
+    let keep = Tensor::from_vec(keep, (batch, seq), device)?;
+    let op_q = role_q.narrow(0, 0, 1)?.transpose(0, 1)?.contiguous()?;
+    let flat = pooled.reshape((batch * seq, dim))?.contiguous()?;
+    let scores = flat.matmul(&op_q)?.reshape((batch, seq))?;
+    let scores = (scores / (dim as f64).sqrt())?;
+    scores.broadcast_add(&keep)
+}
+
+/// The cue word has to beat every other word. `not` is the cue when it is present, so `is` is a rival there.
+fn word_operation_loss(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+    let (batch, seq, _) = hidden.dims3()?;
+    let logits = operation_word_logits(hidden, token_ids, role_q, lengths)?;
+    let probs = ops::softmax(&logits, D::Minus1)?;
+    let mut nll = Tensor::zeros((), logits.dtype(), logits.device())?;
+    let mut hinge = Tensor::zeros((), logits.dtype(), logits.device())?;
+    let mut rows = 0.0f64;
+    let ids = token_ids.to_vec2::<u32>()?;
+    for row in 0..batch {
+        let cue = cues.get(row).and_then(|item| item.first()).copied().unwrap_or((0, 0));
+        if cue.1 <= cue.0 || cue.1 > seq { continue; }
+        let starts = word_starts(&ids[row], lengths[row].min(seq));
+        if !starts.contains(&cue.0) { continue; }
+        let cue_prob = probs.i((row, cue.0))?;
+        nll = (nll + cue_prob.affine(1.0, 1e-8)?.log()?.neg()?)?;
+        let cue_logit = logits.i((row, cue.0))?;
+        let mut rivals = 0.0f64;
+        let mut row_hinge = Tensor::zeros((), logits.dtype(), logits.device())?;
+        for start in starts {
+            if start == cue.0 { continue; }
+            let other = logits.i((row, start))?;
+            row_hinge = (row_hinge + (other - cue_logit.clone())?.affine(1.0, WORD_MARGIN)?.relu()?)?;
+            rivals += 1.0;
+        }
+        if rivals > 0.0 {
+            hinge = (hinge + row_hinge.affine(1.0 / rivals, 0.0)?)?;
+        }
+        rows += 1.0;
+    }
+    if rows == 0.0 {
+        return Tensor::zeros((), hidden.dtype(), hidden.device());
+    }
+    Ok((nll.affine(1.0 / rows, 0.0)? + hinge.affine(1.0 / rows, 0.0)?)?)
+}
+
+fn word_starts(ids: &[u32], len: usize) -> Vec<usize> {
+    let mut starts = Vec::new();
+    let mut cursor = 0usize;
+    let limit = len.min(ids.len());
+    while cursor < limit {
+        if ids[cursor] == b' ' as u32 {
+            cursor += 1;
+            continue;
+        }
+        starts.push(cursor);
+        while cursor < limit && ids[cursor] != b' ' as u32 {
+            cursor += 1;
+        }
+    }
+    starts
+}
+
+fn winning_word(sentence: &str, logits: &[f32], len: usize) -> String {
+    let bytes = sentence.as_bytes();
+    let mut best = (String::new(), f32::NEG_INFINITY);
+    let mut start = 0usize;
+    let limit = len.min(sentence.len()).min(logits.len());
+    while start < limit {
+        while start < limit && bytes[start] == b' ' {
+            start += 1;
+        }
+        if start >= limit {
+            break;
+        }
+        let mut end = start;
+        while end < limit && bytes[end] != b' ' {
+            end += 1;
+        }
+        let score = logits[start];
+        if score > best.1 {
+            best = (sentence[start..end].to_string(), score);
+        }
+        start = end;
+    }
+    best.0
 }
 
 fn word_hinge(role: &Tensor, keep_start: usize, keep_end: usize, other_start: usize, other_end: usize) -> candle_core::Result<Tensor> {
@@ -2492,6 +2621,11 @@ impl LocalModel {
     /// Winner and runner-up scores, then the decoded fields from those winners.
     pub fn point_order(&self, sentence: &str) -> Result<OrderedRead> {
         self.model.point_order(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    /// Operation is one word. Entity, context, and outcome stay on the byte pointers.
+    pub fn point_word(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
+        self.model.point_word(sentence).map_err(|error| anyhow::anyhow!("{error}"))
     }
 
     /// One forward. Each word is one position. The locked weights are not written.
@@ -2710,6 +2844,23 @@ impl TypedTransformer {
             outcome_sum,
             outcome_mean,
         })
+    }
+
+    /// Operation is one score per word. The other four fields stay byte sums and byte means.
+    fn point_word(&self, sentence: &str) -> candle_core::Result<(FieldPoint, FieldPoint)> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &lengths, self.op_apart)?.squeeze(0)?.to_vec2::<f32>()?;
+        let logits = operation_word_logits(&hidden, &ids, role_q, &lengths)?.squeeze(0)?.to_vec1::<f32>()?;
+        let len = lengths[0];
+        let operation = winning_word(sentence, &logits, len);
+        let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
+        let pack = |average: bool| {
+            let word = |row: usize| top_word_scored(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            FieldPoint { entity: word(1), context: word(3), relation: relation.clone(), outcome: word(4), operation: operation.clone() }
+        };
+        Ok((pack(false), pack(true)))
     }
 }
 
@@ -3592,6 +3743,32 @@ pub fn train_slot(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> R
         let (owned, spans, cues) = span_batch(rows, &mut cursor);
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_slot(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// Same size and lesson walker as the slot reader. The operation loss is the word comparison.
+pub fn train_word(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rows.is_empty() || steps == 0 {
+        anyhow::bail!("the word lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the word reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, cues) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_word(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
         model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     drop(opt);
