@@ -611,6 +611,20 @@ impl TypedTransformer {
         Ok((base + (extra * 3.0)?)?)
     }
 
+    /// Heavier operation cue, and the outcome row is trained off the word `not`.
+    /// The score path is unchanged. No held sentence is read here.
+    fn loss_slot(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let nll = pointer_nll(&weights, spans)?;
+        let cue = pointer_cue(&weights, cues)?;
+        let not_word = pointer_cue_word(&weights, cues, sentences, "not")?;
+        let avoid = role_on_word(&weights, sentences, 4, "not")?;
+        let peaked = (cue.affine(8.0, 0.0)? + not_word.affine(4.0, 0.0)?)?;
+        Ok(((nll + peaked)? + avoid)?)
+    }
+
     fn loss_operation_column(&self, sentences: &[&str], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?.detach();
@@ -1946,6 +1960,43 @@ fn pointer_cue(weights: &Tensor, cues: &[Vec<(usize, usize)>]) -> candle_core::R
     nll.sum_all()? / count
 }
 
+fn role_on_word(weights: &Tensor, sentences: &[&str], role: usize, word: &str) -> candle_core::Result<Tensor> {
+    let (batch, _, seq) = weights.dims3()?;
+    let mut mask = vec![0.0f32; batch * seq];
+    let mut count = 0.0f64;
+    for (row, sentence) in sentences.iter().enumerate() {
+        let bytes = sentence.as_bytes();
+        let mut start = 0usize;
+        while start < sentence.len() && start < seq {
+            while start < sentence.len() && start < seq && bytes[start] == b' ' {
+                start += 1;
+            }
+            if start >= sentence.len() || start >= seq {
+                break;
+            }
+            let mut end = start;
+            while end < sentence.len() && end < seq && bytes[end] != b' ' {
+                end += 1;
+            }
+            if &sentence[start..end] == word {
+                for col in start..end {
+                    mask[row * seq + col] = 1.0;
+                }
+                count += 1.0;
+            }
+            start = end;
+        }
+    }
+    if count == 0.0 {
+        return Tensor::zeros((), weights.dtype(), weights.device());
+    }
+    let device = weights.device();
+    let avoid = Tensor::from_vec(mask, (batch, seq), device)?;
+    let role_weights = weights.narrow(1, role, 1)?.squeeze(1)?;
+    let mass = role_weights.mul(&avoid)?.sum_all()?;
+    Ok((mass / count)?)
+}
+
 fn pointer_cue_word(weights: &Tensor, cues: &[Vec<(usize, usize)>], sentences: &[&str], word: &str) -> candle_core::Result<Tensor> {
     let (batch, _, seq) = weights.dims3()?;
     let mut mask = vec![0.0f32; batch * seq];
@@ -3209,6 +3260,32 @@ pub fn train_balanced(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32, 
         let (owned, spans, cues) = span_batch(rows, &mut cursor);
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_pointers(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// Same size as the locked reader. The operation cue is heavier, and the outcome row is trained off `not`.
+pub fn train_slot(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rows.is_empty() || steps == 0 {
+        anyhow::bail!("the slot lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the slot reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, cues) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_slot(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
         model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     drop(opt);

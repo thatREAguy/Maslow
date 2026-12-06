@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.120 — 2026-12-06
+
+`slot` is implemented and has not been run on the training machine. The v0.10.119 score stays: mean full 6 of 8, sum full 4 of 8. Training weights the operation cue higher and trains the outcome row off the word `not`. No read-time rule is added. The held sentences are not in the lesson. The path is not closed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.119 — 2026-12-06
 
 `own` ran on the training machine. The new reader stayed 70,235 parameters. The locked file was not overwritten. Mean full was 6 of 8. Sum full was 4 of 8. Mean relation was 7 of 8, above always predicting `is` at 4 of 8. Negation was 4 of 4. Documents were not applied. Admitted was 0. The route file was not changed. Path closed false. The v0.10.115 through v0.10.118 scores stay. This is not a 99.4% result. This is not autonomous learning.

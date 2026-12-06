@@ -63,4 +63,6 @@ The four rows above stay failed. They are not rewritten by the next command.
 
 `own` v0.10.119 ran on the training machine. The new reader stayed 70,235 parameters. Mean full 6 of 8. Sum full 4 of 8. Mean relation 7 of 8, above always-`is` at 4 of 8. Negation 4 of 4. Documents were not applied. The route file was not changed. Path closed false. Not promoted. See `SCOPE_v0.10.119.md`.
 
+`slot`, v0.10.120, is not yet run. It does not rewrite that score. The operation cue is heavier and the outcome row is trained off `not`. No read-time rule is added. See `SCOPE_v0.10.120.md`.
+
 

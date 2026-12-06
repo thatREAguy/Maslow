@@ -59,6 +59,7 @@ pub mod apart;
 pub mod carry;
 pub mod expose;
 pub mod slice;
+pub mod slot;
 pub mod order;
 pub mod roles;
 pub mod bound;

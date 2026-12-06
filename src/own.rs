@@ -12,15 +12,15 @@ use std::path::Path;
 const STEPS: u32 = 200;
 const MEMORY: &str = "maslow_v01119.json";
 
-struct Held {
-    sentence: &'static str,
-    entity: &'static str,
-    context: &'static str,
-    relation: &'static str,
-    outcome: &'static str,
+pub(crate) struct Held {
+    pub sentence: &'static str,
+    pub entity: &'static str,
+    pub context: &'static str,
+    pub relation: &'static str,
+    pub outcome: &'static str,
 }
 
-const HELD: &[Held] = &[
+pub(crate) const HELD: &[Held] = &[
     Held { sentence: "brine is gray at marsh", entity: "brine", context: "marsh", relation: "is", outcome: "gray" },
     Held { sentence: "kelp is green at cove", entity: "kelp", context: "cove", relation: "is", outcome: "green" },
     Held { sentence: "loam is white at quay", entity: "loam", context: "quay", relation: "is", outcome: "white" },
@@ -192,7 +192,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn lesson() -> Result<Vec<SpanRow>> {
+pub(crate) fn lesson() -> Result<Vec<SpanRow>> {
     let mut rows = Vec::new();
     for noun in NOUNS {
         for color in COLORS {
@@ -206,7 +206,7 @@ fn lesson() -> Result<Vec<SpanRow>> {
     Ok(rows)
 }
 
-fn retain(session: &mut Session, row: &Held) -> Result<()> {
+pub(crate) fn retain(session: &mut Session, row: &Held) -> Result<()> {
     let claim = || BoundClaim { entity: row.entity.into(), context: row.context.into(), relation: row.relation.into(), outcome: row.outcome.into() };
     let one = format!("document one\n{}\n", row.sentence);
     let two = format!("document two\n{}\n", row.sentence);
@@ -218,15 +218,15 @@ fn retain(session: &mut Session, row: &Held) -> Result<()> {
     Ok(())
 }
 
-fn same(entity: &str, context: &str, relation: &str, outcome: &str, row: &Held) -> bool {
+pub(crate) fn same(entity: &str, context: &str, relation: &str, outcome: &str, row: &Held) -> bool {
     entity == row.entity && context == row.context && relation == row.relation && outcome == row.outcome
 }
 
-fn flip(relation: &str) -> &'static str {
+pub(crate) fn flip(relation: &str) -> &'static str {
     if relation == "is" { "is not" } else { "is" }
 }
 
-fn blank(value: &str) -> &str {
+pub(crate) fn blank(value: &str) -> &str {
     if value.is_empty() { "abstain" } else { value }
 }
 
