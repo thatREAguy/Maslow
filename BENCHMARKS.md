@@ -141,6 +141,7 @@ The 29/29 uses programmed frames written while that suite was being read: a colo
 | Same 22 sentences after the predicate swap | 17/22. The second fact was 2/4. The reject row held. The inspected thirty stayed 29/29. The warm median of 1,000 asks was 1,900 ns. This is not a new held-out. The 16/22 remains the count with no rule added. The checkpoint was not written. | v0.10.107 `fit`, `SCOPE_v0.10.107.md` | Training machine. Specification not recorded. |
 | Route paraphrase, side file, closed heads | 1/20. The locked route is also 1/20. Structural forwards 0. False assertions 0. Consistent paraphrases 0. Recall median 1,900 ns. The promotion file was not written. The ledger 20/20 did not appear on this scorer. | v0.10.108 `live`, `SCOPE_v0.10.108.md` | Training machine. Specification not recorded. |
 | Route paraphrase, clause and stem path | 20/20. Above the locked closed-head count of 1/20. Structural forwards 0. False assertions 0. Consistent paraphrases 0. Recall median 2,000 ns. The line requires under 2,000 ns. The promotion file was not written. This is not the closed-head score. | v0.10.109 `pipe`, `SCOPE_v0.10.109.md` | Training machine. Specification not recorded. |
+| Route file written, clause and stem path | 20/20. Recall median 1,909 ns per ask, from 100 samples of 100 asks. Under 2,000 ns. Structural forwards 0. False assertions 0. Consistent paraphrases 0. The training machine wrote `maslow_v01110_route.safetensors`. The locked file was not written. `maslow route` opens the new file. This is not the closed-head 1/20. The bytes are not in the repository. | v0.10.110 `seat`, `SCOPE_v0.10.110.md` | Training machine. Specification not recorded. |
 
 ## Failures and negative results
 
@@ -173,7 +174,6 @@ These are recorded in the repository as they are. They are part of the evidence.
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
 | Deployment targets (v0.10.1) | Not achieved | `SCOPE_v0.10.1.md` |
 | Published weights | Not published | `README.md`, `MODEL_CARD.md` |
-| `seat` (v0.10.110) | Implemented. The training machine has not pasted this run. One recall sample is 100 asks divided by 100. The line stays under 2,000 ns per ask. The locked file is not overwritten. | `SCOPE_v0.10.110.md` |
 | Planning specialist, Lawyer brain | Stubs | `MODEL_CARD.md` |
 
 ## Open tests

@@ -24,4 +24,4 @@ The training machine ran the side file through the clause and stem path on the e
 
 The recall median, after 200 discarded asks and 1,000 measured asks, was 2,000 ns. The line requires under 2,000 ns. That line did not hold. The promotion file was not written. The locked checkpoint was not written. `maslow route` still opens v0.9.4.7.
 
-This 20 of 20 is the clause and stem path. It is not the closed-head score. The closed-head score stays 1 of 20. A programmed frame is not an acquired rule. A median of 2,000 ns is not under 2,000 ns.
+This 20 of 20 is the clause and stem path. It is not the closed-head score. The closed-head score stays 1 of 20. A programmed frame is not an acquired rule. A median of 2,000 ns is not under 2,000 ns. A later command wrote the route file. See `SCOPE_v0.10.110.md`. This run did not.

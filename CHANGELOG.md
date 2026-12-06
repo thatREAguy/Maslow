@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.110 — 2026-12-06
 
-`seat` is implemented and has not been run on the training machine. One recall sample is 100 asks divided by 100. The line stays under 2,000 ns per ask. The v0.10.109 median of 2,000 ns was not rewritten, and the bound was not raised. The route score is still the clause and stem path. A separate file is written only if that run clears every line. The locked checkpoint is not overwritten. Nothing is promoted until the file is written. This is not a 99.4% result. This is not autonomous learning.
+`seat` ran on the training machine. The clause and stem path scored 20 of 20. The closed-head score stays 1 of 20. Structural forwards were 0. False assertions were 0. Consistent paraphrases were 0. Reload held. Routing was 100 of 100. The reader activated 40 times. The file was 122,011 parameters. The recall median was 1,909 ns per ask, from 100 samples of 100 asks. That is under 2,000 ns. The command wrote `maslow_v01110_route.safetensors` beside the locked file. The locked checkpoint was not written. `maslow route` opens the new file. Other commands still open v0.9.4.7. The weights are not in this repository. This is not the closed-head score. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.109 — 2026-12-06
 
