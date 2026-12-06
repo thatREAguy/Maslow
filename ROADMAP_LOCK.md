@@ -71,6 +71,6 @@ The four rows above stay failed. They are not rewritten by the next command.
 
 Step 4 stays open. Structural retention was demonstrated on six rows. The parameter count stays 70,235. A larger model is not the next measurement.
 
-`ablate`, v0.10.123, is not yet run. The slot loss stays. Only the operation margin is added. The original eight stay the regression suite. A second suite is scored and not stored. The service file is copied only after the contradiction test. See `SCOPE_v0.10.123.md`.
+`ablate` v0.10.123 ran on the training machine. Slot loss kept. Operation margin only. Regression 6 of 8 and 6 of 8. Fresh mean 5 of 8. Fresh sum 6 of 8. Fresh rows not stored. `kelp` operation stayed on `green`. `puck` outcome stayed on `not` while the operation was already on `not`. Contradiction not reached. Service file not installed. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.123.md`.
 
 
