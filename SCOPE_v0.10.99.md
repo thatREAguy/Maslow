@@ -1,8 +1,8 @@
 # Maslow v0.10.99 — The promotion gate is not built
 
-**Status:** specified. Not implemented. Not run. Not promoted. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. This is not a 99.4% result. This is not autonomous learning.
+**Status:** specified. Not implemented. Not run. Not promoted. The v0.10.98 log is in. The open count was 0 of 8. That does not meet a promotion case. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. This is not a 99.4% result. This is not autonomous learning.
 
-There is no command. v0.10.98 has not been run. A threshold is not set until that log is read. Wiring the gate before the open-count is known would promote a frame.
+There is no command. The stress log has been read. The side file was exact on 9 of 21 locked sentences and on 0 of 8 sentences with no lock. Wiring the gate now would promote the copula frame. A threshold is not set.
 
 When it is built, the gate is a separate command. It does not add a frame. It runs the 122,011-parameter side file through the existing route, and it does not write the locked checkpoint unless every line below is true on the training machine:
 

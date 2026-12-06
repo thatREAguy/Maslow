@@ -11,11 +11,11 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.99 — 2026-12-05
 
-The promotion gate is specified and is not implemented. There is no command. It waits on the v0.10.98 log. A threshold is not set. Nothing is promoted.
+The promotion gate is specified and is not implemented. The v0.10.98 open count was 0 of 8. That does not meet a promotion case. There is no command. Nothing is promoted.
 
 ## v0.10.98 — 2026-12-05
 
-`stress` is implemented and has not been run on the training machine. The first launch looked for `nerve` instead of `examples/nerve` and stopped before a score. That path is corrected. `probe` is unchanged. Thirty sentences are scored after the same side training. No frame is added. A second fact in one sentence is printed and is not a match. The lock count and the open count are the measurement. A stress sentence is not stored. The side file stays 122,011 parameters. The locked reader stays 70,235 parameters. A promotion gate is not this command. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+`stress` ran on the training machine. The same side training took 80 steps and 1797713 us. The original twenty stayed at a ledger pointer of 20 of 20. The thirty scored 9 of 29 exact, 9 of 21 on a lock, and 0 of 8 with no lock. Every exact sentence was a copula sentence whose subject stood immediately before the copula. Relative clauses named `which` or `that`. Open sentences named the verb. `neither` was read as the outcome `neither`. No stress sentence was stored. The locked reader stayed 70,235 parameters and was not written. The side file is 122,011 parameters and is not in service. The promotion gate was not run. Nothing was promoted. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.97 — 2026-12-05
 
