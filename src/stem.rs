@@ -214,7 +214,7 @@ fn score_one(model: &LocalModel, input: &str, fields: &str, second: &str, kind: 
     Ok((exact, second_hit, reject, ledgers))
 }
 
-fn guard_clauses(sentence: &str) -> Vec<String> {
+pub(crate) fn guard_clauses(sentence: &str) -> Vec<String> {
     if let Some(at) = sentence.find(" because ") {
         let left = sentence[..at].trim();
         if !left.is_empty() {
@@ -288,7 +288,7 @@ fn at_object(sentence: &str) -> Option<String> {
     None
 }
 
-fn ledgers_of(model: &LocalModel, sentence: &str, clauses: &[String]) -> Result<Vec<String>> {
+pub(crate) fn ledgers_of(model: &LocalModel, sentence: &str, clauses: &[String]) -> Result<Vec<String>> {
     let mut ledgers = Vec::new();
     for clause in clauses {
         let read = model.point_assign_color(clause, Assign::Greedy)?;

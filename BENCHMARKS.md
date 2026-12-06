@@ -167,7 +167,8 @@ These are recorded in the repository as they are. They are part of the evidence.
 | Scale the join past 10,000 facts | Pending | `SCOPE_v0.10.32.md` |
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
 | Deployment targets (v0.10.1) | Not achieved | `SCOPE_v0.10.1.md` |
-| Promotion gate | Not a command. A stem and a relative rewrite are frames. | `SCOPE_v0.10.99.md` |
+| Promotion gate | Implemented as `promote`. It measures the four lines and does not write the checkpoint. The side file is a second block. `route` still opens one block. The training machine has not pasted this run. | `SCOPE_v0.10.99.md`, `SCOPE_v0.10.106.md` |
+| `fresh` (v0.10.105) | Implemented. The training machine has not pasted this run. The sentences were not in the hold suite. No rule is added. | `SCOPE_v0.10.105.md` |
 | Published weights | Not published | `README.md`, `MODEL_CARD.md` |
 | Planning specialist, Lawyer brain | Stubs | `MODEL_CARD.md` |
 

@@ -9,6 +9,14 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.106 — 2026-12-06
+
+`promote` is implemented and has not been run on the training machine. It measures the four lines from v0.10.99. It does not add a frame. It does not store a sentence. The side file is two blocks. `route` and `serve` open one block. The locked checkpoint is not written even if the four lines are true. A second block is not a drop-in reader. A programmed frame is not an acquired rule. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+
+## v0.10.105 — 2026-12-06
+
+`fresh` is implemented and has not been run on the training machine. `stem` is unchanged. Twenty-two sentences and one reject sentence are not in the hold suite, the stress suite, the twenty paraphrases, or the phase-2 lesson. `pink` and `tan` are not in the color list. No rule is added. The inspected thirty are a control. The side file stays 122,011 parameters. The locked reader stays 70,235 parameters. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.104 — 2026-12-06
 
 `stem` ran on the training machine. The side training took 80 steps and 1891349 us. The same 21 sentences scored 21 of 21. The second fact was 3 of 3. The reject row held. The inspected thirty stayed at 29 of 29. The original twenty stayed at a ledger pointer of 20 of 20. `redness` was `red`. `brownish` was `brown`. `witness` was not stripped. `at frost` was the context. `because` kept the main clause. `are` shared the predicate. This is the v0.10.103 set after four rules. It is not a new held-out. The 15 of 21 remains the count with no rule added. No sentence was stored. The locked reader stayed 70,235 parameters and was not written. The side file is 122,011 parameters and is not in service. The promotion gate was not run. Nothing was promoted. This is not a 99.4% result. This is not autonomous learning.
