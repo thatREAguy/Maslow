@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.125 — 2026-12-06
+
+`paired` is implemented and has not been run on the training machine. No margin is added. The slot loss, the locked file, 200 steps, one block, and the 32-byte window stay. Seed 0 is the current lesson for both arms. Later seeds keep each positive next to its negative only in the paired arm. A new eight-row suite is the gate. Nothing is installed unless the decoded trace survives restart and contradiction and the service path matches it. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.124 — 2026-12-06
 
 `factor` ran on the training machine. Yield was the outcome margin alone: regression 5 of 8 and 5 of 8, fresh mean 3 of 8, fresh sum 4 of 8. Joint was both margins: regression 6 of 8 and 6 of 8, fresh mean 3 of 8, fresh sum 4 of 8. `kelp` stayed on `green`. `puck` stayed on `not` in the outcome slot. Nothing was admitted. The contradiction test was not reached. The service file was not installed. The fresh score was not an install gate. No parameter was added. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.

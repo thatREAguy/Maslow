@@ -3509,6 +3509,20 @@ fn span_batch(rows: &[SpanRow], cursor: &mut usize) -> (Vec<String>, Vec<[(usize
     (sentences, spans, cues)
 }
 
+/// Counts the positive and negative rows the trainer would actually see.
+pub fn exposure_counts(rows: &[SpanRow], steps: u32) -> (usize, usize) {
+    let mut cursor = 0usize;
+    let mut positive = 0usize;
+    let mut negative = 0usize;
+    for _ in 0..steps {
+        let (sentences, _, _) = span_batch(rows, &mut cursor);
+        for sentence in sentences {
+            if sentence.contains(" is not ") { negative += 1; } else { positive += 1; }
+        }
+    }
+    (positive, negative)
+}
+
 /// Pointer spans only. The closed-class head is not trained, because these words are not its labels.
 pub fn train_balanced(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32, wide: bool) -> Result<SideNote> {
     if source == dest || rows.is_empty() {

@@ -47,6 +47,7 @@ pub mod link;
 pub mod assist;
 pub mod warm;
 pub mod balance;
+pub mod paired;
 pub mod bare;
 pub mod kept;
 pub mod form;

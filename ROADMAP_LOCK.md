@@ -73,6 +73,8 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `ablate` v0.10.123 ran on the training machine. Slot loss kept. Operation margin only. Regression 6 of 8 and 6 of 8. Fresh mean 5 of 8. Fresh sum 6 of 8. Fresh rows not stored. `kelp` operation stayed on `green`. `puck` outcome stayed on `not` while the operation was already on `not`. Contradiction not reached. Service file not installed. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.123.md`.
 
-`factor` v0.10.124 ran on the training machine. Yield, outcome margin only: regression 5 of 8 and 5 of 8, fresh mean 3 of 8, fresh sum 4 of 8. Joint, both margins: regression 6 of 8 and 6 of 8, fresh mean 3 of 8, fresh sum 4 of 8. `kelp` stayed on `green`. `puck` stayed on `not` in the outcome slot. Admitted 0. Contradiction not reached. Service file not installed. Fresh was not an install gate. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.124.md`.
+`factor` v0.10.124 ran on the training machine. Yield, outcome margin only: regression 5 of 8 and 5 of 8, fresh mean 3 of 8, fresh sum 4 of 8. Joint, both margins: regression 6 of 8 and 6 of 8, fresh mean 3 of 8 and fresh sum 4 of 8. `kelp` stayed on `green`. `puck` stayed on `not` in the outcome slot. Admitted 0. Contradiction not reached. Service file not installed. Fresh was not an install gate. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.124.md`.
+
+`paired`, v0.10.125, is not yet run. No margin is added. The slot loss stays. Seed 0 is the current lesson for both arms. Later seeds keep polarity pairs only in the paired arm. A new suite is the gate. See `SCOPE_v0.10.125.md`.
 
 
