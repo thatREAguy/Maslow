@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.129 — 2026-12-06
 
-`word` is implemented and has not been run on the training machine. The operation row is one score per word. The cue word has to beat every other word. No extra weight is put on `is`. No stop list is added. The parameter count stays 70,235. The original eight are the gate. The service file is copied only after a contradiction blocks all eight. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`word` ran on the training machine. The operation row is one score per word. Both decoders agreed. The original eight were 4 of 8 and 4 of 8. All four affirmative rows matched, including `kelp`. All four negative rows missed. `wren`, `vole`, and `moth` put the operation on `is`. `puck` put the operation on `not` and the outcome on `not`. The 64-sentence suite was 53 of 64 and 53 of 64. The sealed pairs were 17 of 32 and 17 of 32. Admitted 0. Contradiction not reached. Service file not installed. Step 4 stays open. The parameter count stays 70,235. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.128 — 2026-12-06
 

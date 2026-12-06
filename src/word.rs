@@ -4,7 +4,7 @@
 //! one contradiction blocks each, and that same file is the reader in service.
 
 use crate::budget::holdout;
-use crate::compiler::{exposure_counts, train_word, trained_sentences, write_untrained_local, LocalModel, SpanRow};
+use crate::compiler::{exposure_counts, train_word, trained_sentences, LocalModel};
 use crate::cross::wide;
 use crate::foundation::{structurally_parsed, BoundClaim, Session, LEADING_PARAMETERS, LEADING_READER};
 use crate::own::{blank, flip, lesson, same, HELD};
@@ -214,6 +214,7 @@ fn spawn(exe: &Path, root: &Path, command: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compiler::{write_untrained_local, SpanRow};
 
     #[test]
     fn the_operation_row_is_one_word_and_the_size_stays() {

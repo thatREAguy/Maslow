@@ -83,6 +83,6 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `budget` v0.10.128 ran on the training machine. Every 200-step score matched v0.10.127. More steps did not close the suites. Best wide reading at 800 steps: 57 of 64 and 55 of 64. That trajectory's holdout fell from 28 of 32 to 18 of 32, and its negative half fell from 12 of 16 to 2 of 16. Promotion stayed disabled. Service file not installed. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.128.md`.
 
-`word`, v0.10.129, is not yet run. The operation row is one score per word. The cue word has to beat every other word. No extra weight is put on `is`. The original eight are the gate. The service file is copied only after a contradiction blocks all eight. Step 4 stays open until that line prints. See `SCOPE_v0.10.129.md`.
+`word` v0.10.129 ran on the training machine. Operation row one score per word. Original eight 4 of 8 and 4 of 8. Affirmative 4 of 4, including `kelp`. Negative 0 of 4. `wren`, `vole`, and `moth` put the operation on `is`. `puck` put the operation on `not` and the outcome on `not`. Wide 53 of 64 and 53 of 64. Sealed 17 of 32 and 17 of 32. Admitted 0. Contradiction not reached. Service file not installed. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.129.md`.
 
 
