@@ -274,6 +274,10 @@ Please cite this repository if you use it. Metadata is in [CITATION.cff](CITATIO
 
 Feedback, issues, and [Discussions](https://github.com/thatREAguy/Maslow/discussions) are welcome. Pull requests are not being accepted yet; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Contributors
+
+Maslow was designed and trained by Elijah Godsil ([@thatREAguy](https://github.com/thatREAguy)). Grok Bot assisted with documentation and review; see [CONTRIBUTORS.md](CONTRIBUTORS.md).
+
 ## License
 
 Copyright 2026 Elijah Godsil. Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
