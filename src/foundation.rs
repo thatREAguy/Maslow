@@ -1049,6 +1049,19 @@ fn claim_of(line: &str) -> Option<Skeleton> {
     match words.as_slice() {
         [e, "is", "not", v, "at", c] if entity(e) && value(v) && context(c) => Some(skeleton(e, c, "is not", v)),
         [e, "is", v, "at", c] if entity(e) && value(v) && context(c) => Some(skeleton(e, c, "is", v)),
+        _ => open_copula(words.as_slice()),
+    }
+}
+
+/// A document line the closed lists do not name. The fields come from the line, not from a caller-supplied claim.
+fn open_copula(words: &[&str]) -> Option<Skeleton> {
+    let token = |word: &str| {
+        let closed = ["is", "not", "at", "what", "the", "a", "an", "and"];
+        word.len() >= 2 && word.bytes().all(|byte| byte.is_ascii_lowercase()) && !closed.contains(&word)
+    };
+    match words {
+        [e, "is", "not", v, "at", c] if token(e) && token(v) && token(c) && e != v && e != c => Some(skeleton(e, c, "is not", v)),
+        [e, "is", v, "at", c] if token(e) && token(v) && token(c) && e != v && v != c => Some(skeleton(e, c, "is", v)),
         _ => None,
     }
 }

@@ -321,6 +321,28 @@ fn route(session: &mut Session, case: &Case, reader: Option<&mut Reader>) -> Rou
     }
 }
 
+pub(crate) struct LiveTurn {
+    pub route: &'static str,
+    pub decision: String,
+    pub surface: String,
+    pub fields: String,
+    pub forwards: u64,
+    pub parameters: usize,
+}
+
+/// Structure first. A miss opens the seated reader once, then releases it.
+pub(crate) fn live_sentence(session: &mut Session, path: &Path, mode: ServeMode, sentence: &'static str) -> Result<LiveTurn> {
+    let mut reader = Reader::new(path.to_path_buf(), mode);
+    let case = Case { kind: Kind::Unknown, input: sentence, route: "neural", decision: "withheld", surface: "", conflict: "", fields: "", keep: false };
+    let got = route(session, &case, Some(&mut reader));
+    let parameters = reader.parameters;
+    reader.release();
+    if reader.gate.active_language_parameters() != 0 {
+        anyhow::bail!("the reader was still loaded");
+    }
+    Ok(LiveTurn { route: got.route, decision: got.decision, surface: got.surface, fields: got.fields, forwards: got.forwards, parameters })
+}
+
 fn score(cases: &[Case], routed: &[Routed], activations: usize, forwards: u64, parameters: usize) -> Result<String> {
     if cases.len() != 100 || routed.len() != 100 {
         anyhow::bail!("expected 100 inputs");

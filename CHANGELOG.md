@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.132 — 2026-12-06
+
+`walk` is built and has not been run. It does not train. It loads the diverse seed-0 file and reads one new sentence, `quoll is gray at voel`, through the live route. Witness lines are parsed from document bytes. A decoded tuple is not passed in as a claim. The reload is a second process and does not open the reader. `route` is a separate command. Its paraphrase line is not the spread score. Step 4 stays open. The four frozen rows stay failed. The parameter count stays 70,235. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.131 — 2026-12-06
 
 `spread` ran on the training machine. The slot loss and the byte decoder stayed. The existing lesson, 14 entities and 6 contexts, read the new sealed pairs as 39/64 and 40/64, 47/64 and 48/64, and 44/64 and 44/64. Pairs were 11, 15/16, and 14/13 of 32. False affirmations were 1 of 32. Operation `not` was 31 of 32. The diverse lesson, 84 entities and 42 contexts, read 64 of 64 and 64 of 64 on all three seeds, with 32 of 32 pairs and no abstention. The original eight, which were not the gate, were 8 of 8 and 8 of 8 on that lesson. Thirty-two affirmative readings were admitted. The negative reading was not stored. One contradiction blocked each of the 32. Forwards were 0. The diverse seed-0 file was installed as `maslow_v01119_own.safetensors`. `seated` opens it ahead of the 122,011-parameter route file. The locked checkpoint was not overwritten. The four frozen step-4 rows stay failed. The parameter count stays 70,235. This is not a 99.4% result. This is not autonomous learning.

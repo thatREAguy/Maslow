@@ -412,6 +412,10 @@ fn older_words() -> BTreeSet<&'static str> {
     words
 }
 
+pub(crate) fn uses_content(word: &str) -> bool {
+    ENTITIES.contains(&word) || PLACES.contains(&word) || SEAL_ENTITIES.contains(&word) || SEAL_PLACES.contains(&word)
+}
+
 fn role_words(rows: &[SpanRow]) -> BTreeSet<&str> {
     let mut words = BTreeSet::new();
     for row in rows {
