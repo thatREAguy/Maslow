@@ -15,6 +15,7 @@ pub mod foundation;
 pub mod scarcity;
 pub mod session;
 pub mod scale;
+pub mod seat;
 pub mod diverse;
 pub mod hops;
 pub mod revise;

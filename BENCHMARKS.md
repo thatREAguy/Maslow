@@ -173,6 +173,7 @@ These are recorded in the repository as they are. They are part of the evidence.
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
 | Deployment targets (v0.10.1) | Not achieved | `SCOPE_v0.10.1.md` |
 | Published weights | Not published | `README.md`, `MODEL_CARD.md` |
+| `seat` (v0.10.110) | Implemented. The training machine has not pasted this run. One recall sample is 100 asks divided by 100. The line stays under 2,000 ns per ask. The locked file is not overwritten. | `SCOPE_v0.10.110.md` |
 | Planning specialist, Lawyer brain | Stubs | `MODEL_CARD.md` |
 
 ## Open tests

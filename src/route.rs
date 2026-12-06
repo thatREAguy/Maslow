@@ -11,6 +11,7 @@ use std::path::Path;
 
 const LEDGER: &str = "maslow_v0128_ledger.json";
 pub(crate) const PIPE_FILE: &str = "maslow_v01109_route.safetensors";
+pub(crate) const SEAT_FILE: &str = "maslow_v01110_route.safetensors";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -89,11 +90,11 @@ impl Reader {
 }
 
 pub fn run(dir: &Path) -> Result<()> {
-    let pipe = dir.join(PIPE_FILE);
-    let promoted = dir.join("maslow_v01108_route.safetensors");
-    let used_pipe = pipe.is_file();
-    let used_promoted = used_pipe || promoted.is_file();
-    let checkpoint = if used_pipe { pipe } else if promoted.is_file() { promoted } else { find_checkpoint(dir).ok_or_else(|| anyhow::anyhow!("no local checkpoint"))? };
+    let (checkpoint, used_promoted) = if let Some((path, _)) = seated(dir) {
+        (path, true)
+    } else {
+        (find_checkpoint(dir).ok_or_else(|| anyhow::anyhow!("no local checkpoint"))?, false)
+    };
     let root = dir.join("maslow_v0128_route");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root)?;
@@ -126,16 +127,11 @@ pub fn run(dir: &Path) -> Result<()> {
 }
 
 pub fn read(dir: &Path) -> Result<()> {
-    let promoted = dir.join(PIPE_FILE);
-    let older = dir.join("maslow_v01108_route.safetensors");
-    let path = if promoted.is_file() {
-        promoted
-    } else if older.is_file() {
-        older
+    let (path, pipeline) = if let Some(found) = seated(dir) {
+        found
     } else {
-        find_checkpoint(dir).ok_or_else(|| anyhow::anyhow!("no local checkpoint"))?
+        (find_checkpoint(dir).ok_or_else(|| anyhow::anyhow!("no local checkpoint"))?, false)
     };
-    let pipeline = path.file_name().and_then(|name| name.to_str()) == Some(PIPE_FILE);
     let cases = cases();
     let mut session = Session::blank();
     prepare(&mut session)?;
@@ -253,6 +249,16 @@ fn measure_scored(dir: &Path, path: &Path, pipeline: bool) -> Result<RouteMeasur
         parameters: reader.parameters,
         activations: reader.activations,
     })
+}
+
+fn seated(dir: &Path) -> Option<(std::path::PathBuf, bool)> {
+    for (name, pipeline) in [(SEAT_FILE, true), (PIPE_FILE, true), ("maslow_v01108_route.safetensors", false)] {
+        let path = dir.join(name);
+        if path.is_file() {
+            return Some((path, pipeline));
+        }
+    }
+    None
 }
 
 fn same_fields(got: &str, gold: &str) -> bool {
