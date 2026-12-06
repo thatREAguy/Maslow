@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.107 — 2026-12-06
 
-`fit` is implemented and has not been run on the training machine. It discards 200 asks and takes the median of 1,000. Its recall line is at most 2,500 ns. The v0.10.106 line stays under 2,000 ns. `route` opens one block or the long side file from the weight header. The locked file stays one block. A predicate ending in `-ness` or `-ish` is the stem. `witness` is not stripped. A word after `is`, `looks`, `turns`, or `appears` is the predicate. The v0.10.105 sentences are scored again. That is not a new held-out. The locked checkpoint is not written. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+`fit` ran on the training machine. The locked file was one block and 32 rows. The side file was two blocks, 64 rows, and 122,011 parameters. The warm median of 1,000 asks, after 200 discarded, was 1,900 ns. That is at most 2,500 ns, and it is also under 2,000 ns. The v0.10.106 median of 2,000 ns on 201 asks stays the measurement that did not hold. Structural forwards were 0 on 60 inputs. False consistent was 0. The side file was ahead on the raw pointer and the ledger pointer. The same 22 sentences scored 17 of 22. The second fact was 2 of 4. The reject row held. The inspected thirty stayed at 29 of 29. `turns pink` was `gorse|dusk|is|pink`. `pinkness` was not selected, so it was not stemmed. `witness` stayed `witness`. The checkpoint was not written. Nothing was promoted. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.106 — 2026-12-06
 
