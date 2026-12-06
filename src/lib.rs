@@ -18,6 +18,7 @@ pub mod scarcity;
 pub mod session;
 pub mod scale;
 pub mod seat;
+pub mod seal;
 pub mod service;
 pub mod diverse;
 pub mod hops;

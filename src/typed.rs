@@ -625,6 +625,17 @@ impl TypedTransformer {
         Ok(((nll + peaked)? + avoid)?)
     }
 
+    /// Same decoder scores. No token is removed at read time.
+    fn loss_close(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let nll = pointer_nll(&weights, spans)?;
+        let cue = pointer_cue(&weights, cues)?;
+        let margin = decoder_margin(&weights, sentences, spans, cues)?;
+        Ok(((nll + cue)? + margin.affine(4.0, 0.0)?)?)
+    }
+
     fn loss_operation_column(&self, sentences: &[&str], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?.detach();
@@ -2116,6 +2127,93 @@ fn pointer_swap_margin(weights: &Tensor, spans: &[[(usize, usize); 3]], margin: 
     Ok((hinge.sum_all()? / count)?)
 }
 
+const SUM_MARGIN: f64 = 0.08;
+const MEAN_MARGIN: f64 = 0.02;
+
+/// The operation cue has to win the same sum and mean word scores the decoder uses.
+/// The outcome span has to beat the operation span on those same scores.
+fn decoder_margin(weights: &Tensor, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+    let (batch, _, seq) = weights.dims3()?;
+    let operation = weights.narrow(1, 0, 1)?.squeeze(1)?;
+    let outcome = weights.narrow(1, 4, 1)?.squeeze(1)?;
+    let mut total = Tensor::zeros((), weights.dtype(), weights.device())?;
+    let mut count = 0.0f64;
+    for row in 0..batch {
+        let Some(sentence) = sentences.get(row) else { continue };
+        let cue = cues.get(row).and_then(|row| row.first()).copied().unwrap_or((0, 0));
+        if cue.1 <= cue.0 || cue.1 > seq {
+            continue;
+        }
+        let operation_row = operation.narrow(0, row, 1)?.squeeze(0)?;
+        let outcome_row = outcome.narrow(0, row, 1)?.squeeze(0)?;
+        for (start, end) in byte_words(sentence, seq) {
+            if (start, end) == cue {
+                continue;
+            }
+            total = (total + word_hinge(&operation_row, cue.0, cue.1, start, end)?)?;
+            count += 1.0;
+        }
+        let gold = spans.get(row).copied().unwrap_or([(0, 0); 3])[2];
+        if gold.1 > gold.0 && gold.1 <= seq && gold != cue {
+            total = (total + word_hinge(&outcome_row, gold.0, gold.1, cue.0, cue.1)?)?;
+            count += 1.0;
+        }
+        let overlap = operation_row.mul(&outcome_row)?.sum_all()?;
+        total = (total + overlap)?;
+        count += 1.0;
+    }
+    if count == 0.0 {
+        return Tensor::zeros((), weights.dtype(), weights.device());
+    }
+    Ok((total / count)?)
+}
+
+fn word_hinge(role: &Tensor, keep_start: usize, keep_end: usize, other_start: usize, other_end: usize) -> candle_core::Result<Tensor> {
+    let seq = role.dim(0)?;
+    let mut keep = vec![0.0f32; seq];
+    let mut other = vec![0.0f32; seq];
+    for col in keep_start..keep_end.min(seq) {
+        keep[col] = 1.0;
+    }
+    for col in other_start..other_end.min(seq) {
+        other[col] = 1.0;
+    }
+    let device = role.device();
+    let keep = Tensor::from_vec(keep, seq, device)?;
+    let other = Tensor::from_vec(other, seq, device)?;
+    let keep_sum = role.mul(&keep)?.sum_all()?;
+    let other_sum = role.mul(&other)?.sum_all()?;
+    let keep_mean = keep_sum.affine(1.0 / (keep_end - keep_start) as f64, 0.0)?;
+    let other_mean = other_sum.affine(1.0 / (other_end - other_start) as f64, 0.0)?;
+    let sum_hinge = (other_sum - keep_sum)?.affine(1.0, SUM_MARGIN)?.relu()?;
+    let mean_hinge = (other_mean - keep_mean)?.affine(1.0, MEAN_MARGIN)?.relu()?;
+    Ok((sum_hinge + mean_hinge)?)
+}
+
+fn byte_words(sentence: &str, seq: usize) -> Vec<(usize, usize)> {
+    let bytes = sentence.as_bytes();
+    let len = sentence.len().min(seq);
+    let mut spans = Vec::new();
+    let mut start = 0usize;
+    while start < len {
+        while start < len && bytes[start] == b' ' {
+            start += 1;
+        }
+        if start >= len {
+            break;
+        }
+        let mut end = start;
+        while end < len && bytes[end] != b' ' {
+            end += 1;
+        }
+        if end > start {
+            spans.push((start, end));
+        }
+        start = end;
+    }
+    spans
+}
+
 fn causal_mask(seq: usize, device: &Device) -> candle_core::Result<Tensor> {
     let mut mask = vec![0.0f32; seq * seq];
     for i in 0..seq {
@@ -3286,6 +3384,32 @@ pub fn train_slot(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> R
         let (owned, spans, cues) = span_batch(rows, &mut cursor);
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_slot(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// Same size as the locked reader. The margin uses the decoder's sum and mean scores.
+pub fn train_close(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rows.is_empty() || steps == 0 {
+        anyhow::bail!("the close lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the close reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, cues) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_close(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
         model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     drop(opt);

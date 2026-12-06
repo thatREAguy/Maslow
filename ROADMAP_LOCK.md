@@ -67,4 +67,6 @@ The four rows above stay failed. They are not rewritten by the next command.
 
 `fold` v0.10.121 ran on the training machine. Six matched rows were retained and then blocked by one contradiction each. `kelp` abstained and was not retained. `puck` put `not` in the outcome slot and was not retained. Mean full 6 of 8. Sum full 6 of 8. The route file was not changed. Path closed false. Not promoted. See `SCOPE_v0.10.121.md`.
 
+`seal`, v0.10.122, is not yet run. It does not rewrite that score. The operation cue has to win both decoder scores, and the outcome span has to beat the operation span. No token is masked. The file is installed only if both readings match all eight. See `SCOPE_v0.10.122.md`.
+
 
