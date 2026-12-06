@@ -81,6 +81,6 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `cross` v0.10.127 ran on the training machine. Seed 0 agreed. Slot 43 of 64 and 43 of 64. Even 55 of 64 and 54 of 64. Pairing raised the slot scores and lowered the even scores. The crossed cell was not the best cell. Highest sum 55 of 64. Admitted 0. Service file not installed. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.127.md`.
 
-`budget`, v0.10.128, is not yet run. Cells B and C continue to 400 and 800 steps on one trajectory. Promotion is disabled. A matched-pair holdout is sealed. See `SCOPE_v0.10.128.md`.
+`budget` v0.10.128 ran on the training machine. Every 200-step score matched v0.10.127. More steps did not close the suites. Best wide reading at 800 steps: 57 of 64 and 55 of 64. That trajectory's holdout fell from 28 of 32 to 18 of 32, and its negative half fell from 12 of 16 to 2 of 16. Promotion stayed disabled. Service file not installed. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.128.md`.
 
 

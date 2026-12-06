@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.128 — 2026-12-06
 
-`budget` is implemented and has not been run on the training machine. Cells B and C are trained from the locked file. One trajectory is saved at 200, 400, and 800 steps. The parameter count stays 70,235. No new loss term is added. The original eight, the 64-sentence suite, and 16 sealed polarity pairs are scored. Promotion is disabled. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`budget` ran on the training machine. Cells B and C were saved at 200, 400, and 800 steps. Every 200-step score on the 64-sentence suite matched v0.10.127. More steps did not close the suites. The best wide reading at 800 was 57 of 64 and 55 of 64. On that trajectory the sealed holdout fell from 28 of 32 to 18 of 32, and its negative half fell from 12 of 16 to 2 of 16. Nothing was installed. Promotion stayed disabled. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.127 — 2026-12-06
 
