@@ -98,6 +98,7 @@ pub mod fresh;
 pub mod gain;
 pub mod promote;
 pub mod fit;
+pub mod fold;
 pub mod live;
 pub mod meta;
 pub mod select;

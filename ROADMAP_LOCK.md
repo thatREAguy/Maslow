@@ -65,4 +65,6 @@ The four rows above stay failed. They are not rewritten by the next command.
 
 `slot` v0.10.120 ran on the training machine. Mean full 6 of 8. Sum full 6 of 8. Mean relation 7 of 8. `loam` and `gnat` matched. `kelp` abstained. `puck` still put `not` in the outcome slot. Documents were not applied. The route file was not changed. The v0.10.119 score stays. Path closed false. Not promoted. See `SCOPE_v0.10.120.md`.
 
+`fold`, v0.10.121, is not yet run. It retains a row only when both readings match. A miss is not retained. No outcome exclusion is added. The route file is not replaced unless all eight match. See `SCOPE_v0.10.121.md`.
+
 
