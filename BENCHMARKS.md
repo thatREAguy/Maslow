@@ -176,6 +176,7 @@ These are recorded in the repository as they are. They are part of the evidence.
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
 | Deployment targets (v0.10.1) | Not achieved | `SCOPE_v0.10.1.md` |
 | Published weights | Not published | `README.md`, `MODEL_CARD.md` |
+| `contract` (v0.10.114) | Implemented. Phase 3 of 3. The training machine has not pasted this run. The twenty route paraphrases on the locked 70,235-parameter file. The 122,011-parameter file is the control. INT4 is not this command. | `SCOPE_v0.10.114.md` |
 | Public wording (v0.10.111) | Documentation only. No new measurement. The route file is 20/20 on the clause and stem path. The closed-head score stays 1/20. The untouched count stays 16/22. | `SCOPE_v0.10.111.md` |
 | Planning specialist, Lawyer brain | Stubs | `MODEL_CARD.md` |
 

@@ -8,6 +8,7 @@ pub mod specialists;
 pub mod brains;
 pub mod structure;
 pub mod compiler;
+pub mod contract;
 pub mod acts;
 pub mod measure;
 pub mod acquire;
