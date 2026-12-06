@@ -52,6 +52,7 @@ pub mod even;
 pub mod cross;
 pub mod budget;
 pub mod word;
+pub mod grid;
 pub mod bare;
 pub mod kept;
 pub mod form;

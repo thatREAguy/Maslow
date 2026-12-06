@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.130 — 2026-12-06
+
+`grid` is implemented and has not been run on the training machine. The slot loss and the word loss are each read by the byte decoder and the word decoder. Three seeds share one lesson, one start, and 200 steps. The original eight are not the gate. The 64-sentence suite and the sealed pairs are. A shared operation score is not counted as two polarity readings. Nothing is installed until every seed of one arm passes and the contradiction runs. The parameter count stays 70,235. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.129 — 2026-12-06
 
 `word` ran on the training machine. The operation row is one score per word. Both decoders agreed. The original eight were 4 of 8 and 4 of 8. All four affirmative rows matched, including `kelp`. All four negative rows missed. `wren`, `vole`, and `moth` put the operation on `is`. `puck` put the operation on `not` and the outcome on `not`. The 64-sentence suite was 53 of 64 and 53 of 64. The sealed pairs were 17 of 32 and 17 of 32. Admitted 0. Contradiction not reached. Service file not installed. Step 4 stays open. The parameter count stays 70,235. This is not a 99.4% result. This is not autonomous learning.
