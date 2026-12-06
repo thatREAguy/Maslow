@@ -173,7 +173,8 @@ These are recorded in the repository as they are. They are part of the evidence.
 | v0.10.53 `oppose` | Implemented. The training machine has not pasted this run. | `SCOPE_v0.10.53.md` |
 | v0.10.60 `balance` | Implemented. The training machine has not pasted this run. | `SCOPE_v0.10.60.md` |
 | `capacity` (v0.10.31) | Opens only as a report. A larger model is not constructed. | `SCOPE_v0.10.31.md` |
-| Step 4: unify neural acquisition and structural retention | Not completed. Phase 1 closed false at 0/8. Phase 2 closed false: mean relation 2/8, below always-`is` at 4/8. Negation 0/4. | `ROADMAP_LOCK.md`, v0.10.70, v0.10.71, `SCOPE_v0.10.115.md`, `SCOPE_v0.10.116.md` |
+| Step 4: unify neural acquisition and structural retention | Not completed. Phase 1 closed false at 0/8. Phase 2 closed false: mean relation 2/8, below always-`is` at 4/8. Phase 3 is `kept` and has not been run. A miss is not admitted. | `ROADMAP_LOCK.md`, v0.10.70, v0.10.71, `SCOPE_v0.10.115.md`, `SCOPE_v0.10.117.md` |
+| `kept` (v0.10.117) | Implemented. Step 4, phase 3 of 4. The training machine has not pasted this run. Both own readings must match before two documents can retain the row. A miss is not admitted. | `SCOPE_v0.10.117.md` |
 | Scale from 10 to 100 to 1,000 to 10,000 cumulative learning, and INT4 | Later; not the current target | `ROADMAP_LOCK.md` |
 | Scale the join past 10,000 facts | Pending | `SCOPE_v0.10.32.md` |
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |

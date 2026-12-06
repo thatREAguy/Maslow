@@ -45,6 +45,7 @@ pub mod assist;
 pub mod warm;
 pub mod balance;
 pub mod bare;
+pub mod kept;
 pub mod form;
 pub mod lookup;
 pub mod guard;
