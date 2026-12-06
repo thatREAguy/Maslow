@@ -636,6 +636,21 @@ impl TypedTransformer {
         Ok(((nll + cue)? + margin.affine(4.0, 0.0)?)?)
     }
 
+    /// Every slot term, plus the operation margin alone. The outcome margin is absent.
+    fn loss_ablate(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let nll = pointer_nll(&weights, spans)?;
+        let cue = pointer_cue(&weights, cues)?;
+        let not_word = pointer_cue_word(&weights, cues, sentences, "not")?;
+        let avoid = role_on_word(&weights, sentences, 4, "not")?;
+        let peaked = (cue.affine(8.0, 0.0)? + not_word.affine(4.0, 0.0)?)?;
+        let slot = ((nll + peaked)? + avoid)?;
+        let operation = operation_margin(&weights, sentences, cues)?;
+        Ok((slot + operation)?)
+    }
+
     fn loss_operation_column(&self, sentences: &[&str], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?.detach();
@@ -2168,6 +2183,33 @@ fn decoder_margin(weights: &Tensor, sentences: &[&str], spans: &[[(usize, usize)
     Ok((total / count)?)
 }
 
+/// Operation cue only. The outcome row is not in this term.
+fn operation_margin(weights: &Tensor, sentences: &[&str], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+    let (batch, _, seq) = weights.dims3()?;
+    let operation = weights.narrow(1, 0, 1)?.squeeze(1)?;
+    let mut total = Tensor::zeros((), weights.dtype(), weights.device())?;
+    let mut count = 0.0f64;
+    for row in 0..batch {
+        let Some(sentence) = sentences.get(row) else { continue };
+        let cue = cues.get(row).and_then(|row| row.first()).copied().unwrap_or((0, 0));
+        if cue.1 <= cue.0 || cue.1 > seq {
+            continue;
+        }
+        let operation_row = operation.narrow(0, row, 1)?.squeeze(0)?;
+        for (start, end) in byte_words(sentence, seq) {
+            if (start, end) == cue {
+                continue;
+            }
+            total = (total + word_hinge(&operation_row, cue.0, cue.1, start, end)?)?;
+            count += 1.0;
+        }
+    }
+    if count == 0.0 {
+        return Tensor::zeros((), weights.dtype(), weights.device());
+    }
+    Ok((total / count)?)
+}
+
 fn word_hinge(role: &Tensor, keep_start: usize, keep_end: usize, other_start: usize, other_end: usize) -> candle_core::Result<Tensor> {
     let seq = role.dim(0)?;
     let mut keep = vec![0.0f32; seq];
@@ -2378,6 +2420,11 @@ impl LocalModel {
         self.model.point_split(sentence).map_err(|error| anyhow::anyhow!("{error}"))
     }
 
+    /// Winner and runner-up scores, then the decoded fields from those winners.
+    pub fn point_order(&self, sentence: &str) -> Result<OrderedRead> {
+        self.model.point_order(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
     /// One forward. Each word is one position. The locked weights are not written.
     pub fn point_anchored(&self, sentence: &str) -> Result<FieldPoint> {
         self.model.point_anchored(sentence).map_err(|error| anyhow::anyhow!("{error}"))
@@ -2496,6 +2543,22 @@ pub struct FieldPoint {
     pub operation: String,
 }
 
+pub struct SpanScore {
+    pub winner: String,
+    pub winner_score: f32,
+    pub runner: String,
+    pub runner_score: f32,
+}
+
+pub struct OrderedRead {
+    pub sum: FieldPoint,
+    pub mean: FieldPoint,
+    pub operation_sum: SpanScore,
+    pub operation_mean: SpanScore,
+    pub outcome_sum: SpanScore,
+    pub outcome_mean: SpanScore,
+}
+
 pub struct BoundRead {
     pub entity: String,
     pub entity_mass: f32,
@@ -2552,6 +2615,32 @@ impl TypedTransformer {
             FieldPoint { entity: word(1), context: word(3), relation, outcome: word(4), operation }
         };
         Ok((pack(false), pack(true)))
+    }
+
+    /// Ranks are taken before the relation word is decoded from the winning operation span.
+    fn point_order(&self, sentence: &str) -> candle_core::Result<OrderedRead> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1.squeeze(0)?.to_vec2::<f32>()?;
+        let len = lengths[0];
+        let row = |index: usize| weights.get(index).map(Vec::as_slice).unwrap_or(&[]);
+        let operation_sum = ranked_spans(sentence, row(0), len, false);
+        let operation_mean = ranked_spans(sentence, row(0), len, true);
+        let outcome_sum = ranked_spans(sentence, row(4), len, false);
+        let outcome_mean = ranked_spans(sentence, row(4), len, true);
+        let pack = |average: bool, operation: &str| {
+            let word = |index: usize| top_word_scored(sentence, row(index), len, average).0;
+            let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
+            FieldPoint { entity: word(1), context: word(3), relation, outcome: word(4), operation: operation.to_string() }
+        };
+        Ok(OrderedRead {
+            sum: pack(false, &operation_sum.winner),
+            mean: pack(true, &operation_mean.winner),
+            operation_sum,
+            operation_mean,
+            outcome_sum,
+            outcome_mean,
+        })
     }
 }
 
@@ -3243,6 +3332,42 @@ fn top_word_scored(sentence: &str, weights: &[f32], len: usize, average: bool) -
     }
 }
 
+fn ranked_spans(sentence: &str, weights: &[f32], len: usize, average: bool) -> SpanScore {
+    let mut best = (String::new(), f32::NEG_INFINITY);
+    let mut second = (String::new(), f32::NEG_INFINITY);
+    let bytes = sentence.as_bytes();
+    let mut start = 0usize;
+    while start < len {
+        while start < len && bytes[start] == b' ' {
+            start += 1;
+        }
+        if start >= len {
+            break;
+        }
+        let mut end = start;
+        while end < len && bytes[end] != b' ' {
+            end += 1;
+        }
+        let mass = weights.get(start..end).unwrap_or(&[]).iter().sum::<f32>();
+        let score = if average && end > start { mass / (end - start) as f32 } else { mass };
+        let word = sentence[start..end].to_string();
+        if score > best.1 {
+            second = best;
+            best = (word, score);
+        } else if score > second.1 {
+            second = (word, score);
+        }
+        start = end;
+    }
+    if best.0.is_empty() {
+        best = (String::new(), 0.0);
+    }
+    if second.0.is_empty() {
+        second.1 = 0.0;
+    }
+    SpanScore { winner: best.0, winner_score: best.1, runner: second.0, runner_score: second.1 }
+}
+
 pub struct SideNote {
     pub parameters: usize,
     pub steps: u32,
@@ -3410,6 +3535,32 @@ pub fn train_close(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> 
         let (owned, spans, cues) = span_batch(rows, &mut cursor);
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_close(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// Slot loss plus the operation margin. The outcome margin is not trained. The size stays 70,235.
+pub fn train_ablate(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rows.is_empty() || steps == 0 {
+        anyhow::bail!("the ablation lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the ablation reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, cues) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_ablate(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
         model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     drop(opt);

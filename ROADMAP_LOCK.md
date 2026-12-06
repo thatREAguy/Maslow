@@ -69,4 +69,8 @@ The four rows above stay failed. They are not rewritten by the next command.
 
 `seal` v0.10.122 ran on the training machine. Mean full 5 of 8. Sum full 5 of 8. Mean relation 6 of 8. Negation 3 of 4. `kelp` still abstained. `puck` still put `not` in the outcome slot. `loam` abstained on the sum. `wren` dropped `not` on the mean. Documents were not applied. The route file was not changed. The v0.10.121 score stays. Path closed false. Not promoted. See `SCOPE_v0.10.122.md`.
 
+Step 4 stays open. Structural retention was demonstrated on six rows. The parameter count stays 70,235. A larger model is not the next measurement.
+
+`ablate`, v0.10.123, is not yet run. The slot loss stays. Only the operation margin is added. The original eight stay the regression suite. A second suite is scored and not stored. The service file is copied only after the contradiction test. See `SCOPE_v0.10.123.md`.
+
 

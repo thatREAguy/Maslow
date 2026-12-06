@@ -179,7 +179,8 @@ These are recorded in the repository as they are. They are part of the evidence.
 | v0.10.53 `oppose` | Implemented. The training machine has not pasted this run. | `SCOPE_v0.10.53.md` |
 | v0.10.60 `balance` | Implemented. The training machine has not pasted this run. | `SCOPE_v0.10.60.md` |
 | `capacity` (v0.10.31) | Opens only as a report. A larger model is not constructed. | `SCOPE_v0.10.31.md` |
-| Step 4: unify neural acquisition and structural retention | Not completed. Phase 1 closed false at 0/8. Phase 2 closed false: mean relation 2/8, below always-`is` at 4/8. Phase 3 closed false: matched 0/8, admitted 0. Phase 4 closed false: the route file and the locked reader are not the same file. | `ROADMAP_LOCK.md`, v0.10.70, v0.10.71, `SCOPE_v0.10.115.md`, `SCOPE_v0.10.118.md` |
+| Step 4: unify neural acquisition and structural retention | Not completed. Structural retention was demonstrated on 6 rows. Phase 1 closed false at 0/8. The parameter count stays 70,235. A larger model is not the next measurement. | `ROADMAP_LOCK.md`, v0.10.70, v0.10.71, `SCOPE_v0.10.115.md`, `SCOPE_v0.10.121.md` |
+| `ablate` (v0.10.123) | Implemented. Not yet run. Slot loss kept. Operation margin only. Outcome margin absent. Original eight are the regression suite. A second suite is scored and not stored. The service file is copied only after the contradiction test. | `SCOPE_v0.10.123.md` |
 | Scale from 10 to 100 to 1,000 to 10,000 cumulative learning, and INT4 | Later; not the current target | `ROADMAP_LOCK.md` |
 | Scale the join past 10,000 facts | Pending | `SCOPE_v0.10.32.md` |
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |

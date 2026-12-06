@@ -41,7 +41,15 @@ pub fn run(dir: &Path) -> Result<()> {
     {
         bail!("seal read did not hold")
     }
+    let reload = spawn(&exe, &root, "seal-reload")?;
+    println!("{reload}");
+    if !reload.contains("Checkpoint loaded: false. Forwards 0.") || !reload.contains("PASS: the seal reload held.") {
+        bail!("seal reload did not hold")
+    }
     if read.contains("path closed true.") {
+        if !reload.contains("contradiction blocked 8.") {
+            bail!("the contradiction test did not pass");
+        }
         let from = root.join(OWN_FILE);
         if !from.is_file() { bail!("the closed reader was not written") }
         std::fs::copy(&from, dir.join(OWN_FILE))?;
@@ -52,11 +60,6 @@ pub fn run(dir: &Path) -> Result<()> {
     } else {
         if !already && dir.join(OWN_FILE).is_file() { let _ = std::fs::remove_file(dir.join(OWN_FILE)); }
         println!("route file unchanged true.");
-    }
-    let reload = spawn(&exe, &root, "seal-reload")?;
-    println!("{reload}");
-    if !reload.contains("Checkpoint loaded: false. Forwards 0.") || !reload.contains("PASS: the seal reload held.") {
-        bail!("seal reload did not hold")
     }
     println!("PASS: the seal protocol held. Six retained rows are not eight.");
     println!("This is not a 99.4% result.");
