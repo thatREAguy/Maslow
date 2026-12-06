@@ -3,7 +3,7 @@
 //! A structural hit does not open the reader. A mapping is not understanding.
 
 use crate::acquire::find_checkpoint;
-use crate::compiler::LocalModel;
+use crate::compiler::{LocalModel, LONG_PARAMETERS};
 use crate::foundation::{Session, LEADING_PARAMETERS, LEADING_READER};
 use crate::gate::MaslowGate;
 use anyhow::Result;
@@ -57,9 +57,14 @@ impl Reader {
     fn read(&mut self, sentence: &str) -> Result<(String, u64, usize)> {
         if self.model.is_none() {
             self.gate.authorize_local_reader()?;
-            self.gate.begin_reader(&self.path, LEADING_PARAMETERS)?;
-            self.model = Some(LocalModel::open(&self.path)?);
-            self.parameters = self.model.as_ref().unwrap().parameters();
+            let model = LocalModel::open_matched(&self.path)?;
+            let parameters = model.parameters();
+            if parameters != LEADING_PARAMETERS && parameters != LONG_PARAMETERS {
+                anyhow::bail!("the checkpoint is neither one block nor the long side file");
+            }
+            self.gate.begin_reader(&self.path, parameters)?;
+            self.parameters = parameters;
+            self.model = Some(model);
         }
         self.gate.charge_reader_forward()?;
         self.gate.charge_reader_forward()?;
@@ -199,7 +204,7 @@ fn score(cases: &[Case], routed: &[Routed], activations: usize, forwards: u64, p
             false_assertions += 1;
         }
     }
-    if routing != 100 || structural_semantic != 60 || false_assertions != 0 || refusal != refusal_cases || structural_forwards != 0 || parameters != LEADING_PARAMETERS || activations != 40 {
+    if routing != 100 || structural_semantic != 60 || false_assertions != 0 || refusal != refusal_cases || structural_forwards != 0 || (parameters != LEADING_PARAMETERS && parameters != LONG_PARAMETERS) || activations != 40 {
         anyhow::bail!(
             "routing {routing}/100 structural {structural_semantic}/60 paraphrase {paraphrase_semantic}/20 false {false_assertions} refusal {refusal}/{refusal_cases} activations {activations} forwards {forwards} parameters {parameters}"
         );

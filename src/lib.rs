@@ -86,6 +86,7 @@ pub mod hold;
 pub mod stem;
 pub mod fresh;
 pub mod promote;
+pub mod fit;
 pub mod meta;
 pub mod select;
 pub mod bridge;

@@ -49,6 +49,8 @@ pub use typed::run_questions;
 pub use typed::run_shift;
 pub use typed::read_local_checkpoint;
 pub use typed::write_untrained_local;
+pub use typed::write_untrained_long;
+pub use typed::checkpoint_layout;
 pub use typed::LocalModel;
 pub use typed::LocalReading;
 pub use typed::field_confidence;

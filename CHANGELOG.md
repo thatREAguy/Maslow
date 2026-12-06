@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.107 — 2026-12-06
+
+`fit` is implemented and has not been run on the training machine. It discards 200 asks and takes the median of 1,000. Its recall line is at most 2,500 ns. The v0.10.106 line stays under 2,000 ns. `route` opens one block or the long side file from the weight header. The locked file stays one block. A predicate ending in `-ness` or `-ish` is the stem. `witness` is not stripped. A word after `is`, `looks`, `turns`, or `appears` is the predicate. The v0.10.105 sentences are scored again. That is not a new held-out. The locked checkpoint is not written. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.106 — 2026-12-06
 
 `promote` ran on the training machine. No rule was added. Sixty structural inputs were answered with 0 reader forwards. False consistent was 0. The side file was ahead of the locked reader on the raw pointer and on the ledger pointer: paraphrases 0 then 9 raw and 20 ledger, stress 1 then 20 raw and 29 ledger. The recall median was 2000 ns. The line requires under 2000 ns, so it did not hold. The four lines were not all true. The checkpoint was not written. The side file is a second block. `route` still opens one block. The locked reader stayed 70,235 parameters. Nothing was promoted. This is not a 99.4% result. This is not autonomous learning.

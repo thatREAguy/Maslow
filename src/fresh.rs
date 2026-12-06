@@ -19,16 +19,16 @@ const PHASE2_RATE: f64 = 0.3;
 const SIDE: &str = "maslow_v01105_side.safetensors";
 const MEMORY: &str = "maslow_v01105.json";
 
-struct Row {
-    input: &'static str,
-    fields: &'static str,
-    second: &'static str,
-    kind: &'static str,
-    bucket: &'static str,
-    forbid: &'static [&'static str],
+pub(crate) struct Row {
+    pub(crate) input: &'static str,
+    pub(crate) fields: &'static str,
+    pub(crate) second: &'static str,
+    pub(crate) kind: &'static str,
+    pub(crate) bucket: &'static str,
+    pub(crate) forbid: &'static [&'static str],
 }
 
-const FRESH: &[Row] = &[
+pub(crate) const FRESH: &[Row] = &[
     Row { input: "birch is pink", fields: "birch||is|pink", second: "", kind: "exact", bucket: "copula", forbid: &[] },
     Row { input: "the flax looks tan by day", fields: "flax|day|is|tan", second: "", kind: "exact", bucket: "copula", forbid: &[] },
     Row { input: "loam is not white during the day", fields: "loam|day|is not|white", second: "", kind: "exact", bucket: "copula", forbid: &[] },

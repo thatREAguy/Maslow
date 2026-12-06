@@ -2165,6 +2165,20 @@ impl LocalModel {
         Ok(Self { model })
     }
 
+    /// Opens the file that the weights describe. A one-block file stays the locked reader.
+    /// A second block with a 64-row position table is the long side file.
+    /// A second block with a shorter table is the deep side file.
+    pub fn open_matched(path: &Path) -> Result<Self> {
+        let (blocks, window) = checkpoint_layout(path)?;
+        if blocks == 2 && window == OPEN_WINDOW {
+            return Self::open_long(path);
+        }
+        if blocks == 2 {
+            return Self::open_deep(path);
+        }
+        Self::open(path)
+    }
+
     pub fn open_deep(path: &Path) -> Result<Self> {
         let mut model = TypedTransformer::with_deep(&Device::Cpu)?;
         model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
@@ -2272,6 +2286,42 @@ pub fn write_untrained_local(path: &Path) -> Result<usize> {
     let parameters = model.parameter_count();
     model.save_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
     Ok(parameters)
+}
+
+pub fn write_untrained_long(path: &Path) -> Result<usize> {
+    let model = TypedTransformer::with_long(&Device::Cpu)?;
+    let parameters = model.parameter_count();
+    model.save_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(parameters)
+}
+
+/// Reads the weight header. It does not load a model.
+/// The second block is the `b2q` tensor. The window is the first `pos_emb` dimension.
+pub fn checkpoint_layout(path: &Path) -> Result<(usize, usize)> {
+    let mut file = std::fs::File::open(path)?;
+    let mut size = [0u8; 8];
+    std::io::Read::read_exact(&mut file, &mut size)?;
+    let header_len = u64::from_le_bytes(size) as usize;
+    if header_len == 0 || header_len > 8_000_000 {
+        anyhow::bail!("the checkpoint header is not a weight file");
+    }
+    let mut header = vec![0u8; header_len];
+    std::io::Read::read_exact(&mut file, &mut header)?;
+    let text = String::from_utf8(header).map_err(|_| anyhow::anyhow!("the checkpoint header is not text"))?;
+    let blocks = if text.contains("b2q") { 2 } else { 1 };
+    let window = position_rows(&text).ok_or_else(|| anyhow::anyhow!("the position table was not in the header"))?;
+    Ok((blocks, window))
+}
+
+fn position_rows(header: &str) -> Option<usize> {
+    let at = header.find("pos_emb")?;
+    let rest = &header[at..];
+    let shape_at = rest.find("\"shape\"")?;
+    let rest = &rest[shape_at..];
+    let open = rest.find('[')?;
+    let close = rest.find(']')?;
+    let first = rest[open + 1..close].split(',').next()?.trim();
+    first.parse().ok()
 }
 
 pub struct Drill {
