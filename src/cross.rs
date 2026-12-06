@@ -47,7 +47,13 @@ const CELLS: [Cell; 4] = [
     Cell { label: 'D', loss: "even", paired: true, order: "paired" },
 ];
 
-struct Row { sentence: String, entity: &'static str, context: &'static str, relation: &'static str, outcome: &'static str }
+pub(crate) struct Row {
+    pub(crate) sentence: String,
+    pub(crate) entity: &'static str,
+    pub(crate) context: &'static str,
+    pub(crate) relation: &'static str,
+    pub(crate) outcome: &'static str,
+}
 
 pub fn run(dir: &Path) -> Result<()> {
     let Some(checkpoint) = crate::acquire::find_checkpoint(dir) else { bail!("no local checkpoint") };
@@ -278,7 +284,7 @@ fn retain_decoded(session: &mut Session, sentence: &str, point: &FieldPoint) -> 
     Ok(())
 }
 
-fn wide() -> Vec<Row> {
+pub(crate) fn wide() -> Vec<Row> {
     let mut rows = Vec::with_capacity(WIDE);
     for index in 0..WIDE {
         let entity = ENTITIES[index];

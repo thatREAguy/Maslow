@@ -3626,6 +3626,44 @@ pub fn train_even(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> R
     Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
 }
 
+/// One trajectory. The optimizer is not reset at a mark.
+pub fn train_curve(source: &Path, dest_dir: &Path, stem: &str, rows: &[SpanRow], marks: &[u32], even: bool) -> Result<SideNote> {
+    if rows.is_empty() || marks.is_empty() || stem.is_empty() {
+        anyhow::bail!("the curve needs a lesson and a mark");
+    }
+    if marks.windows(2).any(|pair| pair[0] == 0 || pair[0] >= pair[1]) || marks[0] == 0 {
+        anyhow::bail!("the marks are not increasing");
+    }
+    let steps = *marks.last().expect("a mark");
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the curve reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for seen in 1..=steps {
+        let (owned, spans, cues) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = if even {
+            model.loss_even(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?
+        } else {
+            model.loss_slot(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?
+        };
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+        if marks.contains(&seen) {
+            let dest = dest_dir.join(format!("{stem}_{seen}.safetensors"));
+            if dest == source { anyhow::bail!("the curve would write the locked file"); }
+            model.save_weights(&dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+        }
+    }
+    drop(opt);
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
 /// Same size as the locked reader. The margin uses the decoder's sum and mean scores.
 pub fn train_close(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
     if source == dest || rows.is_empty() || steps == 0 {
