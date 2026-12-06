@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.114 — 2026-12-06
 
-`contract` is phase 3 and has not been run on the training machine. It scores the twenty route paraphrases on the locked 70,235-parameter file with the clause and stem path. The 122,011-parameter file is only the control. No frame is added. Nothing is stored. INT4 is not this command. The locked checkpoint is not overwritten. This is not a 99.4% result. This is not autonomous learning.
+`contract` ran on the training machine. The locked file scored 15 of 20 on the twenty route paraphrases. The side file scored 20 of 20. Three of the five misses are `daylight` cut by the 32-byte window. Two are role abstentions. Nothing was stored. Nothing was promoted. The locked checkpoint was not written. INT4 was not run. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.113 — 2026-12-06
 

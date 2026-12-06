@@ -144,6 +144,7 @@ The 29/29 uses programmed frames written while that suite was being read: a colo
 | Route file written, clause and stem path | 20/20. Recall median 1,909 ns per ask, from 100 samples of 100 asks. Under 2,000 ns. Structural forwards 0. False assertions 0. Consistent paraphrases 0. The training machine wrote `maslow_v01110_route.safetensors`. The locked file was not written. `maslow route` opens the new file. This is not the closed-head 1/20. The bytes are not in the repository. | v0.10.110 `seat`, `SCOPE_v0.10.110.md` | Training machine. Specification not recorded. |
 | New nouns inside existing frames | 20/20 exact. Second fact 2/2. Reject held. Nothing stored. Not promoted. The damp fragment was emitted and not scored. The earlier untouched count stays 16/22. This is not a construction the path did not already handle. | v0.10.112 `gain`, `SCOPE_v0.10.112.md` | Training machine, 2,010,808 µs, 80 steps. Specification not recorded. |
 | One fact, two documents | Emitted `chert is gray`. One witness was not enough. A copy did not count. Two documents made it `consistent`. Reload kept it. One contradiction blocked it. Other `gain` rows admitted 0. Not promoted. This is one fact, not the route 20/20. | v0.10.113 `persist`, `SCOPE_v0.10.113.md` | Training machine. Specification not recorded. |
+| Locked file, same twenty paraphrases | 15/20. The side file scored 20/20. Three misses are `daylight` cut to `daylig`, `dayligh`, and `dayli`. Two abstained, one on context and one on entity. The second block was not separated from the 64-byte window. Nothing stored. Not promoted. INT4 was not run. | v0.10.114 `contract`, `SCOPE_v0.10.114.md` | Training machine. Specification not recorded. |
 
 ## Failures and negative results
 
@@ -176,7 +177,6 @@ These are recorded in the repository as they are. They are part of the evidence.
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
 | Deployment targets (v0.10.1) | Not achieved | `SCOPE_v0.10.1.md` |
 | Published weights | Not published | `README.md`, `MODEL_CARD.md` |
-| `contract` (v0.10.114) | Implemented. Phase 3 of 3. The training machine has not pasted this run. The twenty route paraphrases on the locked 70,235-parameter file. The 122,011-parameter file is the control. INT4 is not this command. | `SCOPE_v0.10.114.md` |
 | Public wording (v0.10.111) | Documentation only. No new measurement. The route file is 20/20 on the clause and stem path. The closed-head score stays 1/20. The untouched count stays 16/22. | `SCOPE_v0.10.111.md` |
 | Planning specialist, Lawyer brain | Stubs | `MODEL_CARD.md` |
 
