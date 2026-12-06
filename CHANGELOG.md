@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.103 — 2026-12-06
 
-`hold` is implemented and has not been run on the training machine. `lemma` is unchanged. Twenty-one sentences and one reject sentence are not in the stress suite, the twenty paraphrases, or the phase-2 lesson. No rule is added. The inspected thirty are a control, not the measurement. The side file stays 122,011 parameters. The locked reader stays 70,235 parameters. The promotion gate is not this command. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+`hold` ran on the training machine. The side training took 80 steps and 1944511 us. No rule was added. The inspected thirty stayed at 29 of 29, and the nine copulas in that thirty stayed exact. The original twenty stayed at a ledger pointer of 20 of 20. The new sentences scored 15 of 21. The second fact was 1 of 3. The reject row held. Nine of ten copulas matched, including `red`, `brown`, `pale`, and `dawn`. `frost` was taken as the entity because it sits closer to `white` than `bark` does. `redness` and `brownish` stayed surface forms. `because` was read as the subordinate clause. `are` was read as the entity. No sentence was stored. The locked reader stayed 70,235 parameters and was not written. The side file is 122,011 parameters and is not in service. The promotion gate was not run. Nothing was promoted. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.102 — 2026-12-06
 

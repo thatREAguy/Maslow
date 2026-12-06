@@ -130,7 +130,11 @@ The locked reader is still v0.9.4.7. These rows are a 122,011-parameter side fil
 | Original twenty, ledger pointer, on that run | 20/20. The raw route score on those paraphrases remains 1/20. These are not the same measurement. | v0.10.102 | same |
 | Locked reader parameters on that run | 70,235, not written. Side file 122,011, not in service. | v0.10.102 | same |
 
-The 29/29 uses programmed frames written while that suite was being read: a color word cannot be the entity, a color stem is the ledger word, and a one-clause relative does not keep an interior context. `though white by day` still does not emit its second fact. A held-out set that those frames did not see is `hold` in v0.10.103. It has not been run on the training machine.
+The 29/29 uses programmed frames written while that suite was being read: a color word cannot be the entity, a color stem is the ledger word, and a one-clause relative does not keep an interior context. `though white by day` still does not emit its second fact.
+
+| Result | Value | Lock | Run on |
+|---|---|---|---|
+| Held-out sentences, exact | 15/21. No rule was added. The inspected thirty stayed 29/29. The second fact was 1/3. The reject row held. `redness` and `brownish` stayed surface forms. `because` was read as the subordinate clause. `are` was read as the entity. | v0.10.103 `hold`, `SCOPE_v0.10.103.md` | Training machine, 1,944,511 µs, 80 steps. Specification not recorded. |
 
 ## Failures and negative results
 
@@ -163,7 +167,6 @@ These are recorded in the repository as they are. They are part of the evidence.
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
 | Deployment targets (v0.10.1) | Not achieved | `SCOPE_v0.10.1.md` |
 | Promotion gate | Not a command. A stem and a relative rewrite are frames. | `SCOPE_v0.10.99.md` |
-| `hold` (v0.10.103) | Implemented. The training machine has not pasted this run. The sentences were not in the stress suite. No rule is added. | `SCOPE_v0.10.103.md` |
 | Published weights | Not published | `README.md`, `MODEL_CARD.md` |
 | Planning specialist, Lawyer brain | Stubs | `MODEL_CARD.md` |
 
