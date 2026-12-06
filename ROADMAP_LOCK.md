@@ -79,6 +79,6 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `even` v0.10.126 ran on the training machine. Shared order. Slot control: new suite 4 of 8 and 4 of 8. Even loss: new suite 6 of 8 and 6 of 8. `coot` stayed on `green`. `dace` stayed on `white`. Original eight, not the gate, 8 of 8 and 8 of 8. `kelp` landed on `is`. `puck` landed on `black`. `buck` outcome moved to `at`. Context copied entity 0. Admitted 0. Service file not installed. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.126.md`.
 
-`cross`, v0.10.127, is not yet run. Slot and even are each trained in the existing order and the paired order, at seeds 0, 1, and 2. The suite has 64 sentences. An eight-sentence score is not the gate. One seed is not installed. See `SCOPE_v0.10.127.md`.
+`cross` v0.10.127 ran on the training machine. Seed 0 agreed. Slot 43 of 64 and 43 of 64. Even 55 of 64 and 54 of 64. Pairing raised the slot scores and lowered the even scores. The crossed cell was not the best cell. Highest sum 55 of 64. Admitted 0. Service file not installed. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.127.md`.
 
 

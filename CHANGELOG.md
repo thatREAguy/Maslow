@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.127 — 2026-12-06
 
-`cross` is implemented and has not been run on the training machine. Four cells share the locked file, 200 steps, and seeds 0, 1, and 2. The losses are the slot loss and the even loss. The orders are the existing order and the paired order. The suite has 64 sentences, 32 affirmative and 32 negative. An eight-sentence score is not the gate. A file is installed only if every seed of the crossed cell is exact. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`cross` ran on the training machine. Four cells, three seeds, 64 sentences. Seed 0 agreed: slot 43 of 64 and 43 of 64, even 55 of 64 and 54 of 64. On later seeds, pairing raised the slot scores and lowered the even scores. The crossed cell was not the best cell. The highest sum was 55 of 64. Nothing was admitted. The service file was not installed. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.126 — 2026-12-06
 
