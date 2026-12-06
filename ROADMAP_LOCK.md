@@ -61,6 +61,6 @@ The four rows above stay failed. They are not rewritten by the next command.
 
 ## Closeable path
 
-`own`, v0.10.119, is not yet run on the training machine. A new 70,235-parameter reader may train. It does not replace the locked file. The score is both of its own `point_split` readings on eight new sentences the parser cannot read. The relation field has to beat always predicting `is`, negation included. Only a full match is retained, by two documents. That file becomes the file `route` opens, and it serves those own fields, only if the three scores pass. The frame path is not called. See `SCOPE_v0.10.119.md`.
+`own` v0.10.119 ran on the training machine. The new reader stayed 70,235 parameters. Mean full 6 of 8. Sum full 4 of 8. Mean relation 7 of 8, above always-`is` at 4 of 8. Negation 4 of 4. Documents were not applied. The route file was not changed. Path closed false. Not promoted. See `SCOPE_v0.10.119.md`.
 
 

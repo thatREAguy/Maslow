@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.119 — 2026-12-06
 
-`own` is implemented and has not been run on the training machine. A new reader may train. It does not replace the locked file. The score is both of its own `point_split` readings on eight sentences that are not in the lesson. The relation field has to beat always predicting `is`. Only a full match is retained. The file is what `route` opens, and it serves those own fields, only if those scores pass. The v0.10.115 through v0.10.118 scores stay. The frame path is not called. The path is not closed. This is not a 99.4% result. This is not autonomous learning.
+`own` ran on the training machine. The new reader stayed 70,235 parameters. The locked file was not overwritten. Mean full was 6 of 8. Sum full was 4 of 8. Mean relation was 7 of 8, above always predicting `is` at 4 of 8. Negation was 4 of 4. Documents were not applied. Admitted was 0. The route file was not changed. Path closed false. The v0.10.115 through v0.10.118 scores stay. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.118 — 2026-12-06
 
