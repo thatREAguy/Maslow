@@ -87,4 +87,6 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `grid` v0.10.130 ran on the training machine. Slot loss and word loss, each under both decoders, three seeds. Wide, mean then sum: slot byte 43/43, 46/44, 49/50; slot word 52/54, 55/55, 57/59; word byte 53/52, 58/59, 57/58; word word 53/53, 55/55, 55/56. Arm D seed 0 repeated the v0.10.129 reading. On that same word file the byte decoder scored the original eight 6 of 8. Sealed stayed under 24 of 32. Held 8 of 8 on one seed was not the gate. Admitted 0. Contradiction not reached. Service file not installed. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.130.md`.
 
+`spread`, v0.10.131, is not yet run. The slot loss and the byte decoder stay. The existing lesson is compared with a matched-pair lesson of 84 entities and 42 contexts. Three seeds change order only. The gate is 32 new sealed pairs. The inspected holdout is not scored. See `SCOPE_v0.10.131.md`.
+
 

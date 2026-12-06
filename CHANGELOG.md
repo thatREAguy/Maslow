@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.131 — 2026-12-06
+
+`spread` is implemented and has not been run on the training machine. The slot loss and the byte decoder stay. One arm uses the existing lesson, 14 entities and 6 contexts. The other uses a matched-pair lesson with 84 entities and 42 contexts. Both lessons have 1,344 rows, the same eight outcomes, and 800 affirmative and 800 negative exposures. Three seeds change order only. The gate is 32 new sealed pairs. The inspected holdout is not scored. The original eight are not the gate. Nothing is installed until every seed of one arm is exact and the contradiction test passes. The parameter count stays 70,235. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.130 — 2026-12-06
 
 `grid` ran on the training machine. The slot loss and the word loss were each read by the byte decoder and the word decoder. Three seeds, one lesson, 200 steps. Wide scores, mean then sum: slot byte 43/43, 46/44, 49/50; slot word 52/54, 55/55, 57/59; word byte 53/52, 58/59, 57/58; word word 53/53, 55/55, 55/56. Seed 0 of the last arm repeated v0.10.129 at 4 of 8, 53 of 64, and 17 of 32. On the same slot file the word decoder raised wide and left the wide negative count unchanged. On the same word file the byte decoder read the original eight as 6 of 8. The sealed set stayed under 24 of 32. A held 8 of 8 was not the gate. Admitted 0. Contradiction not reached. Service file not installed. Step 4 stays open. The parameter count stays 70,235. This is not a 99.4% result. This is not autonomous learning.
