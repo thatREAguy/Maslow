@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.125 — 2026-12-06
 
-`paired` is implemented and has not been run on the training machine. No margin is added. The slot loss, the locked file, 200 steps, one block, and the 32-byte window stay. Seed 0 is the current lesson for both arms. Later seeds keep each positive next to its negative only in the paired arm. A new eight-row suite is the gate. Nothing is installed unless the decoded trace survives restart and contradiction and the service path matches it. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`paired` ran on the training machine. No margin was added. Every run saw 800 positive rows and 800 negative rows. Seed 0 was identical across arms: reserved 7 of 8 and 5 of 8, affirmative 1 of 4, negative 4 of 4, regression 6 of 8 and 6 of 8. Paired seed 1 reached reserved 7 of 8 and 7 of 8, affirmative 3 of 4, and regression 7 of 8 and 7 of 8. `puck` landed on `black`. `kelp` stayed on `green`. `buck` put the context on `buck`. Paired seed 2 did not repeat that reserved sum. No run was a candidate. Admitted was 0. The service file was not installed. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.124 — 2026-12-06
 

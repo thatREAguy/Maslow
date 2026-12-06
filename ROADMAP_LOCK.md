@@ -75,6 +75,6 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `factor` v0.10.124 ran on the training machine. Yield, outcome margin only: regression 5 of 8 and 5 of 8, fresh mean 3 of 8, fresh sum 4 of 8. Joint, both margins: regression 6 of 8 and 6 of 8, fresh mean 3 of 8 and fresh sum 4 of 8. `kelp` stayed on `green`. `puck` stayed on `not` in the outcome slot. Admitted 0. Contradiction not reached. Service file not installed. Fresh was not an install gate. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.124.md`.
 
-`paired`, v0.10.125, is not yet run. No margin is added. The slot loss stays. Seed 0 is the current lesson for both arms. Later seeds keep polarity pairs only in the paired arm. A new suite is the gate. See `SCOPE_v0.10.125.md`.
+`paired` v0.10.125 ran on the training machine. No margin. Slot loss. Exposure 800 and 800 on every run. Seed 0 identical: reserved 7 of 8 and 5 of 8, affirmative 1 of 4, negative 4 of 4. Paired seed 1: reserved 7 of 8 and 7 of 8, affirmative 3 of 4, regression 7 of 8 and 7 of 8. `puck` landed on `black`. `kelp` stayed on `green`. `buck` context was `buck`. Paired seed 2 did not repeat the reserved sum. Admitted 0. Service file not installed. Step 4 stays open. 70,235 parameters. Not promoted. See `SCOPE_v0.10.125.md`.
 
 
