@@ -19,7 +19,7 @@ const PHASE2_RATE: f64 = 0.3;
 const SIDE: &str = "maslow_v01100_side.safetensors";
 const MEMORY: &str = "maslow_v01100.json";
 
-const CONTRAST: &[(&str, &str, &str, &str)] = &[
+pub(crate) const CONTRAST: &[(&str, &str, &str, &str)] = &[
     ("sky that looks blue by day", "sky", "day", "blue"),
     ("sky which is blue by day", "sky", "day", "blue"),
     ("grass that looks green during the day", "grass", "day", "green"),
@@ -34,7 +34,7 @@ const CONTRAST: &[(&str, &str, &str, &str)] = &[
     ("snow which looks white during the day", "snow", "day", "white"),
 ];
 
-const KEPT: &[&str] = &[
+pub(crate) const KEPT: &[&str] = &[
     "the snow is not green at dusk though white by day",
     "quartz is blue",
     "marble looks white during the day",

@@ -80,6 +80,7 @@ pub mod prior;
 pub mod probe;
 pub mod stress;
 pub mod clause;
+pub mod color;
 pub mod meta;
 pub mod select;
 pub mod bridge;

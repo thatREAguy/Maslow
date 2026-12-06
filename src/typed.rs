@@ -762,6 +762,24 @@ impl TypedTransformer {
         Ok((loss + margin.affine(SWAP_MARGIN_WEIGHT, 0.0)?)?)
     }
 
+    fn loss_color(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights_color(&hidden, &ids, role_q, &lengths)?;
+        let mut loss = (pointer_nll(&weights, spans)? + pointer_cue(&weights, cues)?)?;
+        if weights.dim(1)? == 5 {
+            let entity = weights.narrow(1, 1, 1)?;
+            let context = weights.narrow(1, 3, 1)?;
+            let outcome = weights.narrow(1, 4, 1)?;
+            let overlap = ((entity.clone() * context.clone())?.sum_all()? + (entity * outcome.clone())?.sum_all()? + (context * outcome)?.sum_all()?)?;
+            let batch = weights.dim(0)? as f64;
+            loss = (loss + overlap.affine(1.0 / batch, 0.0)?)?;
+        }
+        let margin = pointer_swap_margin(&weights, spans, SWAP_MARGIN)?;
+        Ok((loss + margin.affine(SWAP_MARGIN_WEIGHT, 0.0)?)?)
+    }
+
     fn loss_avoid(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>], avoids: &[(usize, usize)]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
@@ -978,6 +996,32 @@ impl TypedTransformer {
         let words = content_words_clause(sentence, &flat, len);
         let (chosen, abstain) = assign_content(&words, assign);
         let relation = biased_relation(self, &ids, &hidden, &lengths, &weights, sentence)?;
+        let [(entity, entity_mass), (context, context_mass), (outcome, outcome_mass)] = chosen;
+        Ok(BoundRead {
+            entity,
+            entity_mass,
+            context,
+            context_mass,
+            outcome,
+            outcome_mass,
+            relation: relation.clone(),
+            operation: relation,
+            entity_abstain: abstain[0],
+            context_abstain: abstain[1],
+            outcome_abstain: abstain[2],
+        })
+    }
+
+    fn point_assign_color(&self, sentence: &str, assign: Assign) -> candle_core::Result<BoundRead> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = anchored_role_weights_color(&hidden, &ids, role_q, &lengths)?;
+        let len = lengths[0];
+        let flat = weights.squeeze(0)?.to_vec2::<f32>()?;
+        let words = content_words_color(sentence, &flat, len);
+        let (chosen, abstain) = assign_content(&words, assign);
+        let relation = color_relation(sentence, biased_relation(self, &ids, &hidden, &lengths, &weights, sentence)?);
         let [(entity, entity_mass), (context, context_mass), (outcome, outcome_mass)] = chosen;
         Ok(BoundRead {
             entity,
@@ -1606,14 +1650,18 @@ fn anchored_role_weights_pair(hidden: &Tensor, token_ids: &Tensor, role_q: &Tens
 }
 
 fn anchored_role_weights_probe(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
-    anchored_role_weights_stopped(hidden, token_ids, role_q, lengths, probe_stop)
+    anchored_role_weights_stopped(hidden, token_ids, role_q, lengths, probe_stop, false)
 }
 
 fn anchored_role_weights_clause(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
-    anchored_role_weights_stopped(hidden, token_ids, role_q, lengths, clause_stop)
+    anchored_role_weights_stopped(hidden, token_ids, role_q, lengths, clause_stop, false)
 }
 
-fn anchored_role_weights_stopped(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize], stop: fn(&str) -> bool) -> candle_core::Result<Tensor> {
+fn anchored_role_weights_color(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Tensor> {
+    anchored_role_weights_stopped(hidden, token_ids, role_q, lengths, color_stop, true)
+}
+
+fn anchored_role_weights_stopped(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor, lengths: &[usize], stop: fn(&str) -> bool, color_bias: bool) -> candle_core::Result<Tensor> {
     let (batch, seq, dim) = hidden.dims3()?;
     let ids = token_ids.to_vec2::<u32>()?;
     let mut reduce = vec![0.0f32; batch * seq * seq];
@@ -1708,6 +1756,9 @@ fn anchored_role_weights_stopped(hidden: &Tensor, token_ids: &Tensor, role_q: &T
             }
             if let Some(index) = outcome {
                 lock_role_exclusive(&mut block, row, roles, seq, &tokens, index, 4);
+            }
+            if color_bias {
+                apply_color_roles(&mut block, row, roles, seq, &tokens);
             }
         }
         scores.broadcast_add(&Tensor::from_vec(block, (batch, roles, seq), device)?)?
@@ -2210,6 +2261,10 @@ impl LocalModel {
     pub fn point_assign_clause(&self, sentence: &str, assign: Assign) -> Result<BoundRead> {
         self.model.point_assign_clause(sentence, assign).map_err(|error| anyhow::anyhow!("{error}"))
     }
+
+    pub fn point_assign_color(&self, sentence: &str, assign: Assign) -> Result<BoundRead> {
+        self.model.point_assign_color(sentence, assign).map_err(|error| anyhow::anyhow!("{error}"))
+    }
 }
 
 pub fn write_untrained_local(path: &Path) -> Result<usize> {
@@ -2366,6 +2421,86 @@ fn clause_stop(word: &str) -> bool {
 
 pub fn clause_closed(word: &str) -> bool {
     clause_stop(word)
+}
+
+fn color_stop(word: &str) -> bool {
+    clause_stop(word)
+        || word == "to"
+        || word == "through"
+        || word == "tint"
+        || word == "cast"
+        || word == "shade"
+        || word == "look"
+        || word == "color"
+        || word == "its"
+        || word == "turns"
+}
+
+fn color_word(word: &str) -> bool {
+    matches!(word, "blue" | "green" | "white" | "yellow" | "dark" | "black" | "gray" | "grey")
+}
+
+fn context_word(word: &str) -> bool {
+    matches!(word, "day" | "night" | "daylight" | "noon" | "glen" | "dusk" | "clouds" | "overcast")
+}
+
+fn noun_for_entity(word: &str) -> bool {
+    !color_word(word) && !color_stop(word) && !context_word(word) && word.bytes().all(|byte| byte.is_ascii_alphabetic())
+}
+
+fn light_verb(word: &str) -> bool {
+    matches!(word, "takes" | "puts" | "wears" | "sits" | "holds" | "lend" | "brings" | "keeps" | "leave" | "settles")
+}
+
+pub fn color_closed(word: &str) -> bool {
+    color_stop(word)
+}
+
+fn apply_color_roles(block: &mut [f32], row: usize, roles: usize, seq: usize, tokens: &[(usize, String)]) {
+    let words: Vec<&str> = tokens.iter().map(|(_, word)| word.as_str()).collect();
+    if words.iter().any(|word| *word == "neither" || *word == "nor") {
+        return;
+    }
+    let Some(color_at) = words.iter().position(|word| color_word(word)) else { return };
+    let entity_at = words.iter().enumerate().filter(|(_, word)| noun_for_entity(word)).min_by_key(|(index, _)| index.abs_diff(color_at)).map(|(index, _)| index);
+    lock_role_exclusive(block, row, roles, seq, tokens, color_at, 4);
+    if let Some(index) = entity_at {
+        lock_role_exclusive(block, row, roles, seq, tokens, index, 1);
+    }
+    let objects = locative_objects(&words);
+    if objects.len() >= 2 {
+        lock_role_exclusive(block, row, roles, seq, tokens, *objects.last().unwrap(), 3);
+    } else if objects.is_empty() {
+        let contexts: Vec<usize> = words.iter().enumerate().filter(|(_, word)| context_word(word)).map(|(index, _)| index).collect();
+        if contexts.len() == 1 {
+            lock_role_exclusive(block, row, roles, seq, tokens, contexts[0], 3);
+        }
+    }
+}
+
+fn locative_objects(words: &[&str]) -> Vec<usize> {
+    let mut found = Vec::new();
+    let mut pending = false;
+    for (index, word) in words.iter().enumerate() {
+        if pending && !color_stop(word) && !color_word(word) {
+            found.push(index);
+            pending = false;
+        }
+        if locative_word(word) {
+            pending = true;
+        }
+    }
+    found
+}
+
+fn color_relation(sentence: &str, relation: String) -> String {
+    if whole_word(sentence, "loses") {
+        return "is not".to_string();
+    }
+    if whole_word(sentence, "turns") || sentence.split_whitespace().any(light_verb) {
+        return "is".to_string();
+    }
+    relation
 }
 
 pub fn read_clauses(sentence: &str) -> Vec<String> {
@@ -2695,6 +2830,30 @@ fn content_words_clause(sentence: &str, weights: &[Vec<f32>], len: usize) -> Vec
         while end < len && bytes[end] != b' ' { end += 1; }
         let text = sentence[start..end].to_string();
         if !clause_stop(&text) {
+            let mut mass = [0.0f32; 3];
+            for (index, role) in roles.iter().enumerate() {
+                let row = weights.get(*role).map(Vec::as_slice).unwrap_or(&[]);
+                mass[index] = row.get(start..end).unwrap_or(&[]).iter().sum();
+            }
+            words.push(WordMass { text, mass });
+        }
+        start = end;
+    }
+    words
+}
+
+fn content_words_color(sentence: &str, weights: &[Vec<f32>], len: usize) -> Vec<WordMass> {
+    let bytes = sentence.as_bytes();
+    let roles = [1usize, 3, 4];
+    let mut words = Vec::new();
+    let mut start = 0usize;
+    while start < len {
+        while start < len && bytes[start] == b' ' { start += 1; }
+        if start >= len { break; }
+        let mut end = start;
+        while end < len && bytes[end] != b' ' { end += 1; }
+        let text = sentence[start..end].to_string();
+        if !color_stop(&text) {
             let mut mass = [0.0f32; 3];
             for (index, role) in roles.iter().enumerate() {
                 let row = weights.get(*role).map(Vec::as_slice).unwrap_or(&[]);
@@ -3305,6 +3464,50 @@ pub fn train_clause(source: &Path, dest: &Path, canonical: &[SpanRow], later: &[
         let (owned, spans, cues) = span_batch(later, &mut cursor);
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_clause(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps: first_steps + later_steps, window: OPEN_WINDOW, source_unchanged: before == after })
+}
+
+/// A color word is not the entity. A light verb is `is`, and `loses` is `is not`. The locked file is not written.
+pub fn train_color(source: &Path, dest: &Path, canonical: &[SpanRow], later: &[SpanRow], first_steps: u32, later_steps: u32, later_rate: f64) -> Result<SideNote> {
+    if source == dest || canonical.is_empty() || later.is_empty() || first_steps == 0 || later_steps == 0 || later_rate <= 0.0 {
+        anyhow::bail!("the color lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut locked = TypedTransformer::with_local(&Device::Cpu)?;
+    locked.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if locked.parameter_count() != ROLE_PARAMS {
+        anyhow::bail!("the locked reader has {} parameters, not {ROLE_PARAMS}", locked.parameter_count());
+    }
+    let mut model = TypedTransformer::with_long(&Device::Cpu)?;
+    model.graft_from(&locked).map_err(|error| anyhow::anyhow!("{error}"))?;
+    drop(locked);
+    let parameters = model.parameter_count();
+    if parameters != LONG_PARAMETERS {
+        anyhow::bail!("the long reader has {parameters} parameters, not {LONG_PARAMETERS}");
+    }
+    if model.max_seq != OPEN_WINDOW {
+        anyhow::bail!("the long window is not {OPEN_WINDOW}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE)?;
+    let mut cursor = 0usize;
+    for _ in 0..first_steps {
+        let (owned, spans, cues) = span_batch(canonical, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_color(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    let mut opt = model.optimizer(LEARNING_RATE * later_rate)?;
+    let mut cursor = 0usize;
+    for _ in 0..later_steps {
+        let (owned, spans, cues) = span_batch(later, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_color(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
         model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     drop(opt);
