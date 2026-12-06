@@ -142,6 +142,7 @@ The 29/29 uses programmed frames written while that suite was being read: a colo
 | Route paraphrase, side file, closed heads | 1/20. The locked route is also 1/20. Structural forwards 0. False assertions 0. Consistent paraphrases 0. Recall median 1,900 ns. The promotion file was not written. The ledger 20/20 did not appear on this scorer. | v0.10.108 `live`, `SCOPE_v0.10.108.md` | Training machine. Specification not recorded. |
 | Route paraphrase, clause and stem path | 20/20. Above the locked closed-head count of 1/20. Structural forwards 0. False assertions 0. Consistent paraphrases 0. Recall median 2,000 ns. The line requires under 2,000 ns. The promotion file was not written. This is not the closed-head score. | v0.10.109 `pipe`, `SCOPE_v0.10.109.md` | Training machine. Specification not recorded. |
 | Route file written, clause and stem path | 20/20. Recall median 1,909 ns per ask, from 100 samples of 100 asks. Under 2,000 ns. Structural forwards 0. False assertions 0. Consistent paraphrases 0. The training machine wrote `maslow_v01110_route.safetensors`. The locked file was not written. `maslow route` opens the new file. This is not the closed-head 1/20. The bytes are not in the repository. | v0.10.110 `seat`, `SCOPE_v0.10.110.md` | Training machine. Specification not recorded. |
+| New nouns inside existing frames | 20/20 exact. Second fact 2/2. Reject held. Nothing stored. Not promoted. The damp fragment was emitted and not scored. The earlier untouched count stays 16/22. This is not a construction the path did not already handle. | v0.10.112 `gain`, `SCOPE_v0.10.112.md` | Training machine, 2,010,808 µs, 80 steps. Specification not recorded. |
 
 ## Failures and negative results
 
@@ -174,7 +175,6 @@ These are recorded in the repository as they are. They are part of the evidence.
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
 | Deployment targets (v0.10.1) | Not achieved | `SCOPE_v0.10.1.md` |
 | Published weights | Not published | `README.md`, `MODEL_CARD.md` |
-| `gain` (v0.10.112) | Implemented. Phase 1 of 3. The training machine has not pasted this run. Twenty-one new sentences. No frame is added. A match is not stored. | `SCOPE_v0.10.112.md` |
 | Public wording (v0.10.111) | Documentation only. No new measurement. The route file is 20/20 on the clause and stem path. The closed-head score stays 1/20. The untouched count stays 16/22. | `SCOPE_v0.10.111.md` |
 | Planning specialist, Lawyer brain | Stubs | `MODEL_CARD.md` |
 

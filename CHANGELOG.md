@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.112 — 2026-12-06
 
-Three phases are locked. `gain` is phase 1 and has not been run on the training machine. It scores 21 new sentences with the existing route path. No frame is added. A match is not stored. Phase 2, persistent admission, and phase 3, the same path on the locked file, are not this command. The locked checkpoint is not overwritten. This is not a 99.4% result. This is not autonomous learning.
+Three phases are locked. `gain` ran on the training machine. The 20 exact rows scored 20 of 20. The second fact was 2 of 2. The reject row held. Nothing was stored. The side file was not promoted. The locked checkpoint was not written. The earlier untouched count stays 16 of 22. This set uses frames the path already had, with new nouns. Phases 2 and 3 did not run. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.111 — 2026-12-06
 
