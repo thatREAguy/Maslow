@@ -2696,6 +2696,50 @@ pub fn ledger_alias(word: &str) -> &str {
     }
 }
 
+/// A color stem only. `darkness` is `dark`. `witness` is not stripped.
+pub fn lemma_alias(word: &str) -> String {
+    let word = ledger_alias(word);
+    if word == "bluish" {
+        return "blue".to_string();
+    }
+    if word == "whitish" {
+        return "white".to_string();
+    }
+    const COLORS: &[&str] = &["dark", "blue", "green", "white", "yellow", "black", "gray", "grey"];
+    for suffix in ["ness", "ish"] {
+        if let Some(stem) = word.strip_suffix(suffix) {
+            if COLORS.contains(&stem) {
+                return stem.to_string();
+            }
+        }
+    }
+    word.to_string()
+}
+
+/// When one clause holds a relative and its context sits inside that relative, the antecedent is the context.
+pub fn bind_main_context(sentence: &str, ledger: &str) -> String {
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    let Some(pronoun) = words.iter().position(|word| *word == "that" || *word == "which") else {
+        return ledger.to_string();
+    };
+    let parts: Vec<&str> = ledger.split('|').collect();
+    if parts.len() != 4 || parts[1].is_empty() {
+        return ledger.to_string();
+    }
+    let inside = words.iter().enumerate().any(|(index, word)| index > pronoun && (lemma_alias(word) == parts[1] || *word == parts[1]));
+    if !inside {
+        return ledger.to_string();
+    }
+    let Some(antecedent) = words[..pronoun].iter().rev().find(|word| !color_stop(word)) else {
+        return ledger.to_string();
+    };
+    let antecedent = lemma_alias(antecedent);
+    if antecedent.is_empty() || antecedent == parts[0] || antecedent == parts[1] {
+        return ledger.to_string();
+    }
+    format!("{}|{}|{}|{}", parts[0], antecedent, parts[2], parts[3])
+}
+
 pub fn prenominal_pair(sentence: &str) -> Option<(String, String)> {
     let words: Vec<&str> = sentence.split_whitespace().collect();
     for index in 0..words.len().saturating_sub(1) {
