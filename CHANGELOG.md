@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.108 — 2026-12-06
+
+`live` is implemented and has not been run on the training machine. It loads the side file into the existing 100-input route and scores `LocalModel::read`. The ledger pointer is not this score. A separate file is written only if the route paraphrase count is above 1 of 20, structural forwards are 0, false assertions are 0, no paraphrase is `consistent`, and the recall median is under 2,000 ns. The locked checkpoint is not overwritten. `maslow route` keeps opening v0.9.4.7 until that file exists. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.107 — 2026-12-06
 
 `fit` ran on the training machine. The locked file was one block and 32 rows. The side file was two blocks, 64 rows, and 122,011 parameters. The warm median of 1,000 asks, after 200 discarded, was 1,900 ns. That is at most 2,500 ns, and it is also under 2,000 ns. The v0.10.106 median of 2,000 ns on 201 asks stays the measurement that did not hold. Structural forwards were 0 on 60 inputs. False consistent was 0. The side file was ahead on the raw pointer and the ledger pointer. The same 22 sentences scored 17 of 22. The second fact was 2 of 4. The reject row held. The inspected thirty stayed at 29 of 29. `turns pink` was `gorse|dusk|is|pink`. `pinkness` was not selected, so it was not stemmed. `witness` stayed `witness`. The checkpoint was not written. Nothing was promoted. This is not a 99.4% result. This is not autonomous learning.

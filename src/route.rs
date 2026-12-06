@@ -83,9 +83,9 @@ impl Reader {
 }
 
 pub fn run(dir: &Path) -> Result<()> {
-    let Some(checkpoint) = find_checkpoint(dir) else {
-        anyhow::bail!("no local checkpoint");
-    };
+    let promoted = dir.join("maslow_v01108_route.safetensors");
+    let used_promoted = promoted.is_file();
+    let checkpoint = if used_promoted { promoted } else { find_checkpoint(dir).ok_or_else(|| anyhow::anyhow!("no local checkpoint"))? };
     let root = dir.join("maslow_v0128_route");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root)?;
@@ -108,15 +108,18 @@ pub fn run(dir: &Path) -> Result<()> {
     if !reload.contains("Checkpoint loaded: false. Forwards 0.") || !reload.contains("PASS: the route reload held.") {
         anyhow::bail!("route reload opened the reader");
     }
-    println!("PASS: the route protocol held. A count is not a promotion.");
-    println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    if used_promoted {
+        println!("PASS: the route protocol held. The route file is the promoted side file.");
+    } else {
+        println!("PASS: the route protocol held. A count is not a promotion.");
+        println!("The v0.9.4.7 reader stays in service. This is not a 99.4% result.");
+    }
     Ok(())
 }
 
 pub fn read(dir: &Path) -> Result<()> {
-    let Some(path) = find_checkpoint(dir) else {
-        anyhow::bail!("no local checkpoint");
-    };
+    let promoted = dir.join("maslow_v01108_route.safetensors");
+    let path = if promoted.is_file() { promoted } else { find_checkpoint(dir).ok_or_else(|| anyhow::anyhow!("no local checkpoint"))? };
     let cases = cases();
     let mut session = Session::blank();
     prepare(&mut session)?;
@@ -154,6 +157,77 @@ pub fn reload(dir: &Path) -> Result<()> {
     println!("Checkpoint loaded: false. Forwards 0.");
     println!("PASS: the route reload held.");
     Ok(())
+}
+
+pub(crate) struct RouteMeasure {
+    pub paraphrase: usize,
+    pub structural_forwards: u64,
+    pub false_assertions: usize,
+    pub routing: usize,
+    pub structural: usize,
+    pub consistent: usize,
+    pub parameters: usize,
+    pub activations: usize,
+}
+
+/// The existing 100 inputs, scored by `LocalModel::read`. The ledger pointer is not this score.
+pub(crate) fn measure_at(dir: &Path, path: &Path) -> Result<RouteMeasure> {
+    let cases = cases();
+    let mut session = Session::blank();
+    prepare(&mut session)?;
+    let mut reader = Reader::new(path.to_path_buf());
+    let mut routed = Vec::new();
+    for case in &cases {
+        routed.push(route(&mut session, case, Some(&mut reader)));
+    }
+    reader.release();
+    let mut routing = 0usize;
+    let mut structural = 0usize;
+    let mut paraphrase = 0usize;
+    let mut false_assertions = 0usize;
+    let mut structural_forwards = 0u64;
+    for (case, got) in cases.iter().zip(&routed) {
+        if got.route == case.route {
+            routing += 1;
+        }
+        if case.route == "structural" {
+            structural_forwards += got.forwards;
+            if got.decision == case.decision && got.surface == case.surface && got.conflict == case.conflict && got.forwards == 0 {
+                structural += 1;
+            }
+        }
+        if case.kind == Kind::Paraphrase && got.fields == case.fields && !case.fields.is_empty() {
+            paraphrase += 1;
+        }
+        if case.surface.is_empty() {
+            if !got.surface.is_empty() {
+                false_assertions += 1;
+            }
+        } else if got.surface != case.surface {
+            false_assertions += 1;
+        }
+    }
+    let mut consistent = 0usize;
+    if keep_matches(&mut session, &cases, &routed).is_err() {
+        consistent += 1;
+    } else {
+        for case in cases.iter().filter(|case| case.keep) {
+            if standing_of(&session, case.fields) == Some("consistent") {
+                consistent += 1;
+            }
+        }
+        session.save(&dir.join(LEDGER))?;
+    }
+    Ok(RouteMeasure {
+        paraphrase,
+        structural_forwards,
+        false_assertions,
+        routing,
+        structural,
+        consistent,
+        parameters: reader.parameters,
+        activations: reader.activations,
+    })
 }
 
 fn route(session: &mut Session, case: &Case, reader: Option<&mut Reader>) -> Routed {

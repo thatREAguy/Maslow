@@ -171,6 +171,7 @@ These are recorded in the repository as they are. They are part of the evidence.
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
 | Deployment targets (v0.10.1) | Not achieved | `SCOPE_v0.10.1.md` |
 | Published weights | Not published | `README.md`, `MODEL_CARD.md` |
+| `live` (v0.10.108) | Implemented. The training machine has not pasted this run. It scores the side file with `LocalModel::read` on the 100-input route. The ledger 20/20 is not this score. The locked file is not overwritten. | `SCOPE_v0.10.108.md` |
 | Planning specialist, Lawyer brain | Stubs | `MODEL_CARD.md` |
 
 ## Open tests
