@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.116 — 2026-12-06
 
-`above` is phase 2 and has not been run on the training machine. It scores the locked reader's own relation field on the same eight sentences. Always predicting `is` is 4 of 8. Phase 2 closes only if the mean relation count is strictly above that line. No rule is added. The frame path is not called. Nothing is stored. The phase 1 count stays 0 of 8. Phases 3 and 4 are not this command. The locked checkpoint is not overwritten. Step 4 is not closed. This is not a 99.4% result. This is not autonomous learning.
+`above` ran on the training machine. Mean relation was 2 of 8. Sum relation was 0 of 8. Negation was 0 of 4. Always predicting `is` is 4 of 8. The two matches were both gold `is`. Phase 2 closed false. No rule was added. Nothing was stored. Nothing was promoted. Phases 3 and 4 did not run. The phase 1 count stays 0 of 8. Step 4 is not closed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.115 — 2026-12-06
 

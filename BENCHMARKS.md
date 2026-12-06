@@ -146,6 +146,7 @@ The 29/29 uses programmed frames written while that suite was being read: a colo
 | One fact, two documents | Emitted `chert is gray`. One witness was not enough. A copy did not count. Two documents made it `consistent`. Reload kept it. One contradiction blocked it. Other `gain` rows admitted 0. Not promoted. This is one fact, not the route 20/20. | v0.10.113 `persist`, `SCOPE_v0.10.113.md` | Training machine. Specification not recorded. |
 | Locked file, same twenty paraphrases | 15/20. The side file scored 20/20. All five misses lose a gold word past byte 32: `daylig`, `dayligh`, `dayli`, and the absent `day` and `sky`. `dayligh` also took the entity slot. Not a clean ablation of the second block. Nothing stored. Not promoted. INT4 was not run. | v0.10.114 `contract`, `SCOPE_v0.10.114.md` | Training machine. Specification not recorded. |
 | Own fields, parser admits none | 0/8 mean. 0/8 sum. 0/8 closed heads. Parser admitted 0. Mean relation 2/8, below always-`is` at 4/8. Mean outcome word 8/8. Mean entity 0/8. Phase 1 closed false. Nothing stored. Not promoted. Phases 2, 3, and 4 did not run. | v0.10.115 `bare`, `SCOPE_v0.10.115.md` | Training machine. Specification not recorded. |
+| Own relation against always-`is` | Mean 2/8. Sum 0/8. Negation 0/4. Always predicting `is` is 4/8. The two matches were both gold `is`. `silt is not white` was read as `is` and did not count. Phase 2 closed false. No rule added. Nothing stored. Not promoted. Phases 3 and 4 did not run. Phase 1 stays 0/8. | v0.10.116 `above`, `SCOPE_v0.10.116.md` | Training machine. Specification not recorded. |
 
 ## Failures and negative results
 
@@ -172,8 +173,7 @@ These are recorded in the repository as they are. They are part of the evidence.
 | v0.10.53 `oppose` | Implemented. The training machine has not pasted this run. | `SCOPE_v0.10.53.md` |
 | v0.10.60 `balance` | Implemented. The training machine has not pasted this run. | `SCOPE_v0.10.60.md` |
 | `capacity` (v0.10.31) | Opens only as a report. A larger model is not constructed. | `SCOPE_v0.10.31.md` |
-| Step 4: unify neural acquisition and structural retention | Not completed. Phase 1 ran and did not close: own fields 0/8. Phase 2 is `above` and has not been run. Relation has not beaten the always-`is` line. | `ROADMAP_LOCK.md`, v0.10.70, v0.10.71, `SCOPE_v0.10.115.md`, `SCOPE_v0.10.116.md` |
-| `above` (v0.10.116) | Implemented. Step 4, phase 2 of 4. The training machine has not pasted this run. The same eight sentences. The locked reader's own relation field has to beat 4/8. No rule is added. | `SCOPE_v0.10.116.md` |
+| Step 4: unify neural acquisition and structural retention | Not completed. Phase 1 closed false at 0/8. Phase 2 closed false: mean relation 2/8, below always-`is` at 4/8. Negation 0/4. | `ROADMAP_LOCK.md`, v0.10.70, v0.10.71, `SCOPE_v0.10.115.md`, `SCOPE_v0.10.116.md` |
 | Scale from 10 to 100 to 1,000 to 10,000 cumulative learning, and INT4 | Later; not the current target | `ROADMAP_LOCK.md` |
 | Scale the join past 10,000 facts | Pending | `SCOPE_v0.10.32.md` |
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
