@@ -2,7 +2,7 @@
 
 **Status:** implemented. Not yet run on the training machine. Not promoted. v0.9.4.7 remains the sole leading neural reader. 70,235 parameters. This is not a 99.4% result. This is not autonomous learning.
 
-The command is `stress`. `probe` is unchanged. No frame is added. The lesson is the probe lesson. A stress sentence is not stored. A paraphrase is not stored. A promotion gate is not this command.
+The command is `stress`. `probe` is unchanged. No frame is added. The lesson is the probe lesson, copied from `examples/nerve`. A stress sentence is not stored. A paraphrase is not stored. A promotion gate is not this command. The first launch looked for `nerve` at the repository root and stopped before a score. That path is corrected. This command has still not been run.
 
 v0.10.97 scored the twenty paraphrases at a ledger pointer of 20 of 20 and a raw pointer of 9 of 20. The five-sentence count was 5 of 5. Those sentences sit on the frames this command does not change: a clause-final verb, `makes the`, a copula complement, a prenominal modifier, and a preposition object.
 

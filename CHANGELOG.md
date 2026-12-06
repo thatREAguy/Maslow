@@ -15,7 +15,7 @@ The promotion gate is specified and is not implemented. There is no command. It 
 
 ## v0.10.98 — 2026-12-05
 
-`stress` is implemented and has not been run on the training machine. `probe` is unchanged. Thirty sentences are scored after the same side training. No frame is added. A second fact in one sentence is printed and is not a match. The lock count and the open count are the measurement. A stress sentence is not stored. The side file stays 122,011 parameters. The locked reader stays 70,235 parameters. A promotion gate is not this command. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
+`stress` is implemented and has not been run on the training machine. The first launch looked for `nerve` instead of `examples/nerve` and stopped before a score. That path is corrected. `probe` is unchanged. Thirty sentences are scored after the same side training. No frame is added. A second fact in one sentence is printed and is not a match. The lock count and the open count are the measurement. A stress sentence is not stored. The side file stays 122,011 parameters. The locked reader stays 70,235 parameters. A promotion gate is not this command. Nothing is promoted. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.97 — 2026-12-05
 

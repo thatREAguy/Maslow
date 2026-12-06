@@ -60,17 +60,21 @@ const SET: &[Item] = &[
 ];
 
 pub fn run(dir: &Path) -> Result<()> {
+    let Some(checkpoint) = crate::acquire::find_checkpoint(dir) else { bail!("no local checkpoint") };
     let root = dir.join("maslow_v0198_stress");
     let _ = std::fs::remove_dir_all(&root);
-    copy_tree(&dir.join("nerve"), &root.join("nerve"))?;
-    let source = crate::acquire::find_checkpoint(dir).ok_or_else(|| anyhow::anyhow!("no local checkpoint"))?;
-    std::fs::copy(&source, root.join(source.file_name().ok_or_else(|| anyhow::anyhow!("a path had no name"))?))?;
+    std::fs::create_dir_all(&root)?;
+    copy_tree(&dir.join("examples").join("nerve"), &root.join("nerve"))?;
+    let stored = root.join(checkpoint.file_name().ok_or_else(|| anyhow::anyhow!("a path had no name"))?);
+    std::fs::copy(&checkpoint, &stored)?;
+    let before = std::fs::read(&stored)?;
     let exe = std::env::current_exe()?;
     println!("=== STRESS v0.10.98 ===");
     println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. The checkpoint stays fixed.");
     println!("Thirty sentences are not in the lesson. No frame is added. A promotion gate is not this command.");
     let read = spawn(&exe, &root, "stress-read")?;
     println!("{read}");
+    if std::fs::read(&stored)? != before { bail!("the reader checkpoint changed") }
     if !read.contains("stress rows 30.")
         || !read.contains("new frame false.")
         || !read.contains("promotion gate false.")
