@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.114 — 2026-12-06
 
-`contract` ran on the training machine. The locked file scored 15 of 20 on the twenty route paraphrases. The side file scored 20 of 20. Three of the five misses are `daylight` cut by the 32-byte window. Two are role abstentions. Nothing was stored. Nothing was promoted. The locked checkpoint was not written. INT4 was not run. This is not a 99.4% result. This is not autonomous learning.
+`contract` ran on the training machine. The locked file scored 15 of 20 on the twenty route paraphrases. The side file scored 20 of 20. All five misses lose a gold word the 32-byte window does not contain whole. One cut token, `dayligh`, also took the entity slot. `second block earned true` compares the whole long file with the locked file. It does not separate the second block from the 64-byte window. Nothing was stored. Nothing was promoted. The locked checkpoint was not written. INT4 was not run. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.113 — 2026-12-06
 
