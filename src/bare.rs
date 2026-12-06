@@ -7,15 +7,15 @@ use anyhow::{bail, Result};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-struct Row {
-    sentence: &'static str,
-    entity: &'static str,
-    context: &'static str,
-    relation: &'static str,
-    outcome: &'static str,
+pub(crate) struct Row {
+    pub(crate) sentence: &'static str,
+    pub(crate) entity: &'static str,
+    pub(crate) context: &'static str,
+    pub(crate) relation: &'static str,
+    pub(crate) outcome: &'static str,
 }
 
-const ROWS: &[Row] = &[
+pub(crate) const ROWS: &[Row] = &[
     Row { sentence: "chert is gray", entity: "chert", context: "", relation: "is", outcome: "gray" },
     Row { sentence: "fern is green at noon", entity: "fern", context: "noon", relation: "is", outcome: "green" },
     Row { sentence: "mica is pale", entity: "mica", context: "", relation: "is", outcome: "pale" },

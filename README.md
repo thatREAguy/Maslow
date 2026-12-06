@@ -150,7 +150,7 @@ In the v0.10.43 training-machine `outside` run, sixteen unfamiliar sentences pro
 
 The v0.10.102 side file scored 29/29 on the inspected stress suite. That score uses programmed frames: a color word cannot be the entity, a color stem is the ledger word, and a one-clause relative does not keep an interior context. `though white by day` still does not emit its second fact. The locked reader was not replaced.
 
-Source: Maslow v0.10.115 ([https://github.com/thatREAguy/Maslow](https://github.com/thatREAguy/Maslow)), alongside reported experimental results. `bare` ran on the training machine. The parser admitted 0 of 8. The locked reader's own fields matched 0 of 8. Phase 1 did not close. Step 4 is not closed. `contract` scored the locked file at 15 of 20 and the side file at 20 of 20. All five of those misses lose a gold word the 32-byte window does not contain whole. The untouched count on the earlier set stays 16 of 22. The closed-head score on the route paraphrases stays 1 of 20. The locked file was not overwritten. The weights are not in this repository.
+Source: Maslow v0.10.116 ([https://github.com/thatREAguy/Maslow](https://github.com/thatREAguy/Maslow)), alongside reported experimental results. `above` is implemented and has not been run on the training machine. Step 4 is not closed. `bare` matched 0 of 8 own fields. The untouched count on the earlier set stays 16 of 22. The closed-head score on the route paraphrases stays 1 of 20. The locked file was not overwritten. The weights are not in this repository.
 
 Maslow is a public research project in Rust: a neuro-symbolic architecture implemented with Hugging Face Candle. A small language model interprets unfamiliar wording, and validated knowledge is retained in a structural fact ledger so later recall does not re-run the network. New facts can be entered and retrieved without fine-tuning the reader, which is continual learning without retraining, and that is how the project aims to reduce inference cost once knowledge has been checked. The implemented networks run on CPU, and the current-results figures were measured on consumer hardware with low RAM. When evidence conflicts or a fact is missing, Maslow refuses instead of guessing. Weights are trained from scratch in this repository; they are not derived from a pretrained model. The code is licensed under the [Apache License, Version 2.0](LICENSE). The weights will be released under the same license. None are published yet, because language training is in progress.
 
@@ -232,7 +232,7 @@ Details are in [MODEL_CARD.md](MODEL_CARD.md). `ARCHITECTURE.md` and `NEXT_PHASE
 
 ## Project status
 
-The locked research tip is **v0.10.115**. `bare` ran on the training machine. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.115.md`. Step 4 is not closed. The parser admitted 0 of 8. The locked reader's own fields matched 0 of 8. Mean relation was 2 of 8, below always predicting `is`. The closed-head score on the route paraphrases stays 1/20.
+The locked research tip is **v0.10.116**. `above` is implemented and has not been run on the training machine. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.116.md`. Step 4 is not closed. Phase 1 stays 0/8. Phase 2 scores the locked reader's own relation field on those same eight sentences. The closed-head score on the route paraphrases stays 1/20.
 
 Language training is in progress. Model weights, checkpoints, and runtime experience or structure files are not committed.
 

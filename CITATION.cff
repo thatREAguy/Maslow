@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: If you use this software, please cite it using these metadata.
 type: software
 title: Maslow
-version: 0.10.115
+version: 0.10.116
 date-released: "2026-12-05"
 license: Apache-2.0
 repository-code: "https://github.com/thatREAguy/Maslow"
