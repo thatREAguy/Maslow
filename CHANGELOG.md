@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.117 — 2026-12-06
 
-`kept` is phase 3 and has not been run on the training machine. A row is admitted only when both of the locked reader's own readings match. A miss is not stored. Two different documents are required, a copy does not count, and one contradiction blocks a retained fact. A derived sentence is not submitted. The frame path is not called. Phase 1 stays 0 of 8. Phase 2 stays 2 of 8. Phase 4 is not this command. The locked checkpoint is not overwritten. Step 4 is not closed. This is not a 99.4% result. This is not autonomous learning.
+`kept` ran on the training machine. Both own readings matched 0 of 8. Documents were not applied. Admitted was 0. The contradiction was not reached. Phase 3 closed false. Nothing was stored. Nothing was promoted. Phase 4 did not run. Phase 1 stays 0 of 8. Phase 2 stays 2 of 8. Step 4 is not closed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.116 — 2026-12-06
 
