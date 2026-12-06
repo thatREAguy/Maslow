@@ -46,3 +46,15 @@ These three are locked. A later command does not start the next phase by rewriti
 | 2 | Persistent admission. One proposal the route file emitted. Two documents that are not copies. Reload shows `consistent`. One contradicting witness blocks it. One witness is not enough. The gold rows are not admitted because they matched. | `persist` v0.10.113 ran on the training machine. `chert is gray` was emitted. One witness was not enough. A copy did not count. Two documents made it `consistent`. Reload kept it. One contradiction blocked it. Other rows admitted 0. Not promoted |
 | 3 | Validated weight contraction. The same path on the locked 70,235-parameter file, scored on the same twenty route paraphrases. If that count is also 20/20, the second block did not earn this score. | `contract` v0.10.114 ran on the training machine. Locked 15 of 20. Side 20 of 20. All five misses lose a gold word past byte 32. One cut token also took the entity slot. The second block was not separated from the 64-byte window. INT4 was not run. Not promoted |
 
+## Step 4 close
+
+These four phases are what closes step 4. The three phases above do not. A frame is not an acquired field. INT4 is not one of these phases.
+
+| Phase | What closes it | Status |
+|---|---|---|
+| 1 | Parser admits none. Sentences are at most 32 bytes. The locked reader's own `point_split` fields match, both sum and mean. The frame path is not called. | `bare`, v0.10.115. Not yet run on the training machine |
+| 2 | The same own relation field beats always predicting `is` on a balanced set, negation included. | Not this command |
+| 3 | Two different documents retain a matched own reading. A copy does not count. One contradiction blocks it. `persist` does not count. | Not this command |
+| 4 | The reader that produced those fields is the reader in service. | Not this command |
+
+

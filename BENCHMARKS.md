@@ -171,7 +171,8 @@ These are recorded in the repository as they are. They are part of the evidence.
 | v0.10.53 `oppose` | Implemented. The training machine has not pasted this run. | `SCOPE_v0.10.53.md` |
 | v0.10.60 `balance` | Implemented. The training machine has not pasted this run. | `SCOPE_v0.10.60.md` |
 | `capacity` (v0.10.31) | Opens only as a report. A larger model is not constructed. | `SCOPE_v0.10.31.md` |
-| Step 4: unify neural acquisition and structural retention | Not completed. Relation has not beaten the always-`is` line. | `ROADMAP_LOCK.md`, v0.10.70, v0.10.71 |
+| Step 4: unify neural acquisition and structural retention | Not completed. Four phases are locked in `SCOPE_v0.10.115.md`. Phase 1 is `bare` and has not been run. Relation has not beaten the always-`is` line. | `ROADMAP_LOCK.md`, v0.10.70, v0.10.71, v0.10.115 |
+| `bare` (v0.10.115) | Implemented. Step 4, phase 1 of 4. The training machine has not pasted this run. Eight sentences, at most 32 bytes. The parser must admit none. The score is the locked reader's own fields. The frame path is not called. | `SCOPE_v0.10.115.md` |
 | Scale from 10 to 100 to 1,000 to 10,000 cumulative learning, and INT4 | Later; not the current target | `ROADMAP_LOCK.md` |
 | Scale the join past 10,000 facts | Pending | `SCOPE_v0.10.32.md` |
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
