@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.120 — 2026-12-06
 
-`slot` is implemented and has not been run on the training machine. The v0.10.119 score stays: mean full 6 of 8, sum full 4 of 8. Training weights the operation cue higher and trains the outcome row off the word `not`. No read-time rule is added. The held sentences are not in the lesson. The path is not closed. This is not a 99.4% result. This is not autonomous learning.
+`slot` ran on the training machine. Mean full was 6 of 8. Sum full was 6 of 8, up from 4 of 8. Mean relation was 7 of 8. Negation was 4 of 4. `loam` and `gnat` matched on both readings. `kelp` abstained on the relation. `puck` still put `not` in the outcome slot. Documents were not applied. The route file was not changed. The v0.10.119 score stays. Path closed false. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.119 — 2026-12-06
 
