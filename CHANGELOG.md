@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.121 — 2026-12-06
 
-`fold` is implemented and has not been run on the training machine. A row both readings matched can be retained. A miss is not retained. No outcome exclusion is added. The route file is not replaced unless all eight match. The v0.10.120 score stays mean 6 of 8 and sum 6 of 8. The path is not closed. This is not a 99.4% result. This is not autonomous learning.
+`fold` ran on the training machine. Mean full was 6 of 8. Sum full was 6 of 8. Six matched rows were retained: `brine`, `loam`, `gnat`, `wren`, `vole`, and `moth`. `kelp` abstained and was not retained. `puck` put `not` in the outcome slot and was not retained. Reload blocked the six. The route file was not changed. The v0.10.120 score stays. Path closed false. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.120 — 2026-12-06
 

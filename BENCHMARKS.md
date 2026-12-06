@@ -151,6 +151,7 @@ The 29/29 uses programmed frames written while that suite was being read: a colo
 | Reader in service | The file `route` opens is `maslow_v01110_route.safetensors`, 122,011 parameters, frame path. It was not scored. The scored file was the locked reader, 70,235 parameters, matched 0/8. Same reader false. Phase 4 closed false. Nothing written. Not promoted. | v0.10.118 `service`, `SCOPE_v0.10.118.md` | Training machine. Specification not recorded. |
 | Own fields, new reader | Mean 6/8. Sum 4/8. Mean relation 7/8, above always-`is` at 4/8. Negation 4/4. `loam` abstained on relation. `puck` put `not` in the outcome slot. Sum also abstained on relation for `kelp` and `gnat`. Documents applied false. Admitted 0. Route file unchanged. Path closed false. Locked file not overwritten. | v0.10.119 `own`, `SCOPE_v0.10.119.md` | Training machine. Specification not recorded. |
 | Heavier operation cue | Mean 6/8. Sum 6/8, up from 4/8. Mean relation 7/8. Negation 4/4. `loam` and `gnat` matched on both readings. `kelp` abstained on the relation. `puck` still put `not` in the outcome slot. Documents applied false. Admitted 0. Route file unchanged. The v0.10.119 score stays. Path closed false. | v0.10.120 `slot`, `SCOPE_v0.10.120.md` | Training machine. Specification not recorded. |
+| Matched rows retained | 6 retained: `brine`, `loam`, `gnat`, `wren`, `vole`, `moth`. `kelp` abstained, not retained. `puck` put `not` in the outcome slot, not retained. Mean 6/8. Sum 6/8. Contradiction blocked 6. Route file unchanged. Path closed false. The v0.10.120 score stays. | v0.10.121 `fold`, `SCOPE_v0.10.121.md` | Training machine. Specification not recorded. |
 
 ## Failures and negative results
 
@@ -178,7 +179,6 @@ These are recorded in the repository as they are. They are part of the evidence.
 | v0.10.60 `balance` | Implemented. The training machine has not pasted this run. | `SCOPE_v0.10.60.md` |
 | `capacity` (v0.10.31) | Opens only as a report. A larger model is not constructed. | `SCOPE_v0.10.31.md` |
 | Step 4: unify neural acquisition and structural retention | Not completed. Phase 1 closed false at 0/8. Phase 2 closed false: mean relation 2/8, below always-`is` at 4/8. Phase 3 closed false: matched 0/8, admitted 0. Phase 4 closed false: the route file and the locked reader are not the same file. | `ROADMAP_LOCK.md`, v0.10.70, v0.10.71, `SCOPE_v0.10.115.md`, `SCOPE_v0.10.118.md` |
-| `fold` (v0.10.121) | Implemented. Not yet run. Retains a row only when both readings match. A miss is not retained. No outcome exclusion. The route file is not replaced unless all eight match. The 6/8 score stays. | `SCOPE_v0.10.121.md` |
 | Scale from 10 to 100 to 1,000 to 10,000 cumulative learning, and INT4 | Later; not the current target | `ROADMAP_LOCK.md` |
 | Scale the join past 10,000 facts | Pending | `SCOPE_v0.10.32.md` |
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
