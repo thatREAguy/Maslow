@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.113 — 2026-12-06
 
-`persist` is phase 2 and has not been run on the training machine. One document is not enough. A copy is not a second witness. Two different documents make one emitted fact `consistent`, and one contradicting document blocks it. The other `gain` rows are not admitted. Phase 3 is not this command. The locked checkpoint is not overwritten. This is not a 99.4% result. This is not autonomous learning.
+`persist` ran on the training machine. The route path emitted `chert is gray`. One document was not enough. A copy did not count. Two different documents made that fact `consistent`. Reload kept it. One contradicting document blocked it. The other `gain` rows admitted were 0. Nothing was promoted. The locked checkpoint was not written. Phase 3 did not run. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.112 — 2026-12-06
 
