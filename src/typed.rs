@@ -631,6 +631,34 @@ impl TypedTransformer {
         Ok(((nll + peaked)? + avoid)?)
     }
 
+    fn loss_context_only(&self, sentences: &[&str], spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?.detach();
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        context_choice_nll(&hidden, role_q, &lengths, spans)
+    }
+
+    fn step_context_row(&self, loss: &Tensor) -> candle_core::Result<()> {
+        let grads = loss.backward()?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let grad = grads.get(role_q).ok_or_else(|| candle_core::Error::Msg("the context row had no gradient".into()))?;
+        let value = role_q.to_vec2::<f32>()?;
+        let slope = grad.to_vec2::<f32>()?;
+        if value.len() != 5 || slope.len() != 5 || value[3].len() != slope[3].len() {
+            return Err(candle_core::Error::Msg("the role queries are not five rows".into()));
+        }
+        let mut next = value;
+        let step = LEARNING_RATE as f32;
+        for col in 0..next[3].len() {
+            next[3][col] -= step * slope[3][col];
+        }
+        let flat: Vec<f32> = next.into_iter().flatten().collect();
+        let width = flat.len() / 5;
+        let updated = Tensor::from_vec(flat, (5, width), role_q.device())?;
+        candle_core::Var::from_tensor(role_q)?.set(&updated)?;
+        Ok(())
+    }
+
     /// Other roles keep their span loss. The operation row is a word, and the cue word has to beat the rest.
     /// No extra weight is put on `is`. No token is removed.
     fn loss_word(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
@@ -3009,6 +3037,40 @@ fn context_absent_nll(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], spans
     nll.sum_all()? / count
 }
 
+fn context_choice_nll(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
+    let (batch, seq, dim) = hidden.dims3()?;
+    let query = role_q.narrow(0, 3, 1)?.contiguous()?;
+    let flat = hidden.reshape((batch * seq, dim))?.contiguous()?;
+    let logits = flat.matmul(&query.t()?.contiguous()?)?.reshape((batch, seq))?;
+    let logits = (logits / (dim as f64).sqrt())?.broadcast_add(&pad_mask(lengths, seq, hidden.device())?.squeeze(1)?)?;
+    let absent_logit = Tensor::from_vec(vec![CONTEXT_ABSENT_LOGIT as f32; batch], (batch, 1), hidden.device())?;
+    let probs = ops::softmax(&Tensor::cat(&[&logits, &absent_logit], 1)?, D::Minus1)?;
+    let word_probs = probs.narrow(1, 0, seq)?;
+    let absent_probs = probs.narrow(1, seq, 1)?;
+    let mut gold = vec![0.0f32; batch * seq];
+    let mut on_word = vec![0.0f32; batch];
+    let mut on_absent = vec![0.0f32; batch];
+    for row in 0..batch {
+        let (start, end) = spans.get(row).copied().unwrap_or([(0, 0); 3])[1];
+        if end > start && end <= seq {
+            for col in start..end {
+                gold[row * seq + col] = 1.0;
+            }
+            on_word[row] = 1.0;
+        } else {
+            on_absent[row] = 1.0;
+        }
+    }
+    let device = hidden.device();
+    let gold = Tensor::from_vec(gold, (batch, seq), device)?;
+    let on_word = Tensor::from_vec(on_word, (batch, 1), device)?;
+    let on_absent = Tensor::from_vec(on_absent, (batch, 1), device)?;
+    let span_mass = word_probs.mul(&gold)?.sum_keepdim(D::Minus1)?;
+    let chosen = (span_mass.broadcast_mul(&on_word)? + absent_probs.broadcast_mul(&on_absent)?)?;
+    let nll = chosen.affine(1.0, 1e-8)?.log()?.neg()?;
+    nll.sum_all()? / batch as f64
+}
+
 fn choose_content(sentence: &str, weights: &[Vec<f32>], len: usize, exclusive: bool) -> (String, f32, String, f32, String, f32) {
     let words = content_words(sentence, weights, len, false, false);
     let mode = if exclusive { Assign::Greedy } else { Assign::Independent };
@@ -3910,6 +3972,43 @@ pub fn train_slot(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> R
         model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// The context query is the only written row. The backbone is detached. The other role rows are checked.
+pub fn train_context_only(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rows.is_empty() || steps == 0 {
+        anyhow::bail!("the context lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the context reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let role_before = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, _) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_context_only(&sentences, &spans).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.step_context_row(&loss).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    let role_after = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    if role_before.len() != 5 || role_after.len() != 5 {
+        anyhow::bail!("the role queries moved");
+    }
+    for row in [0usize, 1, 2, 4] {
+        if role_before[row] != role_after[row] {
+            anyhow::bail!("the context step moved another role");
+        }
+    }
+    if role_before[3] == role_after[3] {
+        anyhow::bail!("the context row did not move");
+    }
     model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
     let after = std::fs::read(source)?;
     Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })

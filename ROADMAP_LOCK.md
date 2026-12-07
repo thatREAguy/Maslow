@@ -116,6 +116,8 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `mass` v0.10.138 ran on the training machine. It did not train. Hue stayed `addax|coulee||white`, operation word `white`. Seen affirmative operation was `is` on 6 of 7 sums and 7 of 7 means. Seen negative operation was `not` on 4 of 4. On 16 new pairs, operation `is` was 11 of 16 sums and 14 of 16 means, and operation `not` was 13 of 16 on both. The color won once, `duiker is orange at sabkha`, and the mean did not overturn it. No sentence was selected. The read printed PASS. The parent rejected its own wording and did not reload. Admitted 0. Phase 1 closed false. The original twenty stay separate. See `SCOPE_v0.10.138.md`.
 
+`arms` v0.10.148 is built and has not been run. Arm A is zero extra steps. Arm B writes only the context query. Arm C mixes the pairs into the diverse lesson. Nothing is installed. Phase 1 stays open. See `SCOPE_v0.10.148.md`.
+
 `place` v0.10.147 ran on the training machine. The copy was mean full 4 of 8 and sum full 3 of 8. It was not installed. The seated score stays 3 of 8 and 3 of 8. Phase 1 stays open. See `SCOPE_v0.10.147.md`.
 
 `eight` v0.10.146 ran on the training machine. It did not train. Mean full 3 of 8. Sum full 3 of 8. The three matches name a place. The five misses fill the context slot. Relation was 8 of 8 on both poolings. That count is not phase 2. Nothing was stored. The `bare` row is not rewritten. Phase 1 closed false. Phases 2, 3, and 4 were not run. Step 4 stays open. See `SCOPE_v0.10.146.md`.

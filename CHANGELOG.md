@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.148 — 2026-12-07
+
+`arms` is built and has not been run. Arm A is the absent-context decoder at zero extra steps. Arm B trains only the context query for 200 steps and checks that the other role rows stay put. Arm C mixes the place pairs into the diverse lesson and trains the slot loss for 200 steps. Both poolings are scored on the bare eight and on a holdout that is not those lessons. The count stays 70,235. Nothing is installed. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.147 — 2026-12-07
 
 The context pointer has an absent class. The logit is fixed at 0. No parameter is added. A word wins only when its score is strictly greater. The class does not look for `at`. The slot loss now trains that class when the place span is empty. It used to skip those rows. `place` ran on the training machine. It trained a copy for 200 steps and did not train the installed file. The copy stayed 70,235 parameters and was not installed. On the bare eight the copy was mean full 4 of 8 and sum full 3 of 8. Mean matches were `chert is gray`, `silt is not white`, `thorn is not blue at noon`, and `lichen is not yellow`. Sum matches were the first three of those. `fern is green at noon` came back `fern|noon||green` on sum and `fern|||green` on mean. `mica is pale` came back `mica|||pale` on both. `yew is dark at dusk` came back `yew||is|dark` on both. `basalt is not black` stayed `basalt|black|is not|black` on both. `lichen` was exact on mean only. The seated `eight` score stays 3 of 8 and 3 of 8. Phase 1 is not this file. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.

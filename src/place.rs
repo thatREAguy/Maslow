@@ -125,7 +125,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn lesson_rows() -> Vec<SpanRow> {
+pub(crate) fn lesson_rows() -> Vec<SpanRow> {
     let mut rows = Vec::new();
     for pair in PAIRS {
         rows.push(SpanRow { sentence: pair.bare.into(), entity: pair.entity.into(), context: String::new(), outcome: pair.outcome.into() });
