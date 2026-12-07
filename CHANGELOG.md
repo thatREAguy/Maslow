@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.150 — 2026-12-07
 
-`norm` is built and has not been run. The sum comparison now uses the word mean, so a long color does not beat the absent class by byte count. The absent logit is not scaled again. Arm B is rebuilt and scored under that comparison. The next 200 steps write only the context query on negative pairs, `X is not Y` beside `X is not Y at Z`, from the diverse lexicon. The evaluation sentences are not the lesson. The count stays 70,235. Nothing is installed. The v0.10.149 rows stay the old comparison. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`norm` ran on the training machine. The installed file was not trained. Neither copy was installed. The count stayed 70,235. On the rebuilt baseline the five negative sentences with no place stayed 0 of 5 and 0 of 5. Dividing the sum by the word length did not change those five, because the absent score was already below the word mean. After 200 context-only steps on negative pairs, that bucket was 2 of 5 and 2 of 5. The new exacts were `silt is not white` and `oryx is not dark`. `quoll is not blue` became exact on the reserved holdout. Reserved went from 4 of 8 and 4 of 8 to 5 of 8 and 5 of 8. Relation misses were 0. Explicit-context regressions were 0. `basalt`, `lichen`, and `civet` stayed peaked. On `lichen` the word mean is 0.1638 and the absent score is 0.0037. The bare eight lines are 6 exact and 2 wrong on both poolings. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.149 — 2026-12-07
 
