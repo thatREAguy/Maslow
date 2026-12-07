@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.134 — 2026-12-06
+
+`plain` is built and has not been run. It does not train. It reads the same eight sentences as `batch`. A decoded tuple is admitted without checking the answer. A document that moves the context to `ridge` must not corroborate it. A file of the sentence itself corroborates the proposal only when the two parses agree. A disagreement stays `unverified` and is not replaced by the written sentence. The answer is printed and is not the gate. The file is not rewritten. The original twenty stay 0/20. Step 4 stays open. The four frozen rows stay failed. The parameter count stays 70,235. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.133 — 2026-12-06
 
 `batch` ran on the training machine. It did not train. The seated file stayed the diverse seed-0 reader: one block, 32-byte window, 70,235 parameters. Eight sealed sentences, four affirmative and four negative. Acquisition was 7 of 8. All four affirmative sentences were exact. Three negative sentences were exact. `okapi is not black at butte` was read as `okapi|at|is not|black` and was not stored. The context pointer selected `at`. The entity, the relation, and the outcome on that row matched. `saiga` and `oribi` stayed `unverified` with no document, before and after restart. Five duplicates did not add a witness. `coati` and `fossa` stayed at one witness and were reconstructed with the reader closed and 0 forwards. `civet`, `bilby`, and `kudu` were reconstructed and then contradicted. The next recall was empty. No claim was supplied. The file was not rewritten. The original twenty stay 0/20. Step 4 stays open. The four frozen rows stay failed. This is not a 99.4% result. This is not autonomous learning.
