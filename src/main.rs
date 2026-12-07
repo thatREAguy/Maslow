@@ -1095,6 +1095,9 @@ fn main() -> anyhow::Result<()> {
         Some("plain") => maslow::plain::run(std::path::Path::new(".")),
         Some("plain-read") => maslow::plain::read(std::path::Path::new(".")),
         Some("plain-reload") => maslow::plain::reload(std::path::Path::new(".")),
+        Some("stand") => maslow::stand::run(std::path::Path::new(".")),
+        Some("stand-read") => maslow::stand::read(std::path::Path::new(".")),
+        Some("stand-reload") => maslow::stand::reload(std::path::Path::new(".")),
         Some("within") => maslow::within::run(std::path::Path::new(".")),
         Some("within-read") => maslow::within::read(std::path::Path::new(".")),
         Some("within-reload") => maslow::within::reload(std::path::Path::new(".")),
@@ -1248,6 +1251,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe verify invalidate sun|clear_day");
             println!("  maslow.exe batch");
             println!("  maslow.exe plain");
+            println!("  maslow.exe stand");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }

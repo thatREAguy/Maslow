@@ -1054,12 +1054,14 @@ fn claim_of(line: &str) -> Option<Skeleton> {
 }
 
 /// A document line the closed lists do not name. The fields come from the line, not from a caller-supplied claim.
+/// One leading "the" is not part of the name. Any other wording is not read.
 fn open_copula(words: &[&str]) -> Option<Skeleton> {
     let token = |word: &str| {
         let closed = ["is", "not", "at", "what", "the", "a", "an", "and"];
         word.len() >= 2 && word.bytes().all(|byte| byte.is_ascii_lowercase()) && !closed.contains(&word)
     };
-    match words {
+    let body = if words.first() == Some(&"the") { &words[1..] } else { words };
+    match body {
         [e, "is", "not", v, "at", c] if token(e) && token(v) && token(c) && e != v && e != c => Some(skeleton(e, c, "is not", v)),
         [e, "is", v, "at", c] if token(e) && token(v) && token(c) && e != v && v != c => Some(skeleton(e, c, "is", v)),
         _ => None,
