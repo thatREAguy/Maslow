@@ -665,8 +665,72 @@ impl TypedTransformer {
         nll + rank
     }
 
+    fn loss_context_keys(
+        &self,
+        rank_sentences: &[&str],
+        rank_spans: &[[(usize, usize); 3]],
+        replay_sentences: &[&str],
+        replay_spans: &[[(usize, usize); 3]],
+        replay_cues: &[Vec<(usize, usize)>],
+    ) -> candle_core::Result<Tensor> {
+        let (rank_ids, rank_lengths) = batch_token_ids(rank_sentences, self.max_seq)?;
+        let rank_hidden = self.backbone(&rank_ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let nll = context_choice_nll(&rank_hidden, role_q, &rank_lengths, rank_spans)?;
+        let rank = context_rank_margin(&rank_hidden, role_q, &rank_lengths, rank_spans, rank_sentences)?;
+        let (replay_ids, replay_lengths) = batch_token_ids(replay_sentences, self.max_seq)?;
+        let replay_hidden = self.backbone(&replay_ids)?;
+        let weights = self.role_bundle(&replay_ids, &replay_hidden, &replay_lengths)?.1;
+        let pointers = pointer_nll(&weights, replay_spans)?;
+        let operation = word_operation_loss(&replay_hidden, &replay_ids, role_q, &replay_lengths, replay_cues)?;
+        (nll + rank)? + pointers + operation
+    }
+
     fn step_context_row(&self, loss: &Tensor) -> candle_core::Result<()> {
         let grads = loss.backward()?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let grad = grads.get(role_q).ok_or_else(|| candle_core::Error::Msg("the context row had no gradient".into()))?;
+        let value = role_q.to_vec2::<f32>()?;
+        let slope = grad.to_vec2::<f32>()?;
+        if value.len() != 5 || slope.len() != 5 || value[3].len() != slope[3].len() {
+            return Err(candle_core::Error::Msg("the role queries are not five rows".into()));
+        }
+        let mut next = value;
+        let step = LEARNING_RATE as f32;
+        for col in 0..next[3].len() {
+            next[3][col] -= step * slope[3][col];
+        }
+        let flat: Vec<f32> = next.into_iter().flatten().collect();
+        let width = flat.len() / 5;
+        let updated = Tensor::from_vec(flat, (5, width), role_q.device())?;
+        candle_core::Var::from_tensor(role_q)?.set(&updated)?;
+        Ok(())
+    }
+
+    fn shift_tensor(&self, value: &Tensor, grads: &candle_core::backprop::GradStore) -> candle_core::Result<()> {
+        let grad = grads.get(value).ok_or_else(|| candle_core::Error::Msg("a projection had no gradient".into()))?;
+        let current = value.flatten_all()?.to_vec1::<f32>()?;
+        let slope = grad.flatten_all()?.to_vec1::<f32>()?;
+        if current.len() != slope.len() {
+            return Err(candle_core::Error::Msg("a projection gradient changed shape".into()));
+        }
+        let step = LEARNING_RATE as f32;
+        let next: Vec<f32> = current.iter().zip(&slope).map(|(value, slope)| value - step * slope).collect();
+        let updated = Tensor::from_vec(next, value.shape(), value.device())?;
+        candle_core::Var::from_tensor(value)?.set(&updated)?;
+        Ok(())
+    }
+
+    fn step_key_value(&self, loss: &Tensor) -> candle_core::Result<()> {
+        let grads = loss.backward()?;
+        self.shift_tensor(self.attn_k.weight(), &grads)?;
+        if let Some(bias) = self.attn_k.bias() {
+            self.shift_tensor(bias, &grads)?;
+        }
+        self.shift_tensor(self.attn_v.weight(), &grads)?;
+        if let Some(bias) = self.attn_v.bias() {
+            self.shift_tensor(bias, &grads)?;
+        }
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
         let grad = grads.get(role_q).ok_or_else(|| candle_core::Error::Msg("the context row had no gradient".into()))?;
         let value = role_q.to_vec2::<f32>()?;
@@ -4334,6 +4398,62 @@ pub fn train_context_rank(source: &Path, dest: &Path, rows: &[SpanRow], steps: u
     }
     if role_before[3] == role_after[3] {
         anyhow::bail!("the context row did not move");
+    }
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// The rank step also writes the attention key and value. The other role rows stay put.
+pub fn train_context_keys(source: &Path, dest: &Path, rank_rows: &[SpanRow], replay_rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rank_rows.is_empty() || replay_rows.is_empty() || steps == 0 {
+        anyhow::bail!("the key lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the context reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let role_before = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let key_before = model.attn_k.weight().flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let value_before = model.attn_v.weight().flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let query_before = model.attn_q.weight().flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let out_before = model.attn_out.weight().flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let ffn_before = model.ffn1.weight().flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut rank_cursor = 0usize;
+    let mut replay_cursor = 0usize;
+    for _ in 0..steps {
+        let (rank_owned, rank_spans, _) = span_batch(rank_rows, &mut rank_cursor);
+        let (replay_owned, replay_spans, replay_cues) = span_batch(replay_rows, &mut replay_cursor);
+        let rank_sentences: Vec<&str> = rank_owned.iter().map(String::as_str).collect();
+        let replay_sentences: Vec<&str> = replay_owned.iter().map(String::as_str).collect();
+        let loss = model.loss_context_keys(&rank_sentences, &rank_spans, &replay_sentences, &replay_spans, &replay_cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.step_key_value(&loss).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    let role_after = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let key_after = model.attn_k.weight().flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let value_after = model.attn_v.weight().flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let query_after = model.attn_q.weight().flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let out_after = model.attn_out.weight().flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let ffn_after = model.ffn1.weight().flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    if role_before.len() != 5 || role_after.len() != 5 {
+        anyhow::bail!("the role queries moved");
+    }
+    for row in [0usize, 1, 2, 4] {
+        if role_before[row] != role_after[row] {
+            anyhow::bail!("the key step moved another role");
+        }
+    }
+    if role_before[3] == role_after[3] {
+        anyhow::bail!("the context row did not move");
+    }
+    if key_before == key_after || value_before == value_after {
+        anyhow::bail!("a key or value projection did not move");
+    }
+    if query_before != query_after || out_before != out_after || ffn_before != ffn_after {
+        anyhow::bail!("the query or feed-forward moved");
     }
     model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
     let after = std::fs::read(source)?;

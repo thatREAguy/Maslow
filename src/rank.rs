@@ -203,7 +203,7 @@ fn buckets(arm: &str, rows: &[Seen]) {
     println!("arm {arm} reserved sum {reserved_sum} of {reserved_n}. mean {reserved_mean} of {reserved_n}.");
 }
 
-fn rank_rows() -> Result<Vec<SpanRow>> {
+pub(crate) fn rank_rows() -> Result<Vec<SpanRow>> {
     let base = negative_pairs(&diverse_lesson()?)?;
     let extra = longer_pairs()?;
     let mut rows = Vec::with_capacity(base.len() + extra.len());
