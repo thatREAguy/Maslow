@@ -17,7 +17,7 @@ The contradiction and corroboration protocols are closed. They are one evidence 
 | Original twenty | 0 of 20. A separate benchmark. Not one of these protocols |
 | INT4 | Not run |
 | Scaling | Not run |
-| Step 4 | Open |
+| Step 4 | Open. Locked as four phases in `SCOPE_v0.10.145.md`. The failed `bare`, `above`, `kept`, and `service` rows are not rewritten. The closed evidence lifecycle is not this close |
 
 What these runs demonstrate is persistent, evidence-governed memory with frozen neural weights: a neural proposal can be stored unverified, become consistent when a fixture agrees, survive restart without reopening the reader, and lose permission to assert when an opposing fixture arrives. The fixtures are controlled. Duplicate evidence is rejected. The checkpoint is checked byte for byte.
 
@@ -67,7 +67,7 @@ These three are locked. A later command does not start the next phase by rewriti
 
 ## Step 4 close
 
-These four phases are what closes step 4. The three phases above do not. A frame is not an acquired field. INT4 is not one of these phases.
+These four phases are what closes step 4. They are locked again as v0.10.145. The failed rows below are not rewritten. `one`, `two`, `three`, and `corroborate` are not these phases. See `SCOPE_v0.10.145.md`. The three phases above do not close step 4. A frame is not an acquired field. INT4 is not one of these phases.
 
 | Phase | What closes it | Status |
 |---|---|---|
