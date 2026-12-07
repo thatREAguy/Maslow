@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.152 — 2026-12-07
+
+`rank` is built and has not been run. On a negative sentence with no place, the absent logit must clear the highest other word logit by 1. A sentence with a place does not get that term. The decoder does not look for `at`. Longer subjects are mixed into the negative pairs. `coypu` stays in the holdout. The count stays 70,235. Nothing is installed. The v0.10.151 rows stay as recorded. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.151 — 2026-12-07
 
 `edge` ran on the training machine. The installed file was not trained. Neither copy was installed. The count stayed 70,235. The decoder did not look for `at`. Relation misses were 0. Explicit-context regressions were 0. Negative sentences with no place moved from 0 of 5 to 2 of 5 on both poolings, the same bucket as `norm`. The new exacts were again `silt is not white` and `oryx is not dark`. `quoll is not blue` became exact on the reserved holdout. Reserved went from 4 of 8 to 5 of 8 on both poolings. `basalt`, `lichen`, and `civet` stayed peaked. On `basalt` the word mean is 0.1914 and the absent score is 0.0015. On `civet` the word mean is 0.1992 and the absent score is 0.0018. The bare eight lines are 6 exact and 2 wrong on both poolings. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.

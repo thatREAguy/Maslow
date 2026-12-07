@@ -656,6 +656,15 @@ impl TypedTransformer {
         nll + penalty
     }
 
+    fn loss_context_rank(&self, sentences: &[&str], spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?.detach();
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let nll = context_choice_nll(&hidden, role_q, &lengths, spans)?;
+        let rank = context_rank_margin(&hidden, role_q, &lengths, spans, sentences)?;
+        nll + rank
+    }
+
     fn step_context_row(&self, loss: &Tensor) -> candle_core::Result<()> {
         let grads = loss.backward()?;
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
@@ -3223,6 +3232,60 @@ fn context_edge_penalty(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], sen
     total / count
 }
 
+const CONTEXT_RANK_MARGIN: f64 = 1.0;
+
+/// On a negative sentence with no place, the absent logit must clear the highest
+/// other word logit by `CONTEXT_RANK_MARGIN`. Rows that contain a place add nothing here.
+fn context_rank_margin(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], spans: &[[(usize, usize); 3]], sentences: &[&str]) -> candle_core::Result<Tensor> {
+    let (batch, seq, dim) = hidden.dims3()?;
+    let query = role_q.narrow(0, 3, 1)?.contiguous()?;
+    let flat = hidden.reshape((batch * seq, dim))?.contiguous()?;
+    let logits = flat.matmul(&query.t()?.contiguous()?)?.reshape((batch, seq))?;
+    let logits = (logits / (dim as f64).sqrt())?.broadcast_add(&pad_mask(lengths, seq, hidden.device())?.squeeze(1)?)?;
+    let mut total = Tensor::zeros((), hidden.dtype(), hidden.device())?;
+    let mut count = 0.0f64;
+    for row in 0..batch {
+        let sentence = sentences.get(row).copied().unwrap_or("");
+        let (gold_start, gold_end) = spans.get(row).copied().unwrap_or([(0, 0); 3])[1];
+        if gold_end > gold_start || !sentence.contains(" is not ") {
+            continue;
+        }
+        let limit = lengths.get(row).copied().unwrap_or(0).min(sentence.len()).min(seq);
+        let bytes = sentence.as_bytes();
+        let mut cursor = 0usize;
+        let mut best: Option<Tensor> = None;
+        while cursor < limit {
+            while cursor < limit && bytes[cursor] == b' ' {
+                cursor += 1;
+            }
+            if cursor >= limit {
+                break;
+            }
+            let begin = cursor;
+            while cursor < limit && bytes[cursor] != b' ' {
+                cursor += 1;
+            }
+            let width = cursor - begin;
+            if width == 0 || token_after_at(bytes, begin) {
+                continue;
+            }
+            let mean = logits.narrow(0, row, 1)?.narrow(1, begin, width)?.mean_all()?.affine(1.0, CONTEXT_RANK_MARGIN)?;
+            best = Some(match best {
+                None => mean,
+                Some(best) => best.maximum(&mean)?,
+            });
+        }
+        if let Some(best) = best {
+            total = (total + best.relu()?)?;
+            count += 1.0;
+        }
+    }
+    if count == 0.0 {
+        return Tensor::zeros((), hidden.dtype(), hidden.device());
+    }
+    total / count
+}
+
 fn choose_content(sentence: &str, weights: &[Vec<f32>], len: usize, exclusive: bool) -> (String, f32, String, f32, String, f32) {
     let words = content_words(sentence, weights, len, false, false);
     let mode = if exclusive { Assign::Greedy } else { Assign::Independent };
@@ -4221,6 +4284,43 @@ pub fn train_context_edge(source: &Path, dest: &Path, rows: &[SpanRow], steps: u
         let (owned, spans, _) = span_batch(rows, &mut cursor);
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_context_edge(&sentences, &spans).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.step_context_row(&loss).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    let role_after = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    if role_before.len() != 5 || role_after.len() != 5 {
+        anyhow::bail!("the role queries moved");
+    }
+    for row in [0usize, 1, 2, 4] {
+        if role_before[row] != role_after[row] {
+            anyhow::bail!("the context step moved another role");
+        }
+    }
+    if role_before[3] == role_after[3] {
+        anyhow::bail!("the context row did not move");
+    }
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// Same context-row step. The margin is only on a negative sentence with no place.
+pub fn train_context_rank(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rows.is_empty() || steps == 0 {
+        anyhow::bail!("the rank lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the context reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let role_before = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, _) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_context_rank(&sentences, &spans).map_err(|error| anyhow::anyhow!("{error}"))?;
         model.step_context_row(&loss).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     let role_after = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;

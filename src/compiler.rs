@@ -62,6 +62,7 @@ pub use typed::pick_context;
 pub use typed::train_context_only;
 pub use typed::train_context_norm;
 pub use typed::train_context_edge;
+pub use typed::train_context_rank;
 pub(crate) use typed::token_after_at;
 pub use typed::ContextGap;
 pub use typed::read_side;

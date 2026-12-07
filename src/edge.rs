@@ -192,7 +192,6 @@ fn spawn(exe: &Path, root: &Path, command: &str) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::compiler::token_after_at;
 
     #[test]
