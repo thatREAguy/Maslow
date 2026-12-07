@@ -187,7 +187,7 @@ fn buckets(arm: &str, rows: &[Seen]) {
     println!("arm {arm} reserved sum {reserved_sum} of {reserved_n}. mean {reserved_mean} of {reserved_n}.");
 }
 
-fn negative_pairs(diverse: &[SpanRow]) -> Result<Vec<SpanRow>> {
+pub(crate) fn negative_pairs(diverse: &[SpanRow]) -> Result<Vec<SpanRow>> {
     if diverse.len() % 2 != 0 { bail!("the diverse lesson is not paired") }
     let mut rows = Vec::new();
     for pair in diverse.chunks(2) {

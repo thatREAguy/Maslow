@@ -61,6 +61,8 @@ pub use typed::{distill_balanced, exposure_counts, split_balanced, train_ablate,
 pub use typed::pick_context;
 pub use typed::train_context_only;
 pub use typed::train_context_norm;
+pub use typed::train_context_edge;
+pub(crate) use typed::token_after_at;
 pub use typed::ContextGap;
 pub use typed::read_side;
 pub use typed::operation_cue;

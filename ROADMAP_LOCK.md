@@ -116,6 +116,8 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `mass` v0.10.138 ran on the training machine. It did not train. Hue stayed `addax|coulee||white`, operation word `white`. Seen affirmative operation was `is` on 6 of 7 sums and 7 of 7 means. Seen negative operation was `not` on 4 of 4. On 16 new pairs, operation `is` was 11 of 16 sums and 14 of 16 means, and operation `not` was 13 of 16 on both. The color won once, `duiker is orange at sabkha`, and the mean did not overturn it. No sentence was selected. The read printed PASS. The parent rejected its own wording and did not reload. Admitted 0. Phase 1 closed false. The original twenty stay separate. See `SCOPE_v0.10.138.md`.
 
+`edge` v0.10.151 is built and has not been run. The decoder does not look for `at`. The training penalty is on a context word that is not immediately after `at`. Nothing is installed. Phase 1 stays open. See `SCOPE_v0.10.151.md`.
+
 `norm` v0.10.150 ran on the training machine. Nothing was installed. Relation misses were 0. Explicit-context regressions were 0. Negative sentences with no place moved from 0 of 5 to 2 of 5 on both poolings. Phase 1 stays open. See `SCOPE_v0.10.150.md`.
 
 `gap` v0.10.149 ran on the training machine. Nothing was installed. Relation misses were 0. Explicit-context regressions were 0. Negative sentences with no place stayed 0 of 5 on the sum and moved to 1 of 5 on the mean. Phase 1 stays open. See `SCOPE_v0.10.149.md`.

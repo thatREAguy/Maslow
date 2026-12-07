@@ -68,6 +68,7 @@ pub mod corroborate;
 pub mod eight;
 pub mod place;
 pub mod arms;
+pub mod edge;
 pub mod gap;
 pub mod norm;
 pub mod bare;

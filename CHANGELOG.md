@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.151 — 2026-12-07
+
+`edge` is built and has not been run. The decoder does not look for `at`. The negative-pair steps push a positive context logit below the absent logit when the word is not immediately after `at`. The token after `at` is not penalized. There is no place list. The count stays 70,235. Nothing is installed. The v0.10.150 rows stay as recorded. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.150 — 2026-12-07
 
 `norm` ran on the training machine. The installed file was not trained. Neither copy was installed. The count stayed 70,235. On the rebuilt baseline the five negative sentences with no place stayed 0 of 5 and 0 of 5. Dividing the sum by the word length did not change those five, because the absent score was already below the word mean. After 200 context-only steps on negative pairs, that bucket was 2 of 5 and 2 of 5. The new exacts were `silt is not white` and `oryx is not dark`. `quoll is not blue` became exact on the reserved holdout. Reserved went from 4 of 8 and 4 of 8 to 5 of 8 and 5 of 8. Relation misses were 0. Explicit-context regressions were 0. `basalt`, `lichen`, and `civet` stayed peaked. On `lichen` the word mean is 0.1638 and the absent score is 0.0037. The bare eight lines are 6 exact and 2 wrong on both poolings. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
