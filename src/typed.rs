@@ -750,6 +750,33 @@ impl TypedTransformer {
         Ok(())
     }
 
+    fn step_query_ffn(&self, loss: &Tensor) -> candle_core::Result<()> {
+        let grads = loss.backward()?;
+        for linear in [&self.attn_k, &self.attn_v, &self.attn_q, &self.ffn1, &self.ffn2] {
+            self.shift_tensor(linear.weight(), &grads)?;
+            if let Some(bias) = linear.bias() {
+                self.shift_tensor(bias, &grads)?;
+            }
+        }
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let grad = grads.get(role_q).ok_or_else(|| candle_core::Error::Msg("the context row had no gradient".into()))?;
+        let value = role_q.to_vec2::<f32>()?;
+        let slope = grad.to_vec2::<f32>()?;
+        if value.len() != 5 || slope.len() != 5 || value[3].len() != slope[3].len() {
+            return Err(candle_core::Error::Msg("the role queries are not five rows".into()));
+        }
+        let mut next = value;
+        let step = LEARNING_RATE as f32;
+        for col in 0..next[3].len() {
+            next[3][col] -= step * slope[3][col];
+        }
+        let flat: Vec<f32> = next.into_iter().flatten().collect();
+        let width = flat.len() / 5;
+        let updated = Tensor::from_vec(flat, (5, width), role_q.device())?;
+        candle_core::Var::from_tensor(role_q)?.set(&updated)?;
+        Ok(())
+    }
+
     /// Other roles keep their span loss. The operation row is a word, and the cue word has to beat the rest.
     /// No extra weight is put on `is`. No token is removed.
     fn loss_word(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
@@ -4454,6 +4481,65 @@ pub fn train_context_keys(source: &Path, dest: &Path, rank_rows: &[SpanRow], rep
     }
     if query_before != query_after || out_before != out_after || ffn_before != ffn_after {
         anyhow::bail!("the query or feed-forward moved");
+    }
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// The same rank step. The attention query and both feed-forward layers are written too.
+pub fn train_context_query(source: &Path, dest: &Path, rank_rows: &[SpanRow], replay_rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rank_rows.is_empty() || replay_rows.is_empty() || steps == 0 {
+        anyhow::bail!("the query lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the context reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let flat = |tensor: &Tensor| tensor.flatten_all().and_then(|flat| flat.to_vec1::<f32>()).map_err(|error| anyhow::anyhow!("{error}"));
+    let role_before = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let key_before = flat(model.attn_k.weight())?;
+    let value_before = flat(model.attn_v.weight())?;
+    let query_before = flat(model.attn_q.weight())?;
+    let out_before = flat(model.attn_out.weight())?;
+    let ffn_before = flat(model.ffn1.weight())?;
+    let ffn2_before = flat(model.ffn2.weight())?;
+    let mut rank_cursor = 0usize;
+    let mut replay_cursor = 0usize;
+    for _ in 0..steps {
+        let (rank_owned, rank_spans, _) = span_batch(rank_rows, &mut rank_cursor);
+        let (replay_owned, replay_spans, replay_cues) = span_batch(replay_rows, &mut replay_cursor);
+        let rank_sentences: Vec<&str> = rank_owned.iter().map(String::as_str).collect();
+        let replay_sentences: Vec<&str> = replay_owned.iter().map(String::as_str).collect();
+        let loss = model.loss_context_keys(&rank_sentences, &rank_spans, &replay_sentences, &replay_spans, &replay_cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.step_query_ffn(&loss).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    let role_after = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let key_after = flat(model.attn_k.weight())?;
+    let value_after = flat(model.attn_v.weight())?;
+    let query_after = flat(model.attn_q.weight())?;
+    let out_after = flat(model.attn_out.weight())?;
+    let ffn_after = flat(model.ffn1.weight())?;
+    let ffn2_after = flat(model.ffn2.weight())?;
+    if role_before.len() != 5 || role_after.len() != 5 {
+        anyhow::bail!("the role queries moved");
+    }
+    for row in [0usize, 1, 2, 4] {
+        if role_before[row] != role_after[row] {
+            anyhow::bail!("the query step moved another role");
+        }
+    }
+    if role_before[3] == role_after[3] {
+        anyhow::bail!("the context row did not move");
+    }
+    if key_before == key_after || value_before == value_after || query_before == query_after || ffn_before == ffn_after || ffn2_before == ffn2_after {
+        anyhow::bail!("a query projection did not move");
+    }
+    if out_before != out_after {
+        anyhow::bail!("the attention output moved");
     }
     model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
     let after = std::fs::read(source)?;

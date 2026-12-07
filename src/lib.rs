@@ -70,6 +70,7 @@ pub mod place;
 pub mod arms;
 pub mod edge;
 pub mod gap;
+pub mod query;
 pub mod keys;
 pub mod rank;
 pub mod norm;
