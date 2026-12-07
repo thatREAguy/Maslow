@@ -3,7 +3,7 @@
 //! look for `at`. The installed file is not written. Phase 1 is not this command.
 
 use crate::bare::ROWS;
-use crate::compiler::{checkpoint_layout, token_after_at, train_context_edge, train_context_only, LocalModel};
+use crate::compiler::{checkpoint_layout, train_context_edge, train_context_only, LocalModel};
 use crate::foundation::{LEADING_PARAMETERS, LEADING_READER};
 use crate::norm::negative_pairs;
 use crate::place::lesson_rows;
@@ -193,6 +193,7 @@ fn spawn(exe: &Path, root: &Path, command: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compiler::token_after_at;
 
     #[test]
     fn only_the_token_after_at_is_allowed_and_the_color_is_not() {
