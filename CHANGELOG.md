@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.146 — 2026-12-07
+
+`eight` is built and has not been run. The installed reader is not trained. It scores the seated 70,235-parameter file on the `bare` eight. Both sum and mean must match every field. An empty field is not the word `abstain`. The closed head is not called. The frame path is not called. Nothing is stored. The relation counts are not phase 2. Phases 3 and 4 are not this command. The `bare` row stays 0 of 8 and 0 of 8. Phase 1 stays open until the training machine prints `phase 1 closed true`. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.145 — 2026-12-07
 
 Step 4 is locked as four phases. This lock does not run them and does not close them. The eight sentences stay the `bare` eight. Phase 1 closes only when both poolings match every field. Phase 2 closes only when both relation counts are strictly above always-`is` at 4 of 8, negation included, with no programmed `is not`. Phase 3 stores a matched reading only after two documents that are not copies. One document is not enough. Phase 4 requires that the reader which produced the matches is the reader in service. `bare`, `above`, `kept`, and `service` stay failed and are not rewritten. `one`, `two`, `three`, and `corroborate` are not these phases. The original twenty are not this close. INT4 is not one of them. Scaling is not one of them. The reader is not trained. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
