@@ -118,7 +118,7 @@ pub fn read(dir: &Path) -> Result<()> {
         println!("arm {} sentence `{}`.", row.arm, row.sentence);
         println!("sum {} operation {}.", turn.sum, turn.sum_operation);
         println!("mean {} operation {}.", turn.mean, turn.mean_operation);
-        println!("rows record {prepared} printed only. rows record not admitted. match is not the gate.");
+        println!("rows record {prepared} printed only. rows record not admitted. prepared fields are the gate. prepared fields are not the admission.");
         println!("forwards {}.", turn.forwards);
         let Some((entity, context, relation, outcome)) = full_copula(&turn.mean) else {
             println!("mean is not a full copula. corroboration not sent. arm closed false.");

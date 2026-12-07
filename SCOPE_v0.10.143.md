@@ -2,7 +2,7 @@
 
 **Status:** ran on the training machine. The protocol held, including reload. The four cycles closed. The installed reader was not trained. This is not a new generalization. Step 4 stays open. INT4 was not run. Scaling was not run. The contradiction phases were not rerun. The historical failures were not rewritten. The original twenty were not scored. This is not a 99.4% result. This is not autonomous learning.
 
-`corroborate` uses the same frozen 70,235-parameter file. The four sentences are ones `rows` already read in full. The rows record is printed. It is not admitted. The live mean is the only admission. If that mean is not the prepared arm, the corroborating document is not sent.
+`corroborate` uses the same frozen 70,235-parameter file. The four sentences are ones `rows` already read in full. The rows record is printed. It is not written into the ledger. The live mean is the only admission. The prepared four fields are a gate: if the decoded mean is not that arm, nothing is admitted and the corroborating document is not sent. The recorded log printed `match is not the gate`. That line is false. The answer key was not injected. The match was required.
 
 | Arm | Sentence | Rows cell |
 |---|---|---|
@@ -27,6 +27,12 @@ All four live means matched the rows record. The rows record was not admitted. E
 Reload took 0 forwards and did not open the reader. All four were `reconstructed` again. One opposing document then left each standing `contradicted`. The recall was `refused` and the surface was empty. A copy of the denial did not count. The file was not rewritten. Parameters stayed 70,235.
 
 `addax`, `bongo`, and the original twenty were not rewritten. Step 4 stays open. These sentences had already been read by `rows`. The close is corroboration and one denial, not a new holdout.
+
+## Qualification
+
+The four sentences were previously successful `rows` readings. They are not an independent generalization set. The corroborating documents are controlled fixtures, not external facts. A copy of a document is rejected. The installed checkpoint is compared byte for byte and was not rewritten.
+
+The source line that said `match is not the gate` is corrected in v0.10.144. The control flow is unchanged. This qualification was not a new training-machine run.
 
 ```text
 maslow.exe corroborate

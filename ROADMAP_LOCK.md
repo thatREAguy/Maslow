@@ -4,6 +4,25 @@ The current target is steps 1 through 4. Scale and INT4 are later. They are not 
 
 Programming a rule into Maslow is not Maslow learning a rule.
 
+## Where the frozen reader stands
+
+The contradiction and corroboration protocols are closed. They are one evidence lifecycle on readings the frozen file had already produced. They are not step 4.
+
+| Protocol | Status |
+|---|---|
+| `one` v0.10.140 | Closed. A live mean was admitted unverified. A different color left it `contradicted` across restart |
+| `two` v0.10.141 | Closed. A later agreeing document did not restore that mean |
+| `three` v0.10.142 | Closed. The production route refused the contradicted mean and did not fall through to the reader |
+| `corroborate` v0.10.143 | Closed. Four previously successful `rows` readings were corroborated, served with the reader closed, reconstructed after restart, and emptied by one opposing document. The prepared fields were a gate. They were not the admission. The recorded line `match is not the gate` is false |
+| Original twenty | 0 of 20. A separate benchmark. Not one of these protocols |
+| INT4 | Not run |
+| Scaling | Not run |
+| Step 4 | Open |
+
+What these runs demonstrate is persistent, evidence-governed memory with frozen neural weights: a neural proposal can be stored unverified, become consistent when a fixture agrees, survive restart without reopening the reader, and lose permission to assert when an opposing fixture arrives. The fixtures are controlled. Duplicate evidence is rejected. The checkpoint is checked byte for byte.
+
+What they do not demonstrate is autonomous learning, general-purpose language comprehension, or independent neural generalization. The remaining challenge is that generalization. It is not another pass of this lifecycle on known successful readings. The historical misses stay failed. See `SCOPE_v0.10.143.md`.
+
 ## Alignment
 
 | Locked objective | Status |
