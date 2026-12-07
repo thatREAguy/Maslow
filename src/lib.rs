@@ -69,6 +69,7 @@ pub mod eight;
 pub mod place;
 pub mod arms;
 pub mod gap;
+pub mod norm;
 pub mod bare;
 pub mod kept;
 pub mod form;

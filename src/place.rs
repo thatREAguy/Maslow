@@ -173,7 +173,8 @@ mod tests {
             probs[index] = 0.1;
         }
         assert_eq!(pick_context(sentence, &probs, 0.5, sentence.len(), false), "");
-        assert_eq!(pick_context(sentence, &probs, 0.3, sentence.len(), false), "gray");
+        assert_eq!(pick_context(sentence, &probs, 0.05, sentence.len(), false), "gray");
+        assert_eq!(pick_context(sentence, &probs, 0.3, sentence.len(), false), "");
         assert!(!pick_context(sentence, &probs, 0.5, sentence.len(), false).contains("at"));
     }
 }

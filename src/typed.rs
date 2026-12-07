@@ -638,6 +638,15 @@ impl TypedTransformer {
         context_choice_nll(&hidden, role_q, &lengths, spans)
     }
 
+    fn loss_context_norm(&self, sentences: &[&str], spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?.detach();
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let nll = context_choice_nll(&hidden, role_q, &lengths, spans)?;
+        let hinge = context_mean_hinge(&hidden, role_q, &lengths, spans, sentences)?;
+        nll + hinge
+    }
+
     fn step_context_row(&self, loss: &Tensor) -> candle_core::Result<()> {
         let grads = loss.backward()?;
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
@@ -3011,11 +3020,16 @@ fn top_word(sentence: &str, weights: &[f32], len: usize) -> (String, f32) {
     top_word_scored(sentence, weights, len, false)
 }
 
-/// The absent class wins only when it is strictly above every word score.
+/// The absent class wins only when it is strictly above the word's mean score.
+/// A sum is divided by the word length first, so a long color does not win by having more bytes.
 /// The sentence is not inspected for `at`. An empty result is an empty field.
 pub fn pick_context(sentence: &str, probs: &[f32], absent: f32, len: usize, average: bool) -> String {
     let (word, score) = top_word_scored(sentence, probs, len, average);
-    if word.is_empty() || absent > score { String::new() } else { word }
+    if word.is_empty() {
+        return String::new();
+    }
+    let comparable = if average { score } else { score / word.len() as f32 };
+    if absent > comparable { String::new() } else { word }
 }
 
 fn context_probs(hidden: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<(Vec<Vec<f32>>, Vec<f32>)> {
@@ -3096,6 +3110,59 @@ fn context_choice_nll(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], spans
     let chosen = (span_mass.broadcast_mul(&on_word)? + absent_probs.broadcast_mul(&on_absent)?)?;
     let nll = chosen.affine(1.0, 1e-8)?.log()?.neg()?;
     nll.sum_all()? / batch as f64
+}
+
+fn context_mean_hinge(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], spans: &[[(usize, usize); 3]], sentences: &[&str]) -> candle_core::Result<Tensor> {
+    let (batch, seq, dim) = hidden.dims3()?;
+    let query = role_q.narrow(0, 3, 1)?.contiguous()?;
+    let flat = hidden.reshape((batch * seq, dim))?.contiguous()?;
+    let logits = flat.matmul(&query.t()?.contiguous()?)?.reshape((batch, seq))?;
+    let logits = (logits / (dim as f64).sqrt())?.broadcast_add(&pad_mask(lengths, seq, hidden.device())?.squeeze(1)?)?;
+    let absent_logit = Tensor::from_vec(vec![CONTEXT_ABSENT_LOGIT as f32; batch], (batch, 1), hidden.device())?;
+    let probs = ops::softmax(&Tensor::cat(&[&logits, &absent_logit], 1)?, D::Minus1)?;
+    let word_probs = probs.narrow(1, 0, seq)?;
+    let absent_probs = probs.narrow(1, seq, 1)?;
+    let mut total = Tensor::zeros((), hidden.dtype(), hidden.device())?;
+    let mut count = 0.0f64;
+    for row in 0..batch {
+        let sentence = sentences.get(row).copied().unwrap_or("");
+        let limit = lengths.get(row).copied().unwrap_or(0).min(sentence.len()).min(seq);
+        let (gold_start, gold_end) = spans.get(row).copied().unwrap_or([(0, 0); 3])[1];
+        let empty = gold_end <= gold_start;
+        let absent = absent_probs.i((row, 0))?;
+        let bytes = sentence.as_bytes();
+        let mut cursor = 0usize;
+        while cursor < limit {
+            while cursor < limit && bytes[cursor] == b' ' {
+                cursor += 1;
+            }
+            if cursor >= limit {
+                break;
+            }
+            let begin = cursor;
+            while cursor < limit && bytes[cursor] != b' ' {
+                cursor += 1;
+            }
+            let width = cursor - begin;
+            if width == 0 {
+                continue;
+            }
+            let mean = word_probs.narrow(0, row, 1)?.narrow(1, begin, width)?.mean_all()?;
+            let gap = if empty {
+                (mean - absent.clone())?
+            } else if begin == gold_start && cursor == gold_end {
+                (absent.clone() - mean)?
+            } else {
+                continue;
+            };
+            total = (total + gap.relu()?)?;
+            count += 1.0;
+        }
+    }
+    if count == 0.0 {
+        return Tensor::zeros((), hidden.dtype(), hidden.device());
+    }
+    total / count
 }
 
 fn choose_content(sentence: &str, weights: &[Vec<f32>], len: usize, exclusive: bool) -> (String, f32, String, f32, String, f32) {
@@ -4022,6 +4089,43 @@ pub fn train_context_only(source: &Path, dest: &Path, rows: &[SpanRow], steps: u
         let (owned, spans, _) = span_batch(rows, &mut cursor);
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_context_only(&sentences, &spans).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.step_context_row(&loss).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    let role_after = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    if role_before.len() != 5 || role_after.len() != 5 {
+        anyhow::bail!("the role queries moved");
+    }
+    for row in [0usize, 1, 2, 4] {
+        if role_before[row] != role_after[row] {
+            anyhow::bail!("the context step moved another role");
+        }
+    }
+    if role_before[3] == role_after[3] {
+        anyhow::bail!("the context row did not move");
+    }
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// Same context-row step. The extra term makes absent beat a word's mean, not its byte sum.
+pub fn train_context_norm(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rows.is_empty() || steps == 0 {
+        anyhow::bail!("the normalized lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the context reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let role_before = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, _) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_context_norm(&sentences, &spans).map_err(|error| anyhow::anyhow!("{error}"))?;
         model.step_context_row(&loss).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     let role_after = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
