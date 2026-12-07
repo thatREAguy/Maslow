@@ -2618,6 +2618,12 @@ impl LocalModel {
         self.model.point_split(sentence).map_err(|error| anyhow::anyhow!("{error}"))
     }
 
+    /// One forward. The operation row's score on every word, sum and mean.
+    /// The fields are the same decoding as `point_split`. Nothing is written.
+    pub fn point_masses(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint, Vec<OperationMass>)> {
+        self.model.point_masses(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
     /// Winner and runner-up scores, then the decoded fields from those winners.
     pub fn point_order(&self, sentence: &str) -> Result<OrderedRead> {
         self.model.point_order(sentence).map_err(|error| anyhow::anyhow!("{error}"))
@@ -2746,6 +2752,12 @@ pub struct FieldPoint {
     pub operation: String,
 }
 
+pub struct OperationMass {
+    pub word: String,
+    pub sum: f32,
+    pub mean: f32,
+}
+
 pub struct SpanScore {
     pub winner: String,
     pub winner_score: f32,
@@ -2818,6 +2830,23 @@ impl TypedTransformer {
             FieldPoint { entity: word(1), context: word(3), relation, outcome: word(4), operation }
         };
         Ok((pack(false), pack(true)))
+    }
+
+    /// Same forward shape as `point_split`, plus every word's operation-row mass.
+    /// Sum is the byte total. Mean divides by the word length. Nothing is written.
+    fn point_masses(&self, sentence: &str) -> candle_core::Result<(FieldPoint, FieldPoint, Vec<OperationMass>)> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1.squeeze(0)?.to_vec2::<f32>()?;
+        let len = lengths[0];
+        let masses = span_masses(sentence, weights.get(0).map(Vec::as_slice).unwrap_or(&[]), len);
+        let pack = |average: bool| {
+            let word = |row: usize| top_word_scored(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let operation = word(0);
+            let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
+            FieldPoint { entity: word(1), context: word(3), relation, outcome: word(4), operation }
+        };
+        Ok((pack(false), pack(true), masses))
     }
 
     /// Ranks are taken before the relation word is decoded from the winning operation span.
@@ -3586,6 +3615,29 @@ fn ranked_spans(sentence: &str, weights: &[f32], len: usize, average: bool) -> S
         second.1 = 0.0;
     }
     SpanScore { winner: best.0, winner_score: best.1, runner: second.0, runner_score: second.1 }
+}
+
+fn span_masses(sentence: &str, weights: &[f32], len: usize) -> Vec<OperationMass> {
+    let bytes = sentence.as_bytes();
+    let mut start = 0usize;
+    let mut masses = Vec::new();
+    while start < len {
+        while start < len && bytes[start] == b' ' {
+            start += 1;
+        }
+        if start >= len {
+            break;
+        }
+        let mut end = start;
+        while end < len && bytes[end] != b' ' {
+            end += 1;
+        }
+        let mass = weights.get(start..end).unwrap_or(&[]).iter().sum::<f32>();
+        let mean = if end > start { mass / (end - start) as f32 } else { mass };
+        masses.push(OperationMass { word: sentence[start..end].to_string(), sum: mass, mean });
+        start = end;
+    }
+    masses
 }
 
 pub struct SideNote {

@@ -391,6 +391,55 @@ fn read_split(gate: &mut MaslowGate, model: &LocalModel, sentence: &str) -> Resu
     Ok((pack(&sum), pack(&mean), sum.operation, mean.operation, after.saturating_sub(before)))
 }
 
+pub(crate) struct MassTurn {
+    pub route: &'static str,
+    pub sum: String,
+    pub mean: String,
+    pub sum_operation: String,
+    pub mean_operation: String,
+    pub masses: Vec<(String, f32, f32)>,
+    pub forwards: u64,
+    pub parameters: usize,
+}
+
+/// Structure first, then both poolings and every operation-row word score.
+/// This does not write the file.
+pub(crate) fn live_mass(session: &mut Session, path: &Path, mode: ServeMode, sentence: &str) -> Result<MassTurn> {
+    if session.ask(sentence).is_some() {
+        return Ok(MassTurn { route: "structural", sum: String::new(), mean: String::new(), sum_operation: String::new(), mean_operation: String::new(), masses: Vec::new(), forwards: 0, parameters: 0 });
+    }
+    if mode != ServeMode::Own {
+        anyhow::bail!("the mass is the own reader");
+    }
+    let mut gate = MaslowGate::new(200_000);
+    gate.authorize_local_reader()?;
+    let model = LocalModel::open_matched(path)?;
+    let parameters = model.parameters();
+    if parameters != LEADING_PARAMETERS && parameters != LONG_PARAMETERS {
+        anyhow::bail!("the checkpoint is neither one block nor the long side file");
+    }
+    gate.begin_reader(path, parameters)?;
+    let outcome = read_mass(&mut gate, &model, sentence);
+    drop(model);
+    gate.release_language();
+    if gate.active_language_parameters() != 0 {
+        anyhow::bail!("the reader was still loaded");
+    }
+    let (sum, mean, sum_operation, mean_operation, masses, forwards) = outcome?;
+    Ok(MassTurn { route: "neural", sum, mean, sum_operation, mean_operation, masses, forwards, parameters })
+}
+
+fn read_mass(gate: &mut MaslowGate, model: &LocalModel, sentence: &str) -> Result<(String, String, String, String, Vec<(String, f32, f32)>, u64)> {
+    gate.charge_reader_forward()?;
+    gate.charge_reader_forward()?;
+    let before = model.forwards();
+    let (sum, mean, masses) = model.point_masses(sentence)?;
+    let after = model.forwards();
+    let pack = |point: &crate::compiler::FieldPoint| format!("{}|{}|{}|{}", point.entity, point.context, point.relation, point.outcome);
+    let scores = masses.into_iter().map(|item| (item.word, item.sum, item.mean)).collect();
+    Ok((pack(&sum), pack(&mean), sum.operation, mean.operation, scores, after.saturating_sub(before)))
+}
+
 fn score(cases: &[Case], routed: &[Routed], activations: usize, forwards: u64, parameters: usize) -> Result<String> {
     if cases.len() != 100 || routed.len() != 100 {
         anyhow::bail!("expected 100 inputs");
