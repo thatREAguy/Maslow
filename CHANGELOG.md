@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.148 — 2026-12-07
 
-`arms` is built and has not been run. Arm A is the absent-context decoder at zero extra steps. Arm B trains only the context query for 200 steps and checks that the other role rows stay put. Arm C mixes the place pairs into the diverse lesson and trains the slot loss for 200 steps. Both poolings are scored on the bare eight and on a holdout that is not those lessons. The count stays 70,235. Nothing is installed. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`arms` ran on the training machine. Nothing was installed. The count stayed 70,235. Arm A is the seated file at zero extra steps: bare mean 5 of 8, bare sum 4 of 8, holdout mean 6 of 8, holdout sum 5 of 8. Arm B wrote only the context query for 200 steps. Relation matched arm A on 16 of 16 and 16 of 16. Bare sum rose to 5 of 8. Holdout sum rose to 6 of 8. `chert` and `tahr` became exact on the sum. The no-place negatives `silt`, `basalt`, `lichen`, `zebu`, and `oryx` still fill the context slot. Arm C mixed the pairs into the diverse lesson. Relation matched arm A on 12 of 16 and 12 of 16. Bare was 4 of 8 and 4 of 8. `mica` and `mink` lost the relation. `thorn` came back `is` rather than `is not`. The earlier `eight` row stays 3 of 8 and 3 of 8. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.147 — 2026-12-07
 
