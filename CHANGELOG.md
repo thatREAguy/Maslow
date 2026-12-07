@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.156 — 2026-12-07
+
+`offset` is built and has not been run. The replay is 18 short places and 18 short unplaced `black`, `green`, and `yellow` rows. A place starts at byte 16. Those colors start at byte 14. The step writes the position table, the query, and the feed-forward with the key and the value. The byte embeddings and the attention output stay put. The count stays 70,235. Nothing is installed. The v0.10.155 rows stay as recorded. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.155 — 2026-12-07
 
 `embed` ran on the training machine. The installed file was not trained. Neither copy was installed. The count stayed 70,235. The byte embeddings were written. The attention query, the feed-forward, the attention output, and the positions stayed put. Relation misses were 0. Explicit-context regressions were 0. `tahr is gray at cay` stayed exact. Explicit context stayed 7 of 7 and 7 of 7. Affirmative sentences with no place stayed 4 of 4 and 4 of 4. Negative sentences with no place moved from 0 of 5 to 2 of 5 on both poolings, the same bucket as `keys`. The new exacts were again `silt is not white` and `oryx is not dark`. On `silt` the absent score is 0.4145. On `oryx` it is 0.2212. `quoll is not blue` became exact on the reserved holdout, with an absent score of 0.4005. Reserved went from 4 of 8 to 5 of 8 on both poolings. `basalt`, `lichen`, and `civet` stayed peaked. Their absent scores are 0.0023, 0.0090, and 0.0025. The bare eight lines are 6 exact and 2 wrong on both poolings. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
