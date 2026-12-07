@@ -1098,6 +1098,9 @@ fn main() -> anyhow::Result<()> {
         Some("stand") => maslow::stand::run(std::path::Path::new(".")),
         Some("stand-read") => maslow::stand::read(std::path::Path::new(".")),
         Some("stand-reload") => maslow::stand::reload(std::path::Path::new(".")),
+        Some("hue") => maslow::hue::run(std::path::Path::new(".")),
+        Some("hue-read") => maslow::hue::read(std::path::Path::new(".")),
+        Some("hue-reload") => maslow::hue::reload(std::path::Path::new(".")),
         Some("within") => maslow::within::run(std::path::Path::new(".")),
         Some("within-read") => maslow::within::read(std::path::Path::new(".")),
         Some("within-reload") => maslow::within::reload(std::path::Path::new(".")),
@@ -1252,6 +1255,7 @@ fn main() -> anyhow::Result<()> {
             println!("  maslow.exe batch");
             println!("  maslow.exe plain");
             println!("  maslow.exe stand");
+            println!("  maslow.exe hue");
             println!("  cargo test --release -- --test-threads=1");
             Ok(())
         }

@@ -344,6 +344,53 @@ pub(crate) fn live_sentence(session: &mut Session, path: &Path, mode: ServeMode,
     Ok(LiveTurn { route: got.route, decision: got.decision, surface: got.surface, fields: got.fields, forwards: got.forwards, parameters })
 }
 
+pub(crate) struct SplitTurn {
+    pub route: &'static str,
+    pub sum: String,
+    pub mean: String,
+    pub sum_operation: String,
+    pub mean_operation: String,
+    pub forwards: u64,
+    pub parameters: usize,
+}
+
+/// Structure first, then both poolings. The live own path still uses the mean.
+/// Sum is returned so a caller can print it. This does not write the file.
+pub(crate) fn live_split(session: &mut Session, path: &Path, mode: ServeMode, sentence: &str) -> Result<SplitTurn> {
+    if session.ask(sentence).is_some() {
+        return Ok(SplitTurn { route: "structural", sum: String::new(), mean: String::new(), sum_operation: String::new(), mean_operation: String::new(), forwards: 0, parameters: 0 });
+    }
+    if mode != ServeMode::Own {
+        anyhow::bail!("the split is the own reader");
+    }
+    let mut gate = MaslowGate::new(200_000);
+    gate.authorize_local_reader()?;
+    let model = LocalModel::open_matched(path)?;
+    let parameters = model.parameters();
+    if parameters != LEADING_PARAMETERS && parameters != LONG_PARAMETERS {
+        anyhow::bail!("the checkpoint is neither one block nor the long side file");
+    }
+    gate.begin_reader(path, parameters)?;
+    let outcome = read_split(&mut gate, &model, sentence);
+    drop(model);
+    gate.release_language();
+    if gate.active_language_parameters() != 0 {
+        anyhow::bail!("the reader was still loaded");
+    }
+    let (sum, mean, sum_operation, mean_operation, forwards) = outcome?;
+    Ok(SplitTurn { route: "neural", sum, mean, sum_operation, mean_operation, forwards, parameters })
+}
+
+fn read_split(gate: &mut MaslowGate, model: &LocalModel, sentence: &str) -> Result<(String, String, String, String, u64)> {
+    gate.charge_reader_forward()?;
+    gate.charge_reader_forward()?;
+    let before = model.forwards();
+    let (sum, mean) = model.point_split(sentence)?;
+    let after = model.forwards();
+    let pack = |point: &crate::compiler::FieldPoint| format!("{}|{}|{}|{}", point.entity, point.context, point.relation, point.outcome);
+    Ok((pack(&sum), pack(&mean), sum.operation, mean.operation, after.saturating_sub(before)))
+}
+
 fn score(cases: &[Case], routed: &[Routed], activations: usize, forwards: u64, parameters: usize) -> Result<String> {
     if cases.len() != 100 || routed.len() != 100 {
         anyhow::bail!("expected 100 inputs");
