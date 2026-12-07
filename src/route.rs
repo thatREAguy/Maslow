@@ -429,6 +429,53 @@ pub(crate) fn live_mass(session: &mut Session, path: &Path, mode: ServeMode, sen
     Ok(MassTurn { route: "neural", sum, mean, sum_operation, mean_operation, masses, forwards, parameters })
 }
 
+pub(crate) struct RowsTurn {
+    pub route: &'static str,
+    pub sum: String,
+    pub mean: String,
+    pub rows: Vec<Vec<(String, f32, f32)>>,
+    pub forwards: u64,
+    pub parameters: usize,
+}
+
+/// Structure first, then both poolings and every role row.
+/// This does not write the file. Row 2 is included and is not a decoded field.
+pub(crate) fn live_rows(session: &mut Session, path: &Path, mode: ServeMode, sentence: &str) -> Result<RowsTurn> {
+    if session.ask(sentence).is_some() {
+        return Ok(RowsTurn { route: "structural", sum: String::new(), mean: String::new(), rows: Vec::new(), forwards: 0, parameters: 0 });
+    }
+    if mode != ServeMode::Own {
+        anyhow::bail!("the rows are the own reader");
+    }
+    let mut gate = MaslowGate::new(200_000);
+    gate.authorize_local_reader()?;
+    let model = LocalModel::open_matched(path)?;
+    let parameters = model.parameters();
+    if parameters != LEADING_PARAMETERS && parameters != LONG_PARAMETERS {
+        anyhow::bail!("the checkpoint is neither one block nor the long side file");
+    }
+    gate.begin_reader(path, parameters)?;
+    let outcome = read_rows(&mut gate, &model, sentence);
+    drop(model);
+    gate.release_language();
+    if gate.active_language_parameters() != 0 {
+        anyhow::bail!("the reader was still loaded");
+    }
+    let (sum, mean, rows, forwards) = outcome?;
+    Ok(RowsTurn { route: "neural", sum, mean, rows, forwards, parameters })
+}
+
+fn read_rows(gate: &mut MaslowGate, model: &LocalModel, sentence: &str) -> Result<(String, String, Vec<Vec<(String, f32, f32)>>, u64)> {
+    gate.charge_reader_forward()?;
+    gate.charge_reader_forward()?;
+    let before = model.forwards();
+    let (sum, mean, rows) = model.point_rows(sentence)?;
+    let after = model.forwards();
+    let pack = |point: &crate::compiler::FieldPoint| format!("{}|{}|{}|{}", point.entity, point.context, point.relation, point.outcome);
+    let scores = rows.into_iter().map(|row| row.into_iter().map(|item| (item.word, item.sum, item.mean)).collect()).collect();
+    Ok((pack(&sum), pack(&mean), scores, after.saturating_sub(before)))
+}
+
 fn read_mass(gate: &mut MaslowGate, model: &LocalModel, sentence: &str) -> Result<(String, String, String, String, Vec<(String, f32, f32)>, u64)> {
     gate.charge_reader_forward()?;
     gate.charge_reader_forward()?;

@@ -2624,6 +2624,12 @@ impl LocalModel {
         self.model.point_masses(sentence).map_err(|error| anyhow::anyhow!("{error}"))
     }
 
+    /// One forward. Every role row's score on every word. Row 2 is not a decoded field.
+    /// The fields are the same decoding as `point_split`. Nothing is written.
+    pub fn point_rows(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint, Vec<Vec<OperationMass>>)> {
+        self.model.point_rows(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
     /// Winner and runner-up scores, then the decoded fields from those winners.
     pub fn point_order(&self, sentence: &str) -> Result<OrderedRead> {
         self.model.point_order(sentence).map_err(|error| anyhow::anyhow!("{error}"))
@@ -2847,6 +2853,23 @@ impl TypedTransformer {
             FieldPoint { entity: word(1), context: word(3), relation, outcome: word(4), operation }
         };
         Ok((pack(false), pack(true), masses))
+    }
+
+    /// Same forward as `point_split`. All five role rows, not only the operation row.
+    /// `point_split` decodes rows 0, 1, 3, and 4. Row 2 is returned and not decoded.
+    fn point_rows(&self, sentence: &str) -> candle_core::Result<(FieldPoint, FieldPoint, Vec<Vec<OperationMass>>)> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1.squeeze(0)?.to_vec2::<f32>()?;
+        let len = lengths[0];
+        let rows = (0..5).map(|row| span_masses(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len)).collect();
+        let pack = |average: bool| {
+            let word = |row: usize| top_word_scored(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let operation = word(0);
+            let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
+            FieldPoint { entity: word(1), context: word(3), relation, outcome: word(4), operation }
+        };
+        Ok((pack(false), pack(true), rows))
     }
 
     /// Ranks are taken before the relation word is decoded from the winning operation span.
