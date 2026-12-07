@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.149 — 2026-12-07
 
-`gap` is built and has not been run. Arm B is rebuilt as the baseline and not installed. A second 200-step pass writes only the context query. The lesson is the diverse pairs in four forms: affirmative and negative, with a place and without one. Both poolings are scored on the bare eight, the prior holdout, and a reserved holdout. A negative sentence with no place prints the absent-class score beside the highest context-word score. Relation misses and explicit-context regressions are counted against the baseline. The count stays 70,235. The installed file is not trained. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`gap` ran on the training machine. The installed file was not trained. Neither copy was installed. The count stayed 70,235. The rebuilt baseline was explicit context 7 of 7 and 7 of 7, affirmative without a place 4 of 4 and 4 of 4, and negative without a place 0 of 5 and 0 of 5. After 200 more context-only steps the same buckets were 7 of 7, 4 of 4, and 0 of 5 on the sum with 1 of 5 on the mean. The new mean exact was `silt is not white`: mean word `white` 0.1335, absent 0.1598. The sum stayed word `white` 0.6674, absent 0.1598. `quoll is not blue` crossed the same way on the reserved holdout. Reserved went from sum 3 of 8 and mean 4 of 8 to sum 3 of 8 and mean 5 of 8. Relation misses against the baseline were 0. Explicit-context regressions were 0. `basalt`, `lichen`, and `civet` barely moved. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.148 — 2026-12-07
 
