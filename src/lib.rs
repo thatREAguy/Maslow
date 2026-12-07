@@ -55,6 +55,7 @@ pub mod word;
 pub mod grid;
 pub mod spread;
 pub mod walk;
+pub mod batch;
 pub mod bare;
 pub mod kept;
 pub mod form;
