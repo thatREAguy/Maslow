@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.153 — 2026-12-07
 
-`keys` is built and has not been run. The rank step also writes the attention key and value. The attention query, the feed-forward, and the other role rows stay put. A diverse-lesson replay is added on every step. The count stays 70,235. Nothing is installed. The v0.10.152 rows stay as recorded. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`keys` ran on the training machine. The installed file was not trained. Neither copy was installed. The count stayed 70,235. The key and value projections were written. The attention query, the feed-forward, and the other role rows stayed put. Relation misses were 0. Explicit-context regressions were 0. Negative sentences with no place moved from 0 of 5 to 2 of 5 on both poolings, the same bucket as `rank`. The new exacts were again `silt is not white` and `oryx is not dark`. On `silt` the absent score is 0.4104. On `oryx` it is 0.2192. `quoll is not blue` became exact on the reserved holdout, with an absent score of 0.3949. Reserved went from 4 of 8 to 5 of 8 on both poolings. `basalt`, `lichen`, and `civet` stayed peaked. Their absent scores are 0.0023, 0.0087, and 0.0024. The bare eight lines are 6 exact and 2 wrong on both poolings. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.152 — 2026-12-07
 
