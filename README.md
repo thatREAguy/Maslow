@@ -232,7 +232,7 @@ Details are in [MODEL_CARD.md](MODEL_CARD.md). `ARCHITECTURE.md` and `NEXT_PHASE
 
 ## Project status
 
-The locked research tip is **v0.10.135**. `stand` is built and has not been run. It does not train the installed file. Four new sentences are read. A document is not the input line. `route` still scores the original twenty, and that line is not repaired here. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.135.md`. The last measured result is still `plain`: admitted 8 of 8, exact 7 of 8. `okapi|at|is not|black` stayed `unverified`. Step 4 is not closed. The parameter count stays 70,235. The closed-head score on the route paraphrases stays 1/20.
+The locked research tip is **v0.10.135**. `stand` ran and did not train. `route` on the seated file scored the original twenty at 0 of 20. `hyrax` and `serval` were kept from a file that was not the input, then denied after restart. `nyala` stayed `contradicted` when the opposite copula arrived first. `bongo is green at playa` was read as `bongo|playa||green` and was not admitted. See [CHANGELOG.md](CHANGELOG.md) and `SCOPE_v0.10.135.md`. Step 4 is not closed. The parameter count stays 70,235. The closed-head score on the route paraphrases stays 1/20.
 
 Language training is in progress. Model weights, checkpoints, and runtime experience or structure files are not committed.
 
