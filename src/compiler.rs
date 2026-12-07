@@ -67,6 +67,7 @@ pub use typed::train_context_keys;
 pub use typed::train_context_query;
 pub use typed::train_context_embed;
 pub use typed::train_context_offset;
+pub use typed::train_context_out;
 #[cfg(test)]
 pub(crate) use typed::token_after_at;
 pub use typed::ContextGap;

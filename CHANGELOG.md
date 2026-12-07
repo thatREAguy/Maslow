@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.157 — 2026-12-07
+
+`keys` v0.10.153 is the locked context-update recipe. Explicit regressions there were 0. `out` is built and has not been run. It writes the attention output with the key and the value. The query and the feed-forward stay frozen. `tahr is gray at cay` is not in the lesson. The count stays 70,235. Nothing is installed. The v0.10.156 rows stay as recorded. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.156 — 2026-12-07
 
 `offset` is built and has not been run. The replay is 18 short places and 18 short unplaced `black`, `green`, and `yellow` rows. A place starts at byte 16. Those colors start at byte 14. The step writes the position table, the query, and the feed-forward with the key and the value. The byte embeddings and the attention output stay put. The count stays 70,235. Nothing is installed. The v0.10.155 rows stay as recorded. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
