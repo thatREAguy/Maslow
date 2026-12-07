@@ -19,6 +19,7 @@ use std::path::Path;
 const HUE: &str = "addax is white at coulee";
 const HUE_RECORDED: &str = "addax|coulee||white";
 const LEDGER: &str = "maslow_v01138_ledger.json";
+const FROZEN: &str = "trained false. steps 0. file rewritten false. checkpoint frozen true.";
 const COLORS: [&str; 8] = ["white", "black", "blue", "green", "yellow", "gray", "dark", "orange"];
 
 struct Seen {
@@ -94,7 +95,7 @@ pub fn run(dir: &Path) -> Result<()> {
     println!("{read}");
     if std::fs::read(&installed)? != before || std::fs::read(&stored)? != before { bail!("the installed file changed") }
     if locked.is_some() && crate::acquire::find_checkpoint(dir).and_then(|path| std::fs::read(path).ok()) != locked { bail!("the locked checkpoint changed") }
-    if !read.contains("trained false. file rewritten false. checkpoint frozen true.")
+    if !read.contains(FROZEN)
         || !read.contains("hue preserved true. hue result not rewritten.")
         || !read.contains("admitted 0.")
         || !read.contains("clash not applied.")
@@ -129,7 +130,7 @@ pub fn read(dir: &Path) -> Result<()> {
     let (blocks, window) = checkpoint_layout(&path)?;
     if blocks != 1 || window != 32 { bail!("the seated file is not the one-block window") }
     let before = std::fs::read(&path)?;
-    println!("trained false. steps 0. file rewritten false. checkpoint frozen true.");
+    println!("{FROZEN}");
     println!("seated own true. blocks {blocks}. window {window}. parameters {LEADING_PARAMETERS}.");
     println!("hue preserved true. hue result not rewritten.");
     println!("recorded hue {HUE_RECORDED}. operation word white. relation empty. admitted 0. clash not applied.");
@@ -336,6 +337,7 @@ mod tests {
     #[test]
     fn hue_is_not_a_candidate() {
         assert_eq!(HUE_RECORDED, "addax|coulee||white");
+        assert!(FROZEN.contains("steps 0."));
         assert!(SEALED.iter().all(|pair| pair.entity != "addax" && pair.place != "coulee"));
         assert!(SEEN.iter().all(|row| row.sentence != HUE));
     }
