@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.149 — 2026-12-07
+
+`gap` is built and has not been run. Arm B is rebuilt as the baseline and not installed. A second 200-step pass writes only the context query. The lesson is the diverse pairs in four forms: affirmative and negative, with a place and without one. Both poolings are scored on the bare eight, the prior holdout, and a reserved holdout. A negative sentence with no place prints the absent-class score beside the highest context-word score. Relation misses and explicit-context regressions are counted against the baseline. The count stays 70,235. The installed file is not trained. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.148 — 2026-12-07
 
 `arms` ran on the training machine. Nothing was installed. The count stayed 70,235. Arm A is the seated file at zero extra steps: bare mean 5 of 8, bare sum 4 of 8, holdout mean 6 of 8, holdout sum 5 of 8. Arm B wrote only the context query for 200 steps. Relation matched arm A on 16 of 16 and 16 of 16. Bare sum rose to 5 of 8. Holdout sum rose to 6 of 8. `chert` and `tahr` became exact on the sum. The no-place negatives `silt`, `basalt`, `lichen`, `zebu`, and `oryx` still fill the context slot. Arm C mixed the pairs into the diverse lesson. Relation matched arm A on 12 of 16 and 12 of 16. Bare was 4 of 8 and 4 of 8. `mica` and `mink` lost the relation. `thorn` came back `is` rather than `is not`. The earlier `eight` row stays 3 of 8 and 3 of 8. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.

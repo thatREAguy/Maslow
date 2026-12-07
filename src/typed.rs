@@ -2652,6 +2652,12 @@ impl LocalModel {
         self.model.point_split(sentence).map_err(|error| anyhow::anyhow!("{error}"))
     }
 
+    /// The absent-class score and the highest context-word score. Sum, then mean.
+    /// Nothing is written.
+    pub fn point_gap(&self, sentence: &str) -> Result<(ContextGap, ContextGap)> {
+        self.model.point_gap(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
     /// One forward. The operation row's score on every word, sum and mean.
     /// The fields are the same decoding as `point_split`. Nothing is written.
     pub fn point_masses(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint, Vec<OperationMass>)> {
@@ -2792,6 +2798,12 @@ pub struct FieldPoint {
     pub operation: String,
 }
 
+pub struct ContextGap {
+    pub word: String,
+    pub score: f32,
+    pub absent: f32,
+}
+
 pub struct OperationMass {
     pub word: String,
     pub sum: f32,
@@ -2878,6 +2890,21 @@ impl TypedTransformer {
             let operation = word(0);
             let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
             FieldPoint { entity: word(1), context: word(3), relation, outcome: word(4), operation }
+        };
+        Ok((pack(false), pack(true)))
+    }
+
+    fn point_gap(&self, sentence: &str) -> candle_core::Result<(ContextGap, ContextGap)> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let (context_rows, absent_rows) = context_probs(&hidden, role_q, &lengths)?;
+        let context_bytes = context_rows.first().cloned().unwrap_or_default();
+        let absent = absent_rows.first().copied().unwrap_or(0.0);
+        let len = lengths[0];
+        let pack = |average: bool| {
+            let (word, score) = top_word_scored(sentence, &context_bytes, len, average);
+            ContextGap { word, score, absent }
         };
         Ok((pack(false), pack(true)))
     }
