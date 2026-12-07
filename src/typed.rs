@@ -100,6 +100,9 @@ pub const SWAP_MARGIN: f64 = 0.2;
 pub const SWAP_MARGIN_WEIGHT: f64 = 0.5;
 /// Fixed context-logit bias on the word after at, in, or by. No parameter is added.
 pub const LOCATIVE_BIAS: f64 = 2.0;
+/// One extra context class. It is not a word and not a parser rule. No parameter is added.
+/// An empty place is this class. A word wins only when its score is strictly greater.
+pub const CONTEXT_ABSENT_LOGIT: f64 = 0.0;
 /// Side-file window. The locked reader stays at 32 bytes.
 pub const OPEN_WINDOW: usize = 64;
 /// Context boost on the noun after a locative. No parameter is added.
@@ -618,6 +621,9 @@ impl TypedTransformer {
         let hidden = self.backbone(&ids)?;
         let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
         let nll = pointer_nll(&weights, spans)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let absent = context_absent_nll(&hidden, role_q, &lengths, spans)?;
+        let nll = (nll + absent)?;
         let cue = pointer_cue(&weights, cues)?;
         let not_word = pointer_cue_word(&weights, cues, sentences, "not")?;
         let avoid = role_on_word(&weights, sentences, 4, "not")?;
@@ -2828,9 +2834,19 @@ impl TypedTransformer {
         let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         let weights = self.role_bundle(&ids, &hidden, &lengths)?.1.squeeze(0)?.to_vec2::<f32>()?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let (context_rows, absent_rows) = context_probs(&hidden, role_q, &lengths)?;
+        let context_bytes = context_rows.first().cloned().unwrap_or_default();
+        let absent = absent_rows.first().copied().unwrap_or(0.0);
         let len = lengths[0];
         let pack = |average: bool| {
-            let word = |row: usize| top_word_scored(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let word = |row: usize| {
+                if row == 3 {
+                    pick_context(sentence, &context_bytes, absent, len, average)
+                } else {
+                    top_word_scored(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len, average).0
+                }
+            };
             let operation = word(0);
             let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
             FieldPoint { entity: word(1), context: word(3), relation, outcome: word(4), operation }
@@ -2844,10 +2860,20 @@ impl TypedTransformer {
         let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         let weights = self.role_bundle(&ids, &hidden, &lengths)?.1.squeeze(0)?.to_vec2::<f32>()?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let (context_rows, absent_rows) = context_probs(&hidden, role_q, &lengths)?;
+        let context_bytes = context_rows.first().cloned().unwrap_or_default();
+        let absent = absent_rows.first().copied().unwrap_or(0.0);
         let len = lengths[0];
         let masses = span_masses(sentence, weights.get(0).map(Vec::as_slice).unwrap_or(&[]), len);
         let pack = |average: bool| {
-            let word = |row: usize| top_word_scored(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let word = |row: usize| {
+                if row == 3 {
+                    pick_context(sentence, &context_bytes, absent, len, average)
+                } else {
+                    top_word_scored(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len, average).0
+                }
+            };
             let operation = word(0);
             let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
             FieldPoint { entity: word(1), context: word(3), relation, outcome: word(4), operation }
@@ -2861,10 +2887,20 @@ impl TypedTransformer {
         let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         let weights = self.role_bundle(&ids, &hidden, &lengths)?.1.squeeze(0)?.to_vec2::<f32>()?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let (context_rows, absent_rows) = context_probs(&hidden, role_q, &lengths)?;
+        let context_bytes = context_rows.first().cloned().unwrap_or_default();
+        let absent = absent_rows.first().copied().unwrap_or(0.0);
         let len = lengths[0];
         let rows = (0..5).map(|row| span_masses(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len)).collect();
         let pack = |average: bool| {
-            let word = |row: usize| top_word_scored(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let word = |row: usize| {
+                if row == 3 {
+                    pick_context(sentence, &context_bytes, absent, len, average)
+                } else {
+                    top_word_scored(sentence, weights.get(row).map(Vec::as_slice).unwrap_or(&[]), len, average).0
+                }
+            };
             let operation = word(0);
             let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
             FieldPoint { entity: word(1), context: word(3), relation, outcome: word(4), operation }
@@ -2918,6 +2954,59 @@ impl TypedTransformer {
 
 fn top_word(sentence: &str, weights: &[f32], len: usize) -> (String, f32) {
     top_word_scored(sentence, weights, len, false)
+}
+
+/// The absent class wins only when it is strictly above every word score.
+/// The sentence is not inspected for `at`. An empty result is an empty field.
+pub fn pick_context(sentence: &str, probs: &[f32], absent: f32, len: usize, average: bool) -> String {
+    let (word, score) = top_word_scored(sentence, probs, len, average);
+    if word.is_empty() || absent > score { String::new() } else { word }
+}
+
+fn context_probs(hidden: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<(Vec<Vec<f32>>, Vec<f32>)> {
+    let (batch, seq, dim) = hidden.dims3()?;
+    let flat = hidden.reshape((batch * seq, dim))?.contiguous()?;
+    let scores = flat.matmul(&role_q.t()?.contiguous()?)?.reshape((batch, seq, 5))?.transpose(1, 2)?.contiguous()?;
+    let scores = (scores / (dim as f64).sqrt())?.broadcast_add(&pad_mask(lengths, seq, hidden.device())?)?;
+    let context = scores.narrow(1, 3, 1)?.squeeze(1)?;
+    let absent = Tensor::from_vec(vec![CONTEXT_ABSENT_LOGIT as f32; batch], (batch, 1), hidden.device())?;
+    let joined = Tensor::cat(&[&context, &absent], 1)?;
+    let probs = ops::softmax(&joined, D::Minus1)?.to_vec2::<f32>()?;
+    let mut rows = Vec::with_capacity(batch);
+    let mut absent_p = Vec::with_capacity(batch);
+    for row in probs {
+        let split = row.len().saturating_sub(1);
+        absent_p.push(row.get(split).copied().unwrap_or(0.0));
+        rows.push(row[..split].to_vec());
+    }
+    Ok((rows, absent_p))
+}
+
+fn context_absent_nll(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
+    let (batch, seq, dim) = hidden.dims3()?;
+    let flat = hidden.reshape((batch * seq, dim))?.contiguous()?;
+    let scores = flat.matmul(&role_q.t()?.contiguous()?)?.reshape((batch, seq, 5))?.transpose(1, 2)?.contiguous()?;
+    let scores = (scores / (dim as f64).sqrt())?.broadcast_add(&pad_mask(lengths, seq, hidden.device())?)?;
+    let context = scores.narrow(1, 3, 1)?.squeeze(1)?;
+    let absent_logit = Tensor::from_vec(vec![CONTEXT_ABSENT_LOGIT as f32; batch], (batch, 1), hidden.device())?;
+    let joined = Tensor::cat(&[&context, &absent_logit], 1)?;
+    let probs = ops::softmax(&joined, D::Minus1)?;
+    let absent_probs = probs.narrow(1, seq, 1)?;
+    let mut valid = vec![0.0f32; batch];
+    let mut count = 0.0f64;
+    for row in 0..batch {
+        let (start, end) = spans.get(row).copied().unwrap_or([(0, 0); 3])[1];
+        if end <= start {
+            valid[row] = 1.0;
+            count += 1.0;
+        }
+    }
+    if count == 0.0 {
+        return Tensor::zeros((), hidden.dtype(), hidden.device());
+    }
+    let valid = Tensor::from_vec(valid, (batch, 1), hidden.device())?;
+    let nll = absent_probs.affine(1.0, 1e-8)?.log()?.neg()?.broadcast_mul(&valid)?;
+    nll.sum_all()? / count
 }
 
 fn choose_content(sentence: &str, weights: &[Vec<f32>], len: usize, exclusive: bool) -> (String, f32, String, f32, String, f32) {

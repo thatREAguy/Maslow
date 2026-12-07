@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.147 — 2026-12-07
+
+The context pointer has an absent class. The logit is fixed at 0. No parameter is added. A word wins only when its score is strictly greater. The class does not look for `at`. The slot loss now trains that class when the place span is empty. It used to skip those rows. `place` is built and has not been run. It trains a copy for 200 steps on four pairs that are not the bare eight, scores that copy, and does not install it. The installed file is not rewritten. The v0.10.146 score stays 3 of 8. Phase 1 stays open until `eight` prints `phase 1 closed true` on the seated file. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.146 — 2026-12-07
 
 `eight` ran on the training machine. It did not train. The seated file stayed the diverse seed-0 reader: one block, 32-byte window, 70,235 parameters. Both poolings agreed on every sentence. Full match was 3 of 8 and 3 of 8: `fern is green at noon`, `yew is dark at dusk`, and `thorn is not blue at noon`. The five misses are `chert|gray|is|gray`, `mica|mica|is|pale`, `silt|white|is not|white`, `basalt|black|is not|black`, and `lichen|yellow|is not|yellow`. On those five the context slot is not empty. Four of them hold the color, and `mica` holds `mica`. Entity was 8 of 8. Outcome was 8 of 8. Relation was 8 of 8 on both poolings, above always-`is` at 4 of 8. That count is not phase 2. Phase 2 was not run. Nothing was stored. Gold was not admitted. The closed head was not called. The frame path was not called. Forwards were 16. Reload took 0 forwards and did not open the reader. The file was not rewritten. The `bare` row stays 0 of 8 and 0 of 8. Phase 1 closed false. Phases 3 and 4 were not run. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
