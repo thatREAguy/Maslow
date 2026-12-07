@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.133 — 2026-12-06
 
-`batch` is built and has not been run. It does not train. It loads the diverse seed-0 file and reads eight sealed sentences through the live route: four affirmative and four negative. Four are corroborated, shown a duplicate, kept across a restart, and then contradicted. Two are left unsupported. Two are offered the same document twice and are not contradicted. A miss is not stored. The file is not rewritten. The original twenty stay 0/20. Step 4 stays open. The four frozen rows stay failed. The parameter count stays 70,235. This is not a 99.4% result. This is not autonomous learning.
+`batch` ran on the training machine. It did not train. The seated file stayed the diverse seed-0 reader: one block, 32-byte window, 70,235 parameters. Eight sealed sentences, four affirmative and four negative. Acquisition was 7 of 8. All four affirmative sentences were exact. Three negative sentences were exact. `okapi is not black at butte` was read as `okapi|at|is not|black` and was not stored. The context pointer selected `at`. The entity, the relation, and the outcome on that row matched. `saiga` and `oribi` stayed `unverified` with no document, before and after restart. Five duplicates did not add a witness. `coati` and `fossa` stayed at one witness and were reconstructed with the reader closed and 0 forwards. `civet`, `bilby`, and `kudu` were reconstructed and then contradicted. The next recall was empty. No claim was supplied. The file was not rewritten. The original twenty stay 0/20. Step 4 stays open. The four frozen rows stay failed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.132 — 2026-12-06
 
