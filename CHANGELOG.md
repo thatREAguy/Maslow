@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.142 — 2026-12-07
+
+`three` is built and has not been run. The installed reader is not trained. The sentence stays `mara is gray at saltflat`. This is not a new generalization. The contradicted mean is the precondition, not a new phase 2 close. The production route is asked `what is mara at saltflat`. A refusal must stay structural, with forwards 0 and an empty surface. A neural fallback on that query is a miss. The answer is not admitted. A later forward of the same sentence is printed and not admitted, and it must not clear the contradiction. The four consistent field cycles are not this command. `route` is not called. Phase 3 stays open until the training machine prints `phase 3 closed true`. Step 4 stays open. The original twenty stay separate. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.141 — 2026-12-07
 
 `two` ran on the training machine. It did not train. The seated file stayed the diverse seed-0 reader: one block, 32-byte window, 70,235 parameters. The sentence stayed `mara is gray at saltflat`. This is not a new generalization. Both poolings were `mara|saltflat|is|gray`. The operation word was `is`. The rows record matched and was not admitted. Gold was not admitted. The live mean was admitted. Admitted 1. `blue` was read first and the standing was `contradicted`. The matching document was then read once, color `gray`. A copy did not count. The mean stayed `contradicted`. The clash color stayed `contradicted`. Restored was false. Reload took 0 forwards, did not open the reader, and the recall was `refused` with an empty surface. The file was not rewritten. `serve` was not called. `route` was not called. Phase 2 closed true. Phase 3 was not run. Step 4 stays open. The original twenty stay separate. This is not a 99.4% result. This is not autonomous learning.
