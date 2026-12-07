@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.157 — 2026-12-07
 
-`keys` v0.10.153 is the locked context-update recipe. Explicit regressions there were 0. `out` is built and has not been run. It writes the attention output with the key and the value. The query and the feed-forward stay frozen. `tahr is gray at cay` is not in the lesson. The count stays 70,235. Nothing is installed. The v0.10.156 rows stay as recorded. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`keys` v0.10.153 is the locked context-update recipe. Explicit regressions there were 0. `out` ran on the training machine. The installed file was not trained. Neither copy was installed. The count stayed 70,235. The attention output was written with the key and the value. The query and the feed-forward stayed put. Relation misses were 0. Explicit-context regressions were 0. `tahr is gray at cay` stayed exact. Explicit context stayed 7 of 7 and 7 of 7. Affirmative sentences with no place stayed 4 of 4 and 4 of 4. Negative sentences with no place moved from 0 of 5 to 2 of 5 on both poolings, the same bucket as `keys`. The new exacts were again `silt is not white` and `oryx is not dark`. On `silt` the absent score is 0.4512. On `oryx` it is 0.2418. `quoll is not blue` became exact on the reserved holdout, with an absent score of 0.4182. Reserved went from 4 of 8 to 5 of 8 on both poolings. `basalt`, `lichen`, and `civet` stayed peaked. Their absent scores are 0.0027, 0.0094, and 0.0023. The bare eight lines are 6 exact and 2 wrong on both poolings. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.156 — 2026-12-07
 

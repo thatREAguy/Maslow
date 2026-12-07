@@ -118,7 +118,7 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `keys` v0.10.153 is the locked context-update recipe: key, value, and the diverse replay. Explicit regressions were 0. Later context updates start from that recipe. The query and the feed-forward stay frozen unless a new scope says otherwise.
 
-`out` v0.10.157 is built and has not been run. It writes the attention output on that recipe. `tahr is gray at cay` is not in the lesson. Nothing is installed. Phase 1 stays open. See `SCOPE_v0.10.157.md`.
+`out` v0.10.157 ran on the training machine. Nothing was installed. Relation misses were 0. Explicit-context regressions were 0. Negative sentences with no place moved to 2 of 5 on both poolings. `black`, `yellow`, and `green` stayed peaked. Phase 1 stays open. See `SCOPE_v0.10.157.md`.
 
 `offset` v0.10.156 is built and has not been run.
 
