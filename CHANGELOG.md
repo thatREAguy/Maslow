@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.163 — 2026-12-08
 
-`peak` is built and has not been run. The installed file is not trained. Nothing is installed. The count stays 70,235. The lesson is the `margin` lesson. The existing rank stays. One block is written. Embeddings stay frozen. The hottest context logit inside `black` is penalized on an unplaced `is not black` row. `basalt is not black` is not in the lesson. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`peak` ran on the training machine. The installed file was not trained. Nothing was installed. The count stayed 70,235. The lesson was the `margin` lesson. The existing rank stayed. One block was written. Embeddings stayed frozen. The hottest context logit inside `black` was penalized on an unplaced `is not black` row. `basalt is not black` was not in the lesson. It came back `basalt||is not|black` on both poolings. The word mean is 0.0947 and the absent score is 0.2160. The bare eight were 8 of 8 and 8 of 8. Negative sentences with no place were 5 of 5 and 5 of 5. Relation misses were 2, both `coypu` means, which moved from an empty relation to `is`. Explicit-context regressions were 1. `tahr is gray at cay` came back empty. The copy was not seated. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.162 — 2026-12-08
 

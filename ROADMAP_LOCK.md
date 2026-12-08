@@ -116,7 +116,7 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `mass` v0.10.138 ran on the training machine. It did not train. Hue stayed `addax|coulee||white`, operation word `white`. Seen affirmative operation was `is` on 6 of 7 sums and 7 of 7 means. Seen negative operation was `not` on 4 of 4. On 16 new pairs, operation `is` was 11 of 16 sums and 14 of 16 means, and operation `not` was 13 of 16 on both. The color won once, `duiker is orange at sabkha`, and the mean did not overturn it. No sentence was selected. The read printed PASS. The parent rejected its own wording and did not reload. Admitted 0. Phase 1 closed false. The original twenty stay separate. See `SCOPE_v0.10.138.md`.
 
-`peak` v0.10.163 is built and has not been run. The margin lesson and the existing rank stay. The hottest logit inside `black` is penalized. `basalt is not black` is not in the lesson. Nothing is installed. Phase 1 stays open. See `SCOPE_v0.10.163.md`.
+`peak` v0.10.163 ran on the training machine. Nothing was installed. The bare eight were 8 of 8 and 8 of 8. On `basalt` the absent score is 0.2160 against a word mean of 0.0947. Relation misses were 2. Explicit-context regressions were 1. `cay` stayed empty. The copy was not seated. Phase 1 stays open until `eight` is run on the seated file. See `SCOPE_v0.10.163.md`.
 
 `align` v0.10.162 ran on the training machine. Nothing was installed. The aligned rank matched the control. Relation misses were 0. Explicit-context regressions were 1. `cay` stayed empty. The bare eight stayed 7 of 8. On `basalt` the absent score is 0.0519 against a word mean of 0.1318. The fresh eight were 1 of 8 and 3 of 8. Phase 1 stays open. See `SCOPE_v0.10.162.md`.
 
