@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.160 — 2026-12-08
 
-`gray` is built and has not been run. It keeps the full-block step and adds six pairs of `gray at` a c-initial place with `not black`. Both rows are 19 bytes and share the batch. `cay` and `basalt` are not in the lesson. Nothing is installed. The v0.10.159 rows stay as recorded. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`gray` ran on the training machine. The installed file was not trained. Nothing was installed. The count stayed 70,235. The full block and the context row were written. The other role rows and both embedding tables stayed put. Explicit-context regressions were 1. `tahr is gray at cay` came back with an empty context. `mink is pale at auk` stayed exact. Negative sentences with no place moved from 0 of 5 to 4 of 5 on both poolings. The absent scores are 0.6000 on `silt`, 0.3873 on `lichen`, 0.2617 on `zebu`, and 0.4545 on `oryx`. `basalt` and `civet` stayed peaked, with absent scores 0.0792 and 0.0706. Reserved was 5 of 8 on the sum and 7 of 8 on the mean. The two relation differences are the mean on the two `coypu` rows, which moved from an empty relation to `is`. The sum on those rows stayed empty. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.159 — 2026-12-08
 
