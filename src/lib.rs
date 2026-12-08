@@ -72,6 +72,7 @@ pub mod edge;
 pub mod gap;
 pub mod trace;
 pub mod gray;
+pub mod margin;
 pub mod block;
 pub mod out;
 pub mod offset;

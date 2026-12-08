@@ -137,7 +137,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn lesson() -> Result<Vec<SpanRow>> {
+pub(crate) fn lesson() -> Result<Vec<SpanRow>> {
     let existing = crate::block::pairs()?;
     let extra = gray_black()?;
     let mut woven = Vec::new();
