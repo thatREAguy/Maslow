@@ -70,6 +70,7 @@ pub use typed::train_context_offset;
 pub use typed::train_context_out;
 pub use typed::train_context_block;
 pub use typed::train_context_align;
+pub use typed::train_context_peak;
 pub use typed::trace_context;
 #[cfg(test)]
 pub(crate) use typed::token_after_at;

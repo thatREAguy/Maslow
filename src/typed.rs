@@ -707,6 +707,28 @@ impl TypedTransformer {
         (nll + rank)? + pointers + operation
     }
 
+    fn loss_context_peak(
+        &self,
+        rank_sentences: &[&str],
+        rank_spans: &[[(usize, usize); 3]],
+        replay_sentences: &[&str],
+        replay_spans: &[[(usize, usize); 3]],
+        replay_cues: &[Vec<(usize, usize)>],
+    ) -> candle_core::Result<Tensor> {
+        let (rank_ids, rank_lengths) = batch_token_ids(rank_sentences, self.max_seq)?;
+        let rank_hidden = self.backbone(&rank_ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let nll = context_choice_nll(&rank_hidden, role_q, &rank_lengths, rank_spans)?;
+        let rank = context_rank_margin(&rank_hidden, role_q, &rank_lengths, rank_spans, rank_sentences)?;
+        let peak = context_black_peak(&rank_hidden, role_q, &rank_lengths, rank_spans, rank_sentences)?;
+        let (replay_ids, replay_lengths) = batch_token_ids(replay_sentences, self.max_seq)?;
+        let replay_hidden = self.backbone(&replay_ids)?;
+        let weights = self.role_bundle(&replay_ids, &replay_hidden, &replay_lengths)?.1;
+        let pointers = pointer_nll(&weights, replay_spans)?;
+        let operation = word_operation_loss(&replay_hidden, &replay_ids, role_q, &replay_lengths, replay_cues)?;
+        ((nll + rank)? + peak)? + pointers + operation
+    }
+
     fn step_context_row(&self, loss: &Tensor) -> candle_core::Result<()> {
         let grads = loss.backward()?;
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
@@ -3607,6 +3629,42 @@ fn context_align_rank(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], spans
     total / count
 }
 
+/// The hottest context logit inside the word `black`, on an unplaced `is not black` row.
+/// The absent logit is 0, so the penalty is the positive part of that peak.
+/// `basalt is not black` is not a lesson row. The decoder is not changed.
+fn context_black_peak(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], spans: &[[(usize, usize); 3]], sentences: &[&str]) -> candle_core::Result<Tensor> {
+    let (batch, seq, dim) = hidden.dims3()?;
+    let query = role_q.narrow(0, 3, 1)?.contiguous()?;
+    let flat = hidden.reshape((batch * seq, dim))?.contiguous()?;
+    let logits = flat.matmul(&query.t()?.contiguous()?)?.reshape((batch, seq))?;
+    let logits = (logits / (dim as f64).sqrt())?.broadcast_add(&pad_mask(lengths, seq, hidden.device())?.squeeze(1)?)?;
+    let mut total = Tensor::zeros((), hidden.dtype(), hidden.device())?;
+    let mut count = 0.0f64;
+    for row in 0..batch {
+        let sentence = sentences.get(row).copied().unwrap_or("");
+        let (gold_start, gold_end) = spans.get(row).copied().unwrap_or([(0, 0); 3])[1];
+        if gold_end > gold_start || sentence.contains("basalt") || !sentence.ends_with(" is not black") {
+            continue;
+        }
+        let limit = lengths.get(row).copied().unwrap_or(0).min(sentence.len()).min(seq);
+        let begin = sentence.len().saturating_sub(5);
+        if begin == 0 || begin + 5 > limit || &sentence[begin..] != "black" || sentence.as_bytes().get(begin - 1) != Some(&b' ') {
+            continue;
+        }
+        let slice = logits.narrow(0, row, 1)?.narrow(1, begin, 5)?;
+        let mut peak = slice.i((0, 0))?;
+        for col in 1..5 {
+            peak = peak.maximum(&slice.i((0, col))?)?;
+        }
+        total = (total + peak.relu()?)?;
+        count += 1.0;
+    }
+    if count == 0.0 {
+        return Tensor::zeros((), hidden.dtype(), hidden.device());
+    }
+    total / count
+}
+
 fn choose_content(sentence: &str, weights: &[Vec<f32>], len: usize, exclusive: bool) -> (String, f32, String, f32, String, f32) {
     let words = content_words(sentence, weights, len, false, false);
     let mode = if exclusive { Assign::Greedy } else { Assign::Independent };
@@ -4889,6 +4947,69 @@ pub fn train_context_align(source: &Path, dest: &Path, rank_rows: &[SpanRow], re
     for row in [0usize, 1, 2, 4] {
         if role_before[row] != role_after[row] {
             anyhow::bail!("the align step moved another role");
+        }
+    }
+    if role_before[3] == role_after[3] {
+        anyhow::bail!("the context row did not move");
+    }
+    if query_before == query_after || key_before == key_after || value_before == value_after || out_before == out_after || ffn_before == ffn_after || ffn2_before == ffn2_after {
+        anyhow::bail!("a block projection did not move");
+    }
+    if embed_before != embed_after || position_before != position_after {
+        anyhow::bail!("an embedding moved");
+    }
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// The block update from `train_context_block`, plus the hottest logit inside `black`.
+pub fn train_context_peak(source: &Path, dest: &Path, rank_rows: &[SpanRow], replay_rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rank_rows.is_empty() || replay_rows.is_empty() || steps == 0 {
+        anyhow::bail!("the peak lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the context reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let flat = |tensor: &Tensor| tensor.flatten_all().and_then(|flat| flat.to_vec1::<f32>()).map_err(|error| anyhow::anyhow!("{error}"));
+    let role_before = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let query_before = flat(model.attn_q.weight())?;
+    let key_before = flat(model.attn_k.weight())?;
+    let value_before = flat(model.attn_v.weight())?;
+    let out_before = flat(model.attn_out.weight())?;
+    let ffn_before = flat(model.ffn1.weight())?;
+    let ffn2_before = flat(model.ffn2.weight())?;
+    let embed_before = flat(model.token_embed.embeddings())?;
+    let position_before = flat(model.pos_embed.embeddings())?;
+    let mut rank_cursor = 0usize;
+    let mut replay_cursor = 0usize;
+    for _ in 0..steps {
+        let (rank_owned, rank_spans, _) = span_batch(rank_rows, &mut rank_cursor);
+        let (replay_owned, replay_spans, replay_cues) = span_batch(replay_rows, &mut replay_cursor);
+        let rank_sentences: Vec<&str> = rank_owned.iter().map(String::as_str).collect();
+        let replay_sentences: Vec<&str> = replay_owned.iter().map(String::as_str).collect();
+        let loss = model.loss_context_peak(&rank_sentences, &rank_spans, &replay_sentences, &replay_spans, &replay_cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.step_block(&loss).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    let role_after = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let query_after = flat(model.attn_q.weight())?;
+    let key_after = flat(model.attn_k.weight())?;
+    let value_after = flat(model.attn_v.weight())?;
+    let out_after = flat(model.attn_out.weight())?;
+    let ffn_after = flat(model.ffn1.weight())?;
+    let ffn2_after = flat(model.ffn2.weight())?;
+    let embed_after = flat(model.token_embed.embeddings())?;
+    let position_after = flat(model.pos_embed.embeddings())?;
+    if role_before.len() != 5 || role_after.len() != 5 {
+        anyhow::bail!("the role queries moved");
+    }
+    for row in [0usize, 1, 2, 4] {
+        if role_before[row] != role_after[row] {
+            anyhow::bail!("the peak step moved another role");
         }
     }
     if role_before[3] == role_after[3] {

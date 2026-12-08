@@ -74,6 +74,7 @@ pub mod trace;
 pub mod gray;
 pub mod margin;
 pub mod align;
+pub mod peak;
 pub mod block;
 pub mod out;
 pub mod offset;
