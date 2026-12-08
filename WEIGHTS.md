@@ -1,13 +1,14 @@
 # Weights
 
-The source is in this repository. The weight files are not, until the old machine runs `scripts/publish-weights.ps1`.
+These four files are in `weights/` at commit `1c1d4b1`.
 
-The file the current commands open is `weights/maslow_v01119_own.safetensors`. It is the installed reader: one block, a 32-byte window, 70,235 parameters. Copy it back to the repository root on the new machine before `cargo build --release`. The commands look for that name in the directory where you run `maslow.exe`, not inside `weights\`.
+| File | Parameters | Role |
+|---|---|---|
+| `maslow_v01119_own.safetensors` | 70,235 | The installed reader. Current commands open this file. |
+| `maslow_v0947_00910001_val.safetensors` | 70,235 | The locked checkpoint. |
+| `maslow_v01110_route.safetensors` | 122,011 | The route file. |
+| `maslow_language.safetensors` | 84,800 | Watched. Not the seated reader. |
 
-The locked checkpoint, when it is present, is one of:
+`maslow_v0947_reader.safetensors` and `maslow_v0947_00000001_val.safetensors` were not on the old machine. The locked checkpoint above is the one the commands find first.
 
-- `maslow_v0947_00910001_val.safetensors`
-- `maslow_v0947_reader.safetensors`
-- `maslow_v0947_00000001_val.safetensors`
-
-`maslow_v01110_route.safetensors` is the 122,011-parameter route file. `maslow_language.safetensors` is watched and is not the seated reader. The recent experiment copies are made from the installed file. They are not required to continue.
+On the new machine, copy `weights\maslow_v01119_own.safetensors` back to the repository root before you run a command. The commands look for that name beside `maslow.exe`, not inside `weights\`. Copy the other three the same way if you want the locked check and the route file. The recent experiment copies do not need to move. They were made from the installed file.
