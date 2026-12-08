@@ -70,6 +70,7 @@ pub mod place;
 pub mod arms;
 pub mod edge;
 pub mod gap;
+pub mod trace;
 pub mod out;
 pub mod offset;
 pub mod embed;

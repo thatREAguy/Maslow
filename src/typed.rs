@@ -6350,6 +6350,244 @@ pub struct WordRead {
     pub frontier_text: String,
 }
 
+/// Reads five sentences on the installed file. Nothing is written and no weight is changed.
+pub fn trace_context(path: &Path) -> Result<()> {
+    let before = std::fs::read(path)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if model.second.is_some() || model.parameter_count() != ROLE_PARAMS {
+        anyhow::bail!("the trace file is not the locked reader");
+    }
+    let fingerprint = model.trace_fingerprint().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let cases = [
+        ("tahr is gray at cay", "cay"),
+        ("basalt is not black", ""),
+        ("lichen is not yellow", ""),
+        ("civet is not green", ""),
+        ("silt is not white", ""),
+    ];
+    for (sentence, place) in cases {
+        model.trace_case(sentence, place).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    if model.trace_fingerprint().map_err(|error| anyhow::anyhow!("{error}"))? != fingerprint {
+        anyhow::bail!("a weight changed during the trace");
+    }
+    drop(model);
+    let after = std::fs::read(path)?;
+    if before != after {
+        anyhow::bail!("the checkpoint changed during the trace");
+    }
+    println!("weights rewritten false.");
+    Ok(())
+}
+
+impl TypedTransformer {
+    fn trace_fingerprint(&self) -> candle_core::Result<Vec<f32>> {
+        let mut values = Vec::new();
+        for tensor in [self.attn_k.weight(), self.attn_v.weight(), self.attn_q.weight(), self.attn_out.weight(), self.ffn1.weight(), self.ffn2.weight(), self.token_embed.embeddings(), self.pos_embed.embeddings()] {
+            values.extend(tensor.flatten_all()?.to_vec1::<f32>()?);
+        }
+        let role = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        values.extend(role.flatten_all()?.to_vec1::<f32>()?);
+        Ok(values)
+    }
+
+    fn trace_case(&mut self, sentence: &str, place: &str) -> candle_core::Result<()> {
+        let (sum, mean) = self.point_split(sentence)?;
+        let (_, gap_mean) = self.point_gap(sentence)?;
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let view = self.view_sentence(&ids)?;
+        let left = hidden.flatten_all()?.to_vec1::<f32>()?;
+        let right = view.hidden.flatten_all()?.to_vec1::<f32>()?;
+        if left.len() != right.len() || left.iter().zip(&right).any(|(a, b)| (a - b).abs() > 1e-4) {
+            return Err(candle_core::Error::Msg("the trace forward drifted".into()));
+        }
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let (probs, absent_rows) = context_probs(&hidden, role_q, &lengths)?;
+        let bytes = probs.first().cloned().unwrap_or_default();
+        let absent = absent_rows.first().copied().unwrap_or(0.0);
+        let len = lengths[0].min(sentence.len());
+        let place_span = marked(sentence, place);
+        let (word, raw_score, mean_score) = competing_word(sentence, &bytes, len, place_span);
+        let place_mean = if place_span.1 > place_span.0 {
+            bytes.get(place_span.0..place_span.1).unwrap_or(&[]).iter().sum::<f32>() / (place_span.1 - place_span.0) as f32
+        } else {
+            absent
+        };
+        let logits = context_logits(&view.hidden, role_q, &lengths)?;
+        let span = [[(0usize, 0usize), place_span, (0, 0)]];
+        let choice = context_choice_nll(&view.hidden, role_q, &lengths, &span)?;
+        let rank = context_rank_margin(&view.hidden, role_q, &lengths, &span, &[sentence])?;
+        let loss = (choice.clone() + rank.clone())?;
+        let grads = loss.backward()?;
+        let reached = |tensor: &Tensor| grad_l2(&grads, tensor);
+        let key = reached(self.attn_k.weight())?;
+        let value = reached(self.attn_v.weight())?;
+        let query = reached(self.attn_q.weight())?;
+        let output = reached(self.attn_out.weight())?;
+        let ffn1 = reached(self.ffn1.weight())?;
+        let ffn2 = reached(self.ffn2.weight())?;
+        let byte = reached(self.token_embed.embeddings())?;
+        let position = reached(self.pos_embed.embeddings())?;
+        let (context_grad, other_grad) = role_grad(&grads, role_q)?;
+        let control = if sentence == "silt is not white" { " control true." } else { "" };
+        let target = if place.is_empty() { "absent".to_string() } else { place.to_string() };
+        let aligned = if place.is_empty() { sum.context.is_empty() && mean.context.is_empty() } else { sum.context == place && mean.context == place };
+        println!("trace `{sentence}` length {len}. target {target}. place mean {place_mean:.4}. competing {word} raw {raw_score:.4} mean {mean_score:.4}. absent {absent:.4}. absent below word {}.{control}", absent <= gap_mean.score);
+        println!("decoder sum {}|{}|{}|{} mean {}|{}|{}|{}. aligned {aligned}.", sum.entity, sum.context, sum.relation, sum.outcome, mean.entity, mean.context, mean.relation, mean.outcome);
+        println!("choice {:.4}. rank {:.4}. grad key {:.6} value {:.6} query {:.6} output {:.6} ffn1 {:.6} ffn2 {:.6} byte {:.6} position {:.6} context {:.6} other {:.6}.", choice.to_scalar::<f32>()?, rank.to_scalar::<f32>()?, key, value, query, output, ffn1, ffn2, byte, position, context_grad, other_grad);
+        let qn = row_norms(&view.q)?;
+        let kn = row_norms(&view.k)?;
+        let vn = row_norms(&view.v)?;
+        let fnn = row_norms(&view.ffn)?;
+        let hn = row_norms(&view.hidden)?;
+        let en = row_norms(&view.token)?;
+        let pn = row_norms(&view.position)?;
+        let attn = view.attn.squeeze(0)?.to_vec3::<f32>()?;
+        let compete = marked(sentence, word.as_str());
+        let text = sentence.as_bytes();
+        for index in 0..len {
+            let ch = text[index] as char;
+            let logit = logits.get(index).copied().unwrap_or(0.0);
+            let prob = bytes.get(index).copied().unwrap_or(0.0);
+            let on_place = attn_mass(&attn, index, place_span);
+            let on_word = attn_mass(&attn, index, compete);
+            let peak = attn_peak(&attn, index);
+            println!("byte {index} {ch} logit {logit:.4} prob {prob:.4} emb {:.3} pos {:.3} q {:.3} k {:.3} v {:.3} ffn {:.3} hidden {:.3} attn-place {on_place:.4} attn-word {on_word:.4} peak {peak}.", en.get(index).copied().unwrap_or(0.0), pn.get(index).copied().unwrap_or(0.0), qn.get(index).copied().unwrap_or(0.0), kn.get(index).copied().unwrap_or(0.0), vn.get(index).copied().unwrap_or(0.0), fnn.get(index).copied().unwrap_or(0.0), hn.get(index).copied().unwrap_or(0.0));
+        }
+        Ok(())
+    }
+
+    fn view_sentence(&self, token_ids: &Tensor) -> candle_core::Result<TraceView> {
+        let (b, seq) = token_ids.dims2()?;
+        let token = self.token_embed.forward(token_ids)?;
+        let pos_ids: Vec<u32> = (0..seq as u32).collect();
+        let positions = Tensor::from_vec(pos_ids, (seq,), token_ids.device())?.unsqueeze(0)?.broadcast_as((b, seq))?;
+        let position = self.pos_embed.forward(&positions)?;
+        let mixed = (token.clone() + position.clone())?;
+        let residual = mixed.clone();
+        let normed = self.norm1.forward(&mixed)?;
+        let q = self.attn_q.forward(&normed)?;
+        let k = self.attn_k.forward(&normed)?;
+        let v = self.attn_v.forward(&normed)?;
+        let query = q.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?.contiguous()?;
+        let key = k.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?.contiguous()?;
+        let value = v.reshape((b, seq, self.n_heads, self.head_dim))?.transpose(1, 2)?.contiguous()?;
+        let scale = (self.head_dim as f64).sqrt();
+        let scores = (query.matmul(&key.transpose(D::Minus2, D::Minus1)?.contiguous()?)? / scale)?;
+        let scores = scores.broadcast_add(&causal_mask(seq, normed.device())?)?;
+        let attn = ops::softmax(&scores, D::Minus1)?;
+        let attended = attn.matmul(&value)?.transpose(1, 2)?.contiguous()?.reshape((b, seq, self.n_heads * self.head_dim))?;
+        let attended = self.attn_out.forward(&attended)?;
+        let mixed = (residual + attended)?;
+        let residual = mixed.clone();
+        let normed = self.norm2.forward(&mixed)?;
+        let ffn = self.ffn1.forward(&normed)?.relu()?;
+        let hidden = (residual + self.ffn2.forward(&ffn)?)?;
+        Ok(TraceView { token, position, q, k, v, ffn, attn, hidden })
+    }
+}
+
+struct TraceView {
+    token: Tensor,
+    position: Tensor,
+    q: Tensor,
+    k: Tensor,
+    v: Tensor,
+    ffn: Tensor,
+    attn: Tensor,
+    hidden: Tensor,
+}
+
+fn competing_word(sentence: &str, weights: &[f32], len: usize, skip: (usize, usize)) -> (String, f32, f32) {
+    let bytes = sentence.as_bytes();
+    let mut best = (String::new(), 0.0f32, 0.0f32);
+    let mut start = 0usize;
+    while start < len {
+        while start < len && bytes[start] == b' ' {
+            start += 1;
+        }
+        if start >= len {
+            break;
+        }
+        let mut end = start;
+        while end < len && bytes[end] != b' ' {
+            end += 1;
+        }
+        if (start, end) != skip {
+            let raw = weights.get(start..end).unwrap_or(&[]).iter().sum::<f32>();
+            let mean = if end > start { raw / (end - start) as f32 } else { raw };
+            if mean > best.2 {
+                best = (sentence[start..end].to_string(), raw, mean);
+            }
+        }
+        start = end;
+    }
+    best
+}
+
+fn context_logits(hidden: &Tensor, role_q: &Tensor, lengths: &[usize]) -> candle_core::Result<Vec<f32>> {
+    let (batch, seq, dim) = hidden.dims3()?;
+    let query = role_q.narrow(0, 3, 1)?.contiguous()?;
+    let flat = hidden.reshape((batch * seq, dim))?.contiguous()?;
+    let logits = flat.matmul(&query.t()?.contiguous()?)?.reshape((batch, seq))?;
+    let logits = (logits / (dim as f64).sqrt())?.broadcast_add(&pad_mask(lengths, seq, hidden.device())?.squeeze(1)?)?;
+    let row = logits.squeeze(0)?.to_vec1::<f32>()?;
+    Ok(row.into_iter().take(lengths.first().copied().unwrap_or(0)).collect())
+}
+
+fn row_norms(tensor: &Tensor) -> candle_core::Result<Vec<f32>> {
+    let flat = if tensor.dims().len() == 3 { tensor.squeeze(0)? } else { tensor.clone() };
+    Ok(flat.to_vec2::<f32>()?.into_iter().map(|row| row.iter().map(|value| value * value).sum::<f32>().sqrt()).collect())
+}
+
+fn grad_l2(grads: &candle_core::backprop::GradStore, tensor: &Tensor) -> candle_core::Result<f32> {
+    let Some(grad) = grads.get(tensor) else {
+        return Ok(0.0);
+    };
+    Ok(grad.flatten_all()?.to_vec1::<f32>()?.iter().map(|value| value * value).sum::<f32>().sqrt())
+}
+
+fn role_grad(grads: &candle_core::backprop::GradStore, role_q: &Tensor) -> candle_core::Result<(f32, f32)> {
+    let Some(grad) = grads.get(role_q) else {
+        return Ok((0.0, 0.0));
+    };
+    let rows = grad.to_vec2::<f32>()?;
+    let l2 = |row: &[f32]| row.iter().map(|value| value * value).sum::<f32>().sqrt();
+    let context = rows.get(3).map(|row| l2(row)).unwrap_or(0.0);
+    let other = rows.iter().enumerate().filter(|(index, _)| *index != 3).map(|(_, row)| row.iter().map(|value| value * value).sum::<f32>()).sum::<f32>().sqrt();
+    Ok((context, other))
+}
+
+fn attn_mass(attn: &[Vec<Vec<f32>>], query: usize, span: (usize, usize)) -> f32 {
+    if span.1 <= span.0 || attn.is_empty() {
+        return 0.0;
+    }
+    let mut total = 0.0f32;
+    for head in attn {
+        let row = head.get(query).map(Vec::as_slice).unwrap_or(&[]);
+        total += row.iter().skip(span.0).take(span.1 - span.0).sum::<f32>();
+    }
+    total / attn.len() as f32
+}
+
+fn attn_peak(attn: &[Vec<Vec<f32>>], query: usize) -> usize {
+    let mut best = (0usize, f32::NEG_INFINITY);
+    let width = attn.first().and_then(|head| head.get(query)).map(Vec::len).unwrap_or(0);
+    for index in 0..width {
+        let mut total = 0.0f32;
+        for head in attn {
+            total += head.get(query).and_then(|row| row.get(index)).copied().unwrap_or(0.0);
+        }
+        let mean = total / attn.len() as f32;
+        if mean > best.1 {
+            best = (index, mean);
+        }
+    }
+    best.0
+}
+
 pub fn trace_sentence(path: &Path, sentence: &str) -> Result<Vec<WordRead>> {
     let before = std::fs::read(path)?;
     let mut model = TypedTransformer::with_local(&Device::Cpu)?;
