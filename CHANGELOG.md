@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.158 — 2026-12-08
 
-`trace` is built and has not been run. It reads five sentences on the installed file and does not train. The decoder is unchanged. The gradient of the existing context loss is measured and not applied. Nothing is installed. The v0.10.157 rows stay as recorded. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`trace` ran on the training machine. The installed file was not trained. No weight was written. The decoder was unchanged. `tahr is gray at cay` was exact on both poolings. The last byte of `cay` had probability 0.8381. The choice loss was 0.0150 and the rank term was 0. `basalt`, `lichen`, `civet`, and `silt` were not exact on this file. Their absent scores were 0.0000, 0.0005, 0.0001, and 0.0244. One byte of the color held most of the probability. The choice losses were 10.4961, 7.6020, 9.3336, and 3.7140. The context-row gradients on those four were 19.45, 14.37, 16.41, and 14.65. The other role rows were 0. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.157 — 2026-12-07
 

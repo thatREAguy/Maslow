@@ -116,7 +116,7 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `mass` v0.10.138 ran on the training machine. It did not train. Hue stayed `addax|coulee||white`, operation word `white`. Seen affirmative operation was `is` on 6 of 7 sums and 7 of 7 means. Seen negative operation was `not` on 4 of 4. On 16 new pairs, operation `is` was 11 of 16 sums and 14 of 16 means, and operation `not` was 13 of 16 on both. The color won once, `duiker is orange at sabkha`, and the mean did not overturn it. No sentence was selected. The read printed PASS. The parent rejected its own wording and did not reload. Admitted 0. Phase 1 closed false. The original twenty stay separate. See `SCOPE_v0.10.138.md`.
 
-`trace` v0.10.158 is built and has not been run. It does not train. The decoder is unchanged. Nothing is installed. Phase 1 stays open. See `SCOPE_v0.10.158.md`.
+`trace` v0.10.158 ran on the training machine. Nothing was written. `cay` was exact. `black`, `yellow`, `green`, and `white` were peaked on the installed file. Phase 1 stays open. See `SCOPE_v0.10.158.md`.
 
 `keys` v0.10.153 is the locked context-update recipe: key, value, and the diverse replay. Explicit regressions were 0. Later context updates start from that recipe. The query and the feed-forward stay frozen unless a new scope says otherwise.
 
