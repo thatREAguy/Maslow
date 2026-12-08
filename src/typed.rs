@@ -686,6 +686,27 @@ impl TypedTransformer {
         (nll + rank)? + pointers + operation
     }
 
+    fn loss_context_align(
+        &self,
+        rank_sentences: &[&str],
+        rank_spans: &[[(usize, usize); 3]],
+        replay_sentences: &[&str],
+        replay_spans: &[[(usize, usize); 3]],
+        replay_cues: &[Vec<(usize, usize)>],
+    ) -> candle_core::Result<Tensor> {
+        let (rank_ids, rank_lengths) = batch_token_ids(rank_sentences, self.max_seq)?;
+        let rank_hidden = self.backbone(&rank_ids)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let nll = context_choice_nll(&rank_hidden, role_q, &rank_lengths, rank_spans)?;
+        let rank = context_align_rank(&rank_hidden, role_q, &rank_lengths, rank_spans, rank_sentences)?;
+        let (replay_ids, replay_lengths) = batch_token_ids(replay_sentences, self.max_seq)?;
+        let replay_hidden = self.backbone(&replay_ids)?;
+        let weights = self.role_bundle(&replay_ids, &replay_hidden, &replay_lengths)?.1;
+        let pointers = pointer_nll(&weights, replay_spans)?;
+        let operation = word_operation_loss(&replay_hidden, &replay_ids, role_q, &replay_lengths, replay_cues)?;
+        (nll + rank)? + pointers + operation
+    }
+
     fn step_context_row(&self, loss: &Tensor) -> candle_core::Result<()> {
         let grads = loss.backward()?;
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
@@ -3487,6 +3508,105 @@ fn context_rank_margin(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], span
     total / count
 }
 
+const ALIGN_STRICT: f64 = 1e-4;
+
+/// The same comparison `pick_context` makes. One term follows the raw-sum winner.
+/// One term follows the normalized-mean winner. A place has to win both, and an
+/// empty context has to beat both. The decoder is not changed here.
+fn context_align_rank(hidden: &Tensor, role_q: &Tensor, lengths: &[usize], spans: &[[(usize, usize); 3]], sentences: &[&str]) -> candle_core::Result<Tensor> {
+    let (batch, seq, dim) = hidden.dims3()?;
+    let query = role_q.narrow(0, 3, 1)?.contiguous()?;
+    let flat = hidden.reshape((batch * seq, dim))?.contiguous()?;
+    let logits = flat.matmul(&query.t()?.contiguous()?)?.reshape((batch, seq))?;
+    let logits = (logits / (dim as f64).sqrt())?.broadcast_add(&pad_mask(lengths, seq, hidden.device())?.squeeze(1)?)?;
+    let absent_logit = Tensor::from_vec(vec![CONTEXT_ABSENT_LOGIT as f32; batch], (batch, 1), hidden.device())?;
+    let probs = ops::softmax(&Tensor::cat(&[&logits, &absent_logit], 1)?, D::Minus1)?;
+    let word_probs = probs.narrow(1, 0, seq)?;
+    let absent_probs = probs.narrow(1, seq, 1)?;
+    let mut total = Tensor::zeros((), hidden.dtype(), hidden.device())?;
+    let mut count = 0.0f64;
+    for row in 0..batch {
+        let sentence = sentences.get(row).copied().unwrap_or("");
+        let limit = lengths.get(row).copied().unwrap_or(0).min(sentence.len()).min(seq);
+        let (gold_start, gold_end) = spans.get(row).copied().unwrap_or([(0, 0); 3])[1];
+        let empty = gold_end <= gold_start;
+        let absent = absent_probs.i((row, 0))?;
+        let bytes = sentence.as_bytes();
+        let mut words = Vec::new();
+        let mut cursor = 0usize;
+        while cursor < limit {
+            while cursor < limit && bytes[cursor] == b' ' {
+                cursor += 1;
+            }
+            if cursor >= limit {
+                break;
+            }
+            let begin = cursor;
+            while cursor < limit && bytes[cursor] != b' ' {
+                cursor += 1;
+            }
+            let width = cursor - begin;
+            if width == 0 {
+                continue;
+            }
+            let span = word_probs.narrow(0, row, 1)?.narrow(1, begin, width)?;
+            words.push((begin, cursor, span.sum_all()?, span.mean_all()?));
+        }
+        if words.is_empty() {
+            continue;
+        }
+        if empty {
+            let mut sum_winner = words[0].3.clone();
+            let mut sum_value = words[0].2.to_scalar::<f32>()?;
+            let mut mean_winner = words[0].3.clone();
+            let mut mean_value = words[0].3.to_scalar::<f32>()?;
+            for (_, _, sum, mean) in words.iter().skip(1) {
+                let sum_now = sum.to_scalar::<f32>()?;
+                let mean_now = mean.to_scalar::<f32>()?;
+                if sum_now > sum_value {
+                    sum_value = sum_now;
+                    sum_winner = mean.clone();
+                }
+                if mean_now > mean_value {
+                    mean_value = mean_now;
+                    mean_winner = mean.clone();
+                }
+            }
+            let sum_gap = (sum_winner - absent.clone())?.affine(1.0, ALIGN_STRICT)?.relu()?;
+            let mean_gap = (mean_winner - absent)?.affine(1.0, ALIGN_STRICT)?.relu()?;
+            total = (total + sum_gap + mean_gap)?;
+            count += 1.0;
+            continue;
+        }
+        let gold = words.iter().find(|(begin, end, _, _)| *begin == gold_start && *end == gold_end);
+        let Some((_, _, gold_sum, gold_mean)) = gold else {
+            return Err(candle_core::Error::Msg("the gold context is not a word".into()));
+        };
+        let mut sum_rank = Tensor::zeros((), hidden.dtype(), hidden.device())?;
+        let mut mean_rank = Tensor::zeros((), hidden.dtype(), hidden.device())?;
+        let mut others = 0.0f64;
+        for (begin, end, sum, mean) in &words {
+            if *begin == gold_start && *end == gold_end {
+                continue;
+            }
+            sum_rank = (sum_rank + (sum - gold_sum)?.affine(1.0, ALIGN_STRICT)?.relu()?)?;
+            mean_rank = (mean_rank + (mean - gold_mean)?.affine(1.0, ALIGN_STRICT)?.relu()?)?;
+            others += 1.0;
+        }
+        if others > 0.0 {
+            sum_rank = (sum_rank / others)?;
+            mean_rank = (mean_rank / others)?;
+        }
+        let absent_gap = (absent - gold_mean)?.affine(1.0, ALIGN_STRICT)?.relu()?;
+        total = ((total + sum_rank)? + (mean_rank + absent_gap.clone())? + absent_gap)?;
+        count += 1.0;
+    }
+    if count == 0.0 {
+        return Tensor::zeros((), hidden.dtype(), hidden.device());
+    }
+    total / count
+}
+
 fn choose_content(sentence: &str, weights: &[Vec<f32>], len: usize, exclusive: bool) -> (String, f32, String, f32, String, f32) {
     let words = content_words(sentence, weights, len, false, false);
     let mode = if exclusive { Assign::Greedy } else { Assign::Independent };
@@ -4706,6 +4826,69 @@ pub fn train_context_block(source: &Path, dest: &Path, rank_rows: &[SpanRow], re
     for row in [0usize, 1, 2, 4] {
         if role_before[row] != role_after[row] {
             anyhow::bail!("the block step moved another role");
+        }
+    }
+    if role_before[3] == role_after[3] {
+        anyhow::bail!("the context row did not move");
+    }
+    if query_before == query_after || key_before == key_after || value_before == value_after || out_before == out_after || ffn_before == ffn_after || ffn2_before == ffn2_after {
+        anyhow::bail!("a block projection did not move");
+    }
+    if embed_before != embed_after || position_before != position_after {
+        anyhow::bail!("an embedding moved");
+    }
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: 32, source_unchanged: before == after })
+}
+
+/// The block update from `train_context_block`. The rank term matches `pick_context`.
+pub fn train_context_align(source: &Path, dest: &Path, rank_rows: &[SpanRow], replay_rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rank_rows.is_empty() || replay_rows.is_empty() || steps == 0 {
+        anyhow::bail!("the align lesson needs its own file");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_local(&Device::Cpu)?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS {
+        anyhow::bail!("the context reader has {parameters} parameters, not {ROLE_PARAMS}");
+    }
+    let flat = |tensor: &Tensor| tensor.flatten_all().and_then(|flat| flat.to_vec1::<f32>()).map_err(|error| anyhow::anyhow!("{error}"));
+    let role_before = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let query_before = flat(model.attn_q.weight())?;
+    let key_before = flat(model.attn_k.weight())?;
+    let value_before = flat(model.attn_v.weight())?;
+    let out_before = flat(model.attn_out.weight())?;
+    let ffn_before = flat(model.ffn1.weight())?;
+    let ffn2_before = flat(model.ffn2.weight())?;
+    let embed_before = flat(model.token_embed.embeddings())?;
+    let position_before = flat(model.pos_embed.embeddings())?;
+    let mut rank_cursor = 0usize;
+    let mut replay_cursor = 0usize;
+    for _ in 0..steps {
+        let (rank_owned, rank_spans, _) = span_batch(rank_rows, &mut rank_cursor);
+        let (replay_owned, replay_spans, replay_cues) = span_batch(replay_rows, &mut replay_cursor);
+        let rank_sentences: Vec<&str> = rank_owned.iter().map(String::as_str).collect();
+        let replay_sentences: Vec<&str> = replay_owned.iter().map(String::as_str).collect();
+        let loss = model.loss_context_align(&rank_sentences, &rank_spans, &replay_sentences, &replay_spans, &replay_cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.step_block(&loss).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    let role_after = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let query_after = flat(model.attn_q.weight())?;
+    let key_after = flat(model.attn_k.weight())?;
+    let value_after = flat(model.attn_v.weight())?;
+    let out_after = flat(model.attn_out.weight())?;
+    let ffn_after = flat(model.ffn1.weight())?;
+    let ffn2_after = flat(model.ffn2.weight())?;
+    let embed_after = flat(model.token_embed.embeddings())?;
+    let position_after = flat(model.pos_embed.embeddings())?;
+    if role_before.len() != 5 || role_after.len() != 5 {
+        anyhow::bail!("the role queries moved");
+    }
+    for row in [0usize, 1, 2, 4] {
+        if role_before[row] != role_after[row] {
+            anyhow::bail!("the align step moved another role");
         }
     }
     if role_before[3] == role_after[3] {

@@ -139,7 +139,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn lesson() -> Result<Vec<SpanRow>> {
+pub(crate) fn lesson() -> Result<Vec<SpanRow>> {
     let mut rows = crate::gray::lesson()?;
     let extra = more_black()?;
     if rows.len() != 48 || extra.len() != 16 { bail!("the margin pairs did not start from the gray lesson") }

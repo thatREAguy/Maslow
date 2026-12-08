@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.162 — 2026-12-08
+
+`align` is built and has not been run. The installed file is not trained. Nothing is installed. The count stays 70,235. The lesson is the `margin` lesson. The control keeps the existing rank. The other copy ranks the raw-sum winner and the mean winner the way `pick_context` decides. The decoder is not changed. Eight fresh sentences are not in the lesson. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.161 — 2026-12-08
 
 `margin` ran on the training machine. The installed file was not trained. Nothing was installed. The count stayed 70,235. The full block and the context row were written. The other role rows and both embedding tables stayed put. Relation misses were 0. Explicit-context regressions were 1. `tahr is gray at cay` came back with an empty context. Negative sentences with no place moved from 0 of 5 to 4 of 5 on both poolings. The absent scores are 0.5930 on `silt`, 0.3509 on `lichen`, 0.3256 on `zebu`, and 0.4920 on `oryx`. `basalt` and `civet` stayed peaked, with absent scores 0.1111 and 0.0898. The bare eight were 7 of 8 and 7 of 8. Reserved stayed 5 of 8 and 5 of 8. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
