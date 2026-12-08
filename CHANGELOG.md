@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.162 — 2026-12-08
 
-`align` is built and has not been run. The installed file is not trained. Nothing is installed. The count stays 70,235. The lesson is the `margin` lesson. The control keeps the existing rank. The other copy ranks the raw-sum winner and the mean winner the way `pick_context` decides. The decoder is not changed. Eight fresh sentences are not in the lesson. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`align` ran on the training machine. The installed file was not trained. Nothing was installed. The count stayed 70,235. The lesson was the `margin` lesson. The control kept the existing rank and reproduced those counts. The aligned rank matched them and did not beat them. Relation misses were 0. Explicit-context regressions were 1. `tahr is gray at cay` came back empty. Negative sentences with no place stayed 4 of 5. The bare eight stayed 7 of 8 and 7 of 8. On `basalt` the align absent score is 0.0519 against a word mean of 0.1318. The fresh eight were 1 of 8 on the sum and 3 of 8 on the mean. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.161 — 2026-12-08
 
