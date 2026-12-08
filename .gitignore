@@ -3,6 +3,7 @@
 
 # Model weights and checkpoints. Trained locally from scratch; not committed.
 *.safetensors
+!weights/*.safetensors
 *.bin
 *.pt
 *.pth
