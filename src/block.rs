@@ -137,7 +137,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn pairs() -> Result<Vec<SpanRow>> {
+pub(crate) fn pairs() -> Result<Vec<SpanRow>> {
     let entities4 = ["agar", "aloe", "alum", "ambo", "anil", "ankh", "apse", "aril", "arum", "axon", "bole", "burl", "cade", "calx", "cask", "caul", "cist", "clew"];
     let places3 = ["nab", "pow", "uig"];
     let colors4 = ["gray", "blue", "dark"];
@@ -174,7 +174,7 @@ fn pairs() -> Result<Vec<SpanRow>> {
     Ok(rows)
 }
 
-fn guard(rows: &[SpanRow]) -> Result<()> {
+pub(crate) fn guard(rows: &[SpanRow]) -> Result<()> {
     let mut banned = BTreeSet::new();
     for row in ROWS {
         banned.insert(row.entity.to_string());

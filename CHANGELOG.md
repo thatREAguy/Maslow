@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.160 — 2026-12-08
+
+`gray` is built and has not been run. It keeps the full-block step and adds six pairs of `gray at` a c-initial place with `not black`. Both rows are 19 bytes and share the batch. `cay` and `basalt` are not in the lesson. Nothing is installed. The v0.10.159 rows stay as recorded. Phase 1 stays open. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.159 — 2026-12-08
 
 `block` ran on the training machine. The installed file was not trained. Nothing was installed. The count stayed 70,235. The query, the key, the value, the attention output, both feed-forward layers, and the context row were written. The other role rows and both embedding tables stayed put. Relation misses were 0. Explicit-context regressions were 1. `tahr is gray at cay` came back with an empty context. `mink is pale at auk` has the same byte layout and stayed exact. Explicit context moved from 7 of 7 to 6 of 7 on both poolings. Affirmative sentences with no place stayed 4 of 4 and 4 of 4. Negative sentences with no place moved from 0 of 5 to 4 of 5 on both poolings. The new exacts were `silt is not white`, `lichen is not yellow`, `zebu is not white`, and `oryx is not dark`. Their absent scores are 0.6174, 0.4783, 0.1922, and 0.4037. `quoll is not blue` was exact on the reserved holdout, with an absent score of 0.6760. Reserved stayed 5 of 8 and 5 of 8. `basalt` and `civet` stayed peaked. Their absent scores are 0.0522 and 0.0632. The bare eight lines are 7 exact and 1 wrong on both poolings. Phase 1 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
