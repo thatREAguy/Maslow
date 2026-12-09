@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.170 — 2026-12-08
+
+`cascade` ran on the published weights. Nothing was trained. Inside 32 bytes the seated reader was opened and missed 14 of 14. The clause-and-stem file then matched 14 of 14. Those matches were not asserted. Two documents made `sky|day|is|blue` consistent. A copy did not count. One contradiction emptied it. Six sentences past 32 bytes opened neither reader. The window was not raised. Structural queries were 60 of 60 with forwards 0. Unknowns did not open the second area. The legacy `appears` rule was not called. `serve`, `areas`, and `route` were not changed. The three checkpoint hashes held. The paraphrase benchmark stays open. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.169 — 2026-12-08
 
 `unified` ran on the published weights and again on the training machine. The logs match. Nothing was trained. The twenty route paraphrases were scored by `serve`. Exact 0 of 20. Six were `REFUSE truncated`. Fourteen were `REFUSE unresolved`. `serve` did not open the seated file and did not open the clause-and-stem file. Structural queries were 60 of 60 with forwards 0. The twenty unknowns were `REFUSE unresolved` and were not asserted. `tell sky day` was `REFUSE contradicted`. No neural proposal was admitted. The service ledger was not rewritten. The three checkpoint hashes held. The route line, the areas line, and `close4` were not rewritten. The paraphrase benchmark stays open. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
