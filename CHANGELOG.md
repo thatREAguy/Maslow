@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.169 — 2026-12-08
+
+`unified` ran on the published weights. Nothing was trained. The twenty route paraphrases were scored by `serve`. Exact 0 of 20. Six were `REFUSE truncated`. Fourteen were `REFUSE unresolved`. `serve` did not open the seated file and did not open the clause-and-stem file. Structural queries were 60 of 60 with forwards 0. The twenty unknowns were `REFUSE unresolved` and were not asserted. `tell sky day` was `REFUSE contradicted`. No neural proposal was admitted. The service ledger was not rewritten. The three checkpoint hashes held. The route line, the areas line, and `close4` were not rewritten. The paraphrase benchmark stays open. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.168 — 2026-12-08
 
 `joint` ran on the published weights and again on the training machine. The logs match. Nothing was trained. `route` was not changed. It opened `maslow_v01119_own.safetensors` at 70,235 parameters and did not open the clause-and-stem file. Paraphrase semantic stayed 0 of 20. Structural queries were 60 of 60 with forwards 0. The twenty unknowns came back with an empty surface and were not asserted. One second-area tuple, `sky|day|is|blue`, did not stand before documents. Two documents made it `consistent`. Reload reconstructed `sky is blue at day` with neither file open, and one contradiction emptied it. `together false.` The route line, the areas line, and `close4` were not rewritten. The paraphrase benchmark stays open. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
