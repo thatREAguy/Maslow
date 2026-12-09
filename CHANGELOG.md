@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.176 — 2026-12-09
 
-`alias` ran on the published weights. Nothing was trained. The existing `ledger_alias` table was applied only when a surface field was written into a blank session. The surface stayed `sky|daylight|is|blue`. The ledger key was `sky|day|is|blue`, standing `unverified`. The surface key was not stored. The sentence still says `daylight`. Route gold after the alias was 5 of 7. `gray is overcast sky` became `sky||is|clouds`, not `sky|clouds|is|gray`. `snow is not green during daylight` stayed 33 bytes and the alias was not applied. `admit_neural` was not changed. This is not a 99.4% result. This is not autonomous learning.
+`alias` ran on the published weights and again on the training machine. The logs match. Nothing was trained. The existing `ledger_alias` table was applied only when a surface field was written into a blank session. The surface stayed `sky|daylight|is|blue`. The ledger key was `sky|day|is|blue`, standing `unverified`. The surface key was not stored. The sentence still says `daylight`. Route gold after the alias was 5 of 7. `gray is overcast sky` became `sky||is|clouds`, not `sky|clouds|is|gray`. `snow is not green during daylight` stayed 33 bytes and the alias was not applied. `admit_neural` was not changed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.175 — 2026-12-09
 

@@ -1,6 +1,6 @@
 # Maslow v0.10.176 — Alias
 
-**Status:** ran on the published weights. Nothing was trained. The seated file was not rewritten. The locked checkpoint was not overwritten. The surface field was not rewritten. `ledger_alias` already mapped `daylight` to `day` and `overcast` to `clouds`. This command applies that table only when a field is written into a blank session. `admit_neural` was not changed. The window stayed 32 bytes. Scale was not run. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. Nothing was trained. The seated file was not rewritten. The locked checkpoint was not overwritten. The surface field was not rewritten. `ledger_alias` already mapped `daylight` to `day` and `overcast` to `clouds`. This command applies that table only when a field is written into a blank session. `admit_neural` was not changed. The window stayed 32 bytes. Scale was not run. This is not a 99.4% result. This is not autonomous learning.
 
 | Sentence | Surface | Ledger key | Route gold |
 |---|---|---|---|
