@@ -1224,7 +1224,7 @@ fn main() -> anyhow::Result<()> {
         Some("force") => maslow::ladder::run_force(std::path::Path::new(".")),
         Some("isolate") => maslow::ladder::run_isolate(std::path::Path::new(".")),
         Some("temporal") => maslow::ladder::run_temporal(std::path::Path::new(".")),
-        Some("retain") => maslow::ladder::run_retain(std::path::Path::new(".")),
+        Some("ladder-retain") => maslow::ladder::run_retain(std::path::Path::new(".")),
         Some("select") => maslow::ladder::run_select(std::path::Path::new(".")),
         Some("ladder-split") => maslow::ladder::run_split(std::path::Path::new(".")),
         Some("transfer") => maslow::ladder::run_compose(std::path::Path::new(".")),

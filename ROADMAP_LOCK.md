@@ -17,7 +17,7 @@ The contradiction and corroboration protocols are closed. They are one evidence 
 | Original twenty | 0 of 20. A separate benchmark. Not one of these protocols |
 | INT4 | Not run |
 | Scaling | Not run |
-| Step 4 | Open. Phase 1 closed by `eight` on the seated peak copy: 8 of 8 and 8 of 8. Phases 2, 3, and 4 were not run. See `SCOPE_v0.10.145.md` and `SCOPE_v0.10.163.md` |
+| Step 4 | Open. Phases 1, 2, and 3 closed on the seated file. Phase 1: `eight`, 8 of 8 and 8 of 8. Phase 2: `over`, relation 8 of 8 and 8 of 8. Phase 3: `retain`, `chert is gray` kept and then emptied. Phase 4 was not run. See `SCOPE_v0.10.145.md` and `SCOPE_v0.10.164.md` |
 
 What these runs demonstrate is persistent, evidence-governed memory with frozen neural weights: a neural proposal can be stored unverified, become consistent when a fixture agrees, survive restart without reopening the reader, and lose permission to assert when an opposing fixture arrives. The fixtures are controlled. Duplicate evidence is rejected. The checkpoint is checked byte for byte.
 
@@ -116,7 +116,7 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `mass` v0.10.138 ran on the training machine. It did not train. Hue stayed `addax|coulee||white`, operation word `white`. Seen affirmative operation was `is` on 6 of 7 sums and 7 of 7 means. Seen negative operation was `not` on 4 of 4. On 16 new pairs, operation `is` was 11 of 16 sums and 14 of 16 means, and operation `not` was 13 of 16 on both. The color won once, `duiker is orange at sabkha`, and the mean did not overturn it. No sentence was selected. The read printed PASS. The parent rejected its own wording and did not reload. Admitted 0. Phase 1 closed false. The original twenty stay separate. See `SCOPE_v0.10.138.md`.
 
-`over` and `retain` v0.10.164 are built and have not been run. Phase 1 is not rewritten. Phase 2 is the relation bar. Phase 3 is two documents on one matched reading. Phase 4 is not this build. Step 4 stays open. See `SCOPE_v0.10.164.md`.
+`over` and `retain` v0.10.164 ran on the training machine. Phase 2 closed at 8 of 8 and 8 of 8 against always-`is` at 4 of 8. Phase 3 closed on `chert is gray`: two documents, reload with the reader closed, one contradiction emptied the recall. Phase 1 was not rewritten. Phase 4 was not run. Step 4 stays open. See `SCOPE_v0.10.164.md`.
 
 `eight` on the seated peak copy closed phase 1. Both poolings were 8 of 8. The relation field was 8 of 8 on both, against always-`is` at 4 of 8. `eight` printed `phase 2 not run`. Phases 3 and 4 were not run. Step 4 stays open. The locked checkpoint was not overwritten. See `SCOPE_v0.10.163.md`.
 
