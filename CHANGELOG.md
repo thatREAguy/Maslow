@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.175 — 2026-12-09
 
-`trim` ran on the published weights. Nothing was trained. `mask` was not rewritten. Closed-class words and a preposition's object were masked beside the decoder. Past 32 bytes, determiners and the fillers ` the color of an ` and ` is how ` were stripped before the reader opened. The withheld sentence ruled `sky|daylight|is|blue`. The route gold is `sky|day|is|blue`. Route gold was 2 of 7. Surface gold was 5 of 7. `snow is not green during daylight` stayed 33 bytes and was refused. `gray is overcast sky` ruled `sky||is|overcast`, not `sky|clouds|is|gray`. The piece `the day lasts` ruled `lasts|||day`. The eight stayed 8 of 8, with one entity candidate on every sentence. The window stayed 32. This is not a 99.4% result. This is not autonomous learning.
+`trim` ran on the published weights and again on the training machine. The logs match. Nothing was trained. `mask` was not rewritten. Closed-class words and a preposition's object were masked beside the decoder. Past 32 bytes, determiners and the fillers ` the color of an ` and ` is how ` were stripped before the reader opened. The withheld sentence ruled `sky|daylight|is|blue`. The route gold is `sky|day|is|blue`. Route gold was 2 of 7. Surface gold was 5 of 7. `snow is not green during daylight` stayed 33 bytes and was refused. `gray is overcast sky` ruled `sky||is|overcast`, not `sky|clouds|is|gray`. The piece `the day lasts` ruled `lasts|||day`. The eight stayed 8 of 8, with one entity candidate on every sentence. The window stayed 32. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.174 — 2026-12-09
 

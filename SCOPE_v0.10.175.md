@@ -1,6 +1,6 @@
 # Maslow v0.10.175 — Trim
 
-**Status:** ran on the published weights. Nothing was trained. The seated file was not rewritten. The locked checkpoint was not overwritten. The byte reader was not replaced. `mask` was not rewritten. The window stayed 32 bytes. A compressed string is not the original sentence. The second area was not opened. `serve` was not this command. Scale was not run. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. Nothing was trained. The seated file was not rewritten. The locked checkpoint was not overwritten. The byte reader was not replaced. `mask` was not rewritten. The window stayed 32 bytes. A compressed string is not the original sentence. The second area was not opened. `serve` was not this command. Scale was not run. This is not a 99.4% result. This is not autonomous learning.
 
 The side rule drops a preposition, a determiner, `is`, `not`, and the predicates `looks`, `appears`, `stays`, `keeps`, `holds`, and `covers` from the entity and the outcome. A word after a preposition is the context. A color is not an entity. Determiners are also stripped, and the fillers ` the color of an ` and ` is how ` are stripped, only when the original sentence is past 32 bytes.
 
