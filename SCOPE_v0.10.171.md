@@ -17,6 +17,13 @@ The lesson is two documents. They do not contain the withheld sentence and they 
 
 A labeled row would have been the old lesson protocol. It was not used. The withheld miss did not move. Autonomous learning stays open. The model is not scaled to cover that.
 
+A document is not a trained row, so this command does not close the fronted paraphrase. Two later paths are named. Neither is autonomous learning, and neither rewrites this score.
+
+| Path | What it is | What it is not |
+|---|---|---|
+| Span-targeted rows for a fronted context | A copy trained on labeled rows. The eval sentence stays out of the lesson. Nothing is installed. | Not this command. Not a document. Not autonomous learning. |
+| `cascade` v0.10.170 | Already measured. `during daylight the sky is blue` was a seated miss. The second reader returned `sky\|day\|is\|blue` and did not assert it. Two documents came after. | Not a new paraphrase result. Six sentences past 32 bytes stay closed. `serve` stays 0 of 20. |
+
 ```text
 maslow.exe withhold
 ```

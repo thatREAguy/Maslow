@@ -53,7 +53,7 @@ The foundation standing inconsistency remains open. One live witness can leave `
 
 ## Constraints
 
-No unnecessary neural parameter is added. An unvalidated reader is not promoted. A derived conclusion is not admitted as evidence. Handcoded reasoning rules are not expanded as a substitute for acquisition. Scale and INT4 wait. The seated window stays 32 bytes. It is not raised to close the original twenty. A larger file is not autonomous learning. `withhold` v0.10.171 ran on the published weights and again on the training machine. The logs match. Documents without a span target did not move the withheld miss. See `SCOPE_v0.10.171.md`.
+No unnecessary neural parameter is added. An unvalidated reader is not promoted. A derived conclusion is not admitted as evidence. Handcoded reasoning rules are not expanded as a substitute for acquisition. Scale and INT4 wait. The seated window stays 32 bytes. It is not raised to close the original twenty. A larger file is not autonomous learning. `withhold` v0.10.171 ran on the published weights and again on the training machine. The logs match. Documents without a span target did not move the withheld miss. See `SCOPE_v0.10.171.md`. A fronted paraphrase is not closed by a document. A span-target lesson is the old protocol. `cascade` is not a new paraphrase result.
 
 ## Three phases
 
