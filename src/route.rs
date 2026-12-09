@@ -295,11 +295,11 @@ pub(crate) fn seated(dir: &Path) -> Option<(std::path::PathBuf, ServeMode)> {
     None
 }
 
-fn same_fields(got: &str, gold: &str) -> bool {
+pub(crate) fn same_fields(got: &str, gold: &str) -> bool {
     !gold.is_empty() && got.split(';').any(|part| part == gold)
 }
 
-fn pipeline_fields(model: &LocalModel, sentence: &str) -> Result<String> {
+pub(crate) fn pipeline_fields(model: &LocalModel, sentence: &str) -> Result<String> {
     let clauses = crate::stem::guard_clauses(sentence);
     if clauses.is_empty() {
         return Ok(String::new());
