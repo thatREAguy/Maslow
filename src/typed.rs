@@ -395,6 +395,20 @@ impl TypedTransformer {
         Ok(())
     }
 
+    fn carry_tail(&mut self, name: &str, kept: usize) -> candle_core::Result<()> {
+        let value = self.read_tensor(name)?;
+        let rows = value.dim(0)?;
+        if rows <= kept || kept == 0 {
+            return Ok(());
+        }
+        let width = value.dim(1)?;
+        let last = value.narrow(0, kept - 1, 1)?.contiguous()?;
+        let tail = last.broadcast_as((rows - kept, width))?.contiguous()?;
+        let head = value.narrow(0, 0, kept)?.contiguous()?;
+        self.write_tensor(name, &Tensor::cat(&[&head, &tail], 0)?)?;
+        Ok(())
+    }
+
     fn save_weights(&self, path: &Path) -> candle_core::Result<()> {
         self.varmap.save(path)
     }
@@ -3107,6 +3121,24 @@ pub fn write_span_graft(source: &Path, dest: &Path) -> Result<usize> {
     Ok(parameters)
 }
 
+/// One block. The new position rows copy the last trained row. The source file is not written.
+pub fn write_span_carry(source: &Path, dest: &Path) -> Result<usize> {
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut seated = TypedTransformer::with_local(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    seated.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.graft_from(&seated).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.carry_tail("pos_emb", 32).map_err(|error| anyhow::anyhow!("{error}"))?;
+    drop(seated);
+    let parameters = model.parameter_count();
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    if before != after {
+        anyhow::bail!("the source file changed");
+    }
+    Ok(parameters)
+}
+
 /// Trains a 64-byte one-block copy. The exclusivity penalty is on the role rows.
 /// The source file is not written.
 pub fn train_span_replay(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
@@ -3127,6 +3159,59 @@ pub fn train_span_replay(source: &Path, dest: &Path, rows: &[SpanRow], steps: u3
         let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
         let loss = model.loss_span(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
         model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: OPEN_WINDOW, source_unchanged: before == after })
+}
+
+/// One new row and seven old rows. The exclusivity penalty is off.
+/// `tail_only` updates position rows past 32 and then puts the trained rows back.
+pub fn train_span_pin(source: &Path, dest: &Path, old: &[SpanRow], fresh: &[SpanRow], steps: u32, lr_scale: f64, tail_only: bool) -> Result<SideNote> {
+    if source == dest || old.is_empty() || fresh.is_empty() || lr_scale <= 0.0 {
+        anyhow::bail!("the pinned lesson needs its own file, old rows, and a new row");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if model.max_seq != OPEN_WINDOW {
+        anyhow::bail!("the span window is not {OPEN_WINDOW}");
+    }
+    let parameters = model.parameter_count();
+    let kept = model.read_tensor("pos_emb").map_err(|error| anyhow::anyhow!("{error}"))?;
+    let width = kept.dim(1).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let head_values = kept.narrow(0, 0, 32).map_err(|error| anyhow::anyhow!("{error}"))?.contiguous().map_err(|error| anyhow::anyhow!("{error}"))?.flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let head = Tensor::from_vec(head_values, (32, width), kept.device()).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut opt = if tail_only {
+        let pos = {
+            let data = model.varmap.data().lock().expect("varmap");
+            data.get("pos_emb").cloned().ok_or_else(|| anyhow::anyhow!("the position table is missing"))?
+        };
+        AdamW::new_lr(vec![pos], LEARNING_RATE * lr_scale).map_err(|error| anyhow::anyhow!("{error}"))?
+    } else {
+        model.optimizer(LEARNING_RATE * lr_scale).map_err(|error| anyhow::anyhow!("{error}"))?
+    };
+    let mut cursor = 0usize;
+    for step in 0..steps {
+        let mut owned = Vec::with_capacity(8);
+        for slot in 0..7 {
+            owned.push(old[(cursor + slot) % old.len()].clone());
+        }
+        cursor += 1;
+        owned.push(fresh[step as usize % fresh.len()].clone());
+        let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| [marked(&row.sentence, &row.entity), marked(&row.sentence, &row.context), marked(&row.sentence, &row.outcome)]).collect();
+        let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![operation_cue(sentence)]).collect();
+        let loss = model.loss_slot(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+        if tail_only {
+            let full = model.read_tensor("pos_emb").map_err(|error| anyhow::anyhow!("{error}"))?;
+            let rows = full.dim(0).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let tail = full.narrow(0, 32, rows - 32).map_err(|error| anyhow::anyhow!("{error}"))?.contiguous().map_err(|error| anyhow::anyhow!("{error}"))?;
+            let joined = Tensor::cat(&[&head, &tail], 0).map_err(|error| anyhow::anyhow!("{error}"))?;
+            model.write_tensor("pos_emb", &joined).map_err(|error| anyhow::anyhow!("{error}"))?;
+        }
     }
     drop(opt);
     model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;

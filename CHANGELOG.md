@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.178 — 2026-12-09
+
+`pin` ran on the published weights. `lift` had already mixed the eight with the new sentence, and the eight still fell to 5 of 8. Copying the last position row into the new rows left `snow is not green during daylight` at `snow|during|is not|green`. Training only those new rows left it there and held the eight at 8 of 8. A 1-and-7 batch at one tenth of the rate, with no exclusivity penalty, reached `snow|daylight|is not|green` and 7 of 8. The miss was `yew is dark at dusk`, which became `yew||is|dark`. Adding `snow is not green at day` taught that line and not the observed sentence. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.177 — 2026-12-09
 
 `lift` ran on the published weights and again on the training machine. The logs match. A one-block copy grew the position table from 32 rows to 64 and was not installed. The copy has 72,283 parameters. The new rows started at zero. `snow is not green during daylight` was visible, 33 bytes, and read `snow|during|is not|green` before any replay step. The eight stayed 8 of 8. Two fixture documents corroborated `snow|day|is not|green`. Sixty replay steps, with an exclusivity penalty and that span, moved the copy to `snow|daylight|is not|green`. The alias key matches the tuple. The eight fell to 5 of 8. No unlabeled corpus was trained. The claim was supplied. This is not a 99.4% result. This is not autonomous learning.
