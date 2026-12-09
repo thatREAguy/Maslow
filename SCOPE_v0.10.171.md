@@ -1,6 +1,6 @@
 # Maslow v0.10.171 — Withhold
 
-**Status:** ran on the published weights. Nothing was trained. The seated file was not installed over. The locked checkpoint was not overwritten. The window stayed 32 bytes. The second area was not opened. Scale was not run. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. Nothing was trained. The seated file was not installed over. The locked checkpoint was not overwritten. The window stayed 32 bytes. The second area was not opened. Scale was not run. This is not a 99.4% result. This is not autonomous learning.
 
 The lesson is two documents. They do not contain the withheld sentence and they do not contain a field row. Every weight trainer in the tree requires a span target, so none was called. The copy stayed byte-identical to the seated file.
 

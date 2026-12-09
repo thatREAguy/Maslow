@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.171 — 2026-12-08
 
-`withhold` ran on the published weights. Nothing was trained. The withheld sentence `during daylight the sky is blue` read `during|is||blue` before any copy was changed, and it was still a miss afterward. `chert is gray` stayed `chert||is|gray`. Two documents did not contain that sentence or a field row. No span target was supplied. No weight trainer was called. The copy matched the seated file byte for byte. No new field was admitted. The window stayed 32. The second area was not opened. Scale was not run. Autonomous learning stays open. This is not a 99.4% result. This is not autonomous learning.
+`withhold` ran on the published weights and again on the training machine. The logs match. Nothing was trained. The withheld sentence `during daylight the sky is blue` read `during|is||blue` before any copy was changed, and it was still a miss afterward. `chert is gray` stayed `chert||is|gray`. Two documents did not contain that sentence or a field row. No span target was supplied. No weight trainer was called. The copy matched the seated file byte for byte. No new field was admitted. The window stayed 32. The second area was not opened. Scale was not run. Autonomous learning stays open. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.170 — 2026-12-08
 
