@@ -17,7 +17,7 @@ The contradiction and corroboration protocols are closed. They are one evidence 
 | Original twenty | 0 of 20. A separate benchmark. Not one of these protocols |
 | INT4 | Not run |
 | Scaling | Not run |
-| Step 4 | Open. Phases 1, 2, and 3 closed on the seated file. Phase 1: `eight`, 8 of 8 and 8 of 8. Phase 2: `over`, relation 8 of 8 and 8 of 8. Phase 3: `retain`, `chert is gray` kept and then emptied. Phase 4 was not run. See `SCOPE_v0.10.145.md` and `SCOPE_v0.10.164.md` |
+| Step 4 | Closed. Phase 1: `eight`, 8 of 8 and 8 of 8. Phase 2: `over`, relation 8 of 8 and 8 of 8. Phase 3: `retain`, `chert is gray` kept and then emptied. Phase 4: `inservice`, the seated file is the reader in service. Seated SHA-256 `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. Locked SHA-256 `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. See `SCOPE_v0.10.145.md` and `SCOPE_v0.10.165.md` |
 
 What these runs demonstrate is persistent, evidence-governed memory with frozen neural weights: a neural proposal can be stored unverified, become consistent when a fixture agrees, survive restart without reopening the reader, and lose permission to assert when an opposing fixture arrives. The fixtures are controlled. Duplicate evidence is rejected. The checkpoint is checked byte for byte.
 
@@ -116,7 +116,7 @@ Step 4 stays open. Structural retention was demonstrated on six rows. The parame
 
 `mass` v0.10.138 ran on the training machine. It did not train. Hue stayed `addax|coulee||white`, operation word `white`. Seen affirmative operation was `is` on 6 of 7 sums and 7 of 7 means. Seen negative operation was `not` on 4 of 4. On 16 new pairs, operation `is` was 11 of 16 sums and 14 of 16 means, and operation `not` was 13 of 16 on both. The color won once, `duiker is orange at sabkha`, and the mean did not overturn it. No sentence was selected. The read printed PASS. The parent rejected its own wording and did not reload. Admitted 0. Phase 1 closed false. The original twenty stay separate. See `SCOPE_v0.10.138.md`.
 
-`inservice` v0.10.165 is built and has not been run. It scores the seated file, prints both SHA-256 hashes, and does not train. The locked checkpoint is not overwritten. Phase 4 is not closed by this file. Step 4 stays open. See `SCOPE_v0.10.165.md`.
+`inservice` v0.10.165 ran on the training machine. Phase 4 closed. The seated file's SHA-256 is `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. The locked checkpoint's SHA-256 is `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. The two files are not the same bytes. All eight matched. Phases 1, 2, and 3 were already closed on this file. Step 4 is closed. See `SCOPE_v0.10.165.md`.
 
 `over` and `retain` v0.10.164 ran on the training machine. Phase 2 closed at 8 of 8 and 8 of 8 against always-`is` at 4 of 8. Phase 3 closed on `chert is gray`: two documents, reload with the reader closed, one contradiction emptied the recall. Phase 1 was not rewritten. Phase 4 was not run. Step 4 stays open. See `SCOPE_v0.10.164.md`.
 
