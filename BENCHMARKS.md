@@ -51,9 +51,8 @@ Running the binary with no arguments prints a usage list that does not include `
 
 `verify` does not load weights and does not train. It prints the ledger states, and ends with `PASS: verification did not train, did not load weights, and did not invent a fact.`
 
-Two limits on reproducing the headline results:
+One limit on reproducing the headline results:
 
-- The checkpoint behind the v0.10.28 route result is not published. A reader trained with `local` is a new training run, and this sheet does not claim it reproduces the recorded counts.
 - Most results from v0.10.32 onward are recorded from the training machine, and the sources of those runs are the scope files and `examples/` score files, not CI.
 
 ## Metric definitions
@@ -226,7 +225,7 @@ These are recorded in the repository as they are. They are part of the evidence.
 | Scale the join past 10,000 facts | Pending | `SCOPE_v0.10.32.md` |
 | Independent witnesses | A distinct document hash is not an independent witness. Source independence stays false in the rule experiments. | `SCOPE_v0.10.28.md`, `CHANGELOG.md` |
 | Deployment targets (v0.10.1) | Not achieved | `SCOPE_v0.10.1.md` |
-| Published weights | Not published | `README.md`, `MODEL_CARD.md` |
+| Published weights | Published under Apache-2.0 in `weights/` | `README.md`, `MODEL_CARD.md`, `WEIGHTS.md` |
 | Public wording (v0.10.111) | Documentation only. No new measurement. The route file is 20/20 on the clause and stem path. The closed-head score stays 1/20. The untouched count stays 16/22. | `SCOPE_v0.10.111.md` |
 | Planning specialist, Lawyer brain | Stubs | `MODEL_CARD.md` |
 

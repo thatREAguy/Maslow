@@ -4,10 +4,10 @@ These four files are in `weights/` at commit `1c1d4b1`. They are Apache-2.0, the
 
 | File | Parameters | Role |
 |---|---|---|
-| `maslow_v01119_own.safetensors` | 70,235 | The installed reader before `peak` was seated. |
-| `maslow_v0947_00910001_val.safetensors` | 70,235 | The locked checkpoint. It was not overwritten. |
-| `maslow_v01110_route.safetensors` | 122,011 | The route file. |
-| `maslow_language.safetensors` | 84,800 | The language transformer. Not the seated reader. |
+| `maslow_v01119_own.safetensors` | 70,235 | Installed reader |
+| `maslow_v0947_00910001_val.safetensors` | 70,235 | Locked checkpoint |
+| `maslow_v01110_route.safetensors` | 122,011 | Route file |
+| `maslow_language.safetensors` | 84,800 | Language file, not the seated reader |
 
 On the training machine, `eight` closed phase 1 after `maslow_v01163_peak.safetensors` replaced the installed file. Those seated bytes are not in this directory yet. The locked checkpoint above is still the one the commands find first when they look for v0.9.4.7.
 
