@@ -5,7 +5,7 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 ## Unreleased
 
 - Apache-2.0 license, `NOTICE`, `Cargo.lock`, CI, and open-source documentation.
-- Weights remain unpublished while language training is in progress. They will be released under Apache-2.0.
+- The four weight files are published under Apache-2.0 in `weights/`. See [WEIGHTS.md](WEIGHTS.md).
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 

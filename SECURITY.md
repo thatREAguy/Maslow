@@ -10,4 +10,4 @@ Include enough detail to reproduce the report. You should receive an acknowledgm
 
 ## Scope
 
-This project does not currently ship model weights or a hosted API. Reports about the released source, build, or documentation are in scope. Do not include secrets or personal data in a public discussion.
+The model weights are published in `weights/`. This project does not ship a hosted API. Reports about the released source, build, or documentation are in scope. Do not include secrets or personal data in a public discussion.
