@@ -9,9 +9,13 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.165 — 2026-12-08
+
+`inservice` ran on the training machine. The installed file was not trained. The architecture stayed one block, a 32-byte window, and 70,235 parameters. The seated file's SHA-256 is `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. The locked checkpoint's SHA-256 is `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. The two files are not the same bytes. The hash was the same before the read, inside the read, and on reload. The reader in service was the scored file. A side file was not scored. The frame path was not called. Forwards were 16. All eight matched. `phase 4 closed true.` This command printed `step 4 closed false` because it does not rewrite phases 1, 2, or 3. Those three were already closed on this file by `eight`, `over`, and `retain`. Step 4 is closed. The bytes in `weights/` are the reader from before this seat. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.164 — 2026-12-08
 
-`over` and `retain` are built and have not been run. The installed file is not trained. Phase 1 is not rewritten. `over` scores the seated relation field against always-`is` at 4 of 8. Both poolings must be strictly above that. A programmed `is not` is not used. `retain` stores one matched reading after two documents that are not copies and are not the input. One document is not enough. A derived sentence is not a witness. Reload must keep the reading with the reader closed, and one contradiction must empty it. Phase 4 is not this command. Step 4 stays open. This is not a 99.4% result. This is not autonomous learning.
+`over` and `retain` ran on the training machine. The installed file was not trained. Phase 1 was not rewritten. `over` scored the seated relation field at 8 of 8 and 8 of 8, against always-`is` at 4 of 8. The four `is not` rows hit on both poolings. Forwards were 16. A programmed `is not` was not used. `phase 2 closed true.` `retain` matched all eight and stored `chert is gray` only. Admitted 1. One document was not enough. A copy did not count. The input sentence was not a document. A derived sentence did not count. Reload reconstructed `chert is gray` with the reader closed and 0 forwards. One contradiction left the standing `contradicted` and the recall surface empty. `phase 3 closed true.` Phase 4 was not run. `step 4 closed false.` This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.163 — 2026-12-08
 
