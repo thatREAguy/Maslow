@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.169 — 2026-12-08
 
-`unified` ran on the published weights. Nothing was trained. The twenty route paraphrases were scored by `serve`. Exact 0 of 20. Six were `REFUSE truncated`. Fourteen were `REFUSE unresolved`. `serve` did not open the seated file and did not open the clause-and-stem file. Structural queries were 60 of 60 with forwards 0. The twenty unknowns were `REFUSE unresolved` and were not asserted. `tell sky day` was `REFUSE contradicted`. No neural proposal was admitted. The service ledger was not rewritten. The three checkpoint hashes held. The route line, the areas line, and `close4` were not rewritten. The paraphrase benchmark stays open. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
+`unified` ran on the published weights and again on the training machine. The logs match. Nothing was trained. The twenty route paraphrases were scored by `serve`. Exact 0 of 20. Six were `REFUSE truncated`. Fourteen were `REFUSE unresolved`. `serve` did not open the seated file and did not open the clause-and-stem file. Structural queries were 60 of 60 with forwards 0. The twenty unknowns were `REFUSE unresolved` and were not asserted. `tell sky day` was `REFUSE contradicted`. No neural proposal was admitted. The service ledger was not rewritten. The three checkpoint hashes held. The route line, the areas line, and `close4` were not rewritten. The paraphrase benchmark stays open. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.168 — 2026-12-08
 

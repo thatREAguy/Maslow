@@ -1,6 +1,6 @@
 # Maslow v0.10.169 — Unified
 
-**Status:** ran on the published weights. Nothing was trained. `route` was not changed. `areas` was not changed. The v0.10.118 `service` command was not this command. The three checkpoint files were not rewritten. The service ledger was built only in the sandbox, and `serve` did not create one outside it. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. Nothing was trained. `route` was not changed. `areas` was not changed. The v0.10.118 `service` command was not this command. The three checkpoint files were not rewritten. The service ledger was built only in the sandbox, and `serve` did not create one outside it. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
 
 The twenty route paraphrases were scored by `serve::sentence`. That is the service interface. It did not open the seated file and it did not open the clause-and-stem file.
 
