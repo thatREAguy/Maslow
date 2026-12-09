@@ -13,6 +13,8 @@ The hashes differ. That difference is required. The command did not copy one fil
 
 Phase 1 matched 8 of 8 on both poolings. Forwards were 16. Phase 2 was 8 of 8 and 8 of 8, against always-`is` at 4 of 8. Phase 3 stored `chert is gray` only. Admitted 1. One document was not enough. A copy did not count. The input was not a document. A derived sentence did not count. Reload reconstructed `chert is gray` with the reader closed and 0 forwards. One contradiction emptied the recall. Phase 4 scored the seated file. The locked file was not scored. `same bytes false.`
 
+This close is the bare eight. It is not a generalization result. The unseen route paraphrases stay open. The closed-head count on the locked reader and the route checkpoint stays 1 of 20. The clause-and-stem 20 of 20 is not that count. `route` on the earlier seated reader stayed 0 of 20. The seated file from this close was not scored on those twenty. The fresh suite was not rescored. `tahr is gray at cay` was not one of the eight. On the copy that was later seated, that place came back empty, and this command did not measure it again.
+
 ```text
 maslow.exe close4
 ```
