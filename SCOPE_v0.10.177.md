@@ -1,6 +1,6 @@
 # Maslow v0.10.177 — Lift
 
-**Status:** ran on the published weights. The seated file was not rewritten. The locked checkpoint was not overwritten. The copy was not installed. The block count stayed 1. No unlabeled corpus was trained. No part-of-speech mask was applied. The documents are fixtures. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. The seated file was not rewritten. The locked checkpoint was not overwritten. The copy was not installed. The block count stayed 1. No unlabeled corpus was trained. No part-of-speech mask was applied. The documents are fixtures. This is not a 99.4% result. This is not autonomous learning.
 
 The 32-byte window was the ceiling that hid the last byte of `snow is not green during daylight`. The copy keeps the seated weights, grows only the position table from 32 rows to 64, and sets the new rows to zero. That is 2,048 parameters. The copy has 72,283 parameters.
 

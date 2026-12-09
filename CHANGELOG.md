@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.177 — 2026-12-09
 
-`lift` ran on the published weights. A one-block copy grew the position table from 32 rows to 64 and was not installed. The copy has 72,283 parameters. The new rows started at zero. `snow is not green during daylight` was visible, 33 bytes, and read `snow|during|is not|green` before any replay step. The eight stayed 8 of 8. Two fixture documents corroborated `snow|day|is not|green`. Sixty replay steps, with an exclusivity penalty and that span, moved the copy to `snow|daylight|is not|green`. The alias key matches the tuple. The eight fell to 5 of 8. No unlabeled corpus was trained. The claim was supplied. This is not a 99.4% result. This is not autonomous learning.
+`lift` ran on the published weights and again on the training machine. The logs match. A one-block copy grew the position table from 32 rows to 64 and was not installed. The copy has 72,283 parameters. The new rows started at zero. `snow is not green during daylight` was visible, 33 bytes, and read `snow|during|is not|green` before any replay step. The eight stayed 8 of 8. Two fixture documents corroborated `snow|day|is not|green`. Sixty replay steps, with an exclusivity penalty and that span, moved the copy to `snow|daylight|is not|green`. The alias key matches the tuple. The eight fell to 5 of 8. No unlabeled corpus was trained. The claim was supplied. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.176 — 2026-12-09
 
