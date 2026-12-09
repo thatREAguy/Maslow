@@ -286,6 +286,14 @@ impl TypedTransformer {
         Ok(model)
     }
 
+    fn with_span(device: &Device) -> candle_core::Result<Self> {
+        let mut model = Self::new_seq(device, 256, OPEN_WINDOW)?;
+        let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, device);
+        model.role_q = Some(vb.get_with_hints((5, 64), "role_q", Init::Const(0.0))?);
+        model.local_store = true;
+        Ok(model)
+    }
+
     fn with_wide(device: &Device) -> candle_core::Result<Self> {
         let mut model = Self::new_width(device, 512)?;
         let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, device);
@@ -371,6 +379,19 @@ impl TypedTransformer {
             };
             self.write_tensor(&name, &joined)?;
         }
+        Ok(())
+    }
+
+    fn zero_tail(&mut self, name: &str, kept: usize) -> candle_core::Result<()> {
+        let value = self.read_tensor(name)?;
+        let rows = value.dim(0)?;
+        if rows <= kept {
+            return Ok(());
+        }
+        let width = value.dim(1)?;
+        let zeros = Tensor::zeros((rows - kept, width), value.dtype(), value.device())?;
+        let head = value.narrow(0, 0, kept)?;
+        self.write_tensor(name, &Tensor::cat(&[&head, &zeros], 0)?)?;
         Ok(())
     }
 
@@ -629,6 +650,25 @@ impl TypedTransformer {
         let avoid = role_on_word(&weights, sentences, 4, "not")?;
         let peaked = (cue.affine(8.0, 0.0)? + not_word.affine(4.0, 0.0)?)?;
         Ok(((nll + peaked)? + avoid)?)
+    }
+
+    /// The slot loss plus a soft penalty when two role rows attend to the same bytes.
+    /// No part-of-speech mask is applied.
+    fn loss_span(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let nll = pointer_nll(&weights, spans)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let absent = context_absent_nll(&hidden, role_q, &lengths, spans)?;
+        let nll = (nll + absent)?;
+        let cue = pointer_cue(&weights, cues)?;
+        let not_word = pointer_cue_word(&weights, cues, sentences, "not")?;
+        let avoid = role_on_word(&weights, sentences, 4, "not")?;
+        let peaked = (cue.affine(8.0, 0.0)? + not_word.affine(4.0, 0.0)?)?;
+        let slot = ((nll + peaked)? + avoid)?;
+        let penalty = exclusive_penalty(&weights)?;
+        Ok((slot + penalty.affine(0.05, 0.0)?)?)
     }
 
     fn loss_context_only(&self, sentences: &[&str], spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
@@ -2259,6 +2299,28 @@ fn anchored_role_weights_at(hidden: &Tensor, token_ids: &Tensor, role_q: &Tensor
     ops::softmax(&scores, D::Minus1)
 }
 
+fn exclusive_penalty(weights: &Tensor) -> candle_core::Result<Tensor> {
+    let roles = [0usize, 1, 3, 4];
+    let mut total: Option<Tensor> = None;
+    let mut pairs = 0.0f64;
+    for left in 0..roles.len() {
+        for right in (left + 1)..roles.len() {
+            let one = weights.narrow(1, roles[left], 1)?.squeeze(1)?;
+            let other = weights.narrow(1, roles[right], 1)?.squeeze(1)?;
+            let overlap = one.mul(&other)?.sum_all()?;
+            total = Some(match total {
+                None => overlap,
+                Some(previous) => (previous + overlap)?,
+            });
+            pairs += 1.0;
+        }
+    }
+    match total {
+        Some(sum) => Ok((sum / pairs)?),
+        None => Tensor::zeros((), weights.dtype(), weights.device()),
+    }
+}
+
 fn pointer_nll(weights: &Tensor, spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
     let (batch, _, seq) = weights.dims3()?;
     let mut total: Option<Tensor> = None;
@@ -2867,6 +2929,9 @@ impl LocalModel {
         if blocks == 2 && window == OPEN_WINDOW {
             return Self::open_long(path);
         }
+        if blocks == 1 && window == OPEN_WINDOW {
+            return Self::open_span(path);
+        }
         if blocks == 2 {
             return Self::open_deep(path);
         }
@@ -2982,6 +3047,12 @@ impl LocalModel {
         Ok(Self { model })
     }
 
+    pub fn open_span(path: &Path) -> Result<Self> {
+        let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok(Self { model })
+    }
+
     pub fn point_assign_open(&self, sentence: &str, assign: Assign) -> Result<BoundRead> {
         self.model.point_assign_open(sentence, assign).map_err(|error| anyhow::anyhow!("{error}"))
     }
@@ -3015,6 +3086,52 @@ pub fn write_untrained_long(path: &Path) -> Result<usize> {
     let parameters = model.parameter_count();
     model.save_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
     Ok(parameters)
+}
+
+/// One block. The position table grows from 32 rows to 64. The new rows are zero.
+/// The source file is not written.
+pub fn write_span_graft(source: &Path, dest: &Path) -> Result<usize> {
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut seated = TypedTransformer::with_local(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    seated.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.graft_from(&seated).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.zero_tail("pos_emb", 32).map_err(|error| anyhow::anyhow!("{error}"))?;
+    drop(seated);
+    let parameters = model.parameter_count();
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    if before != after {
+        anyhow::bail!("the source file changed");
+    }
+    Ok(parameters)
+}
+
+/// Trains a 64-byte one-block copy. The exclusivity penalty is on the role rows.
+/// The source file is not written.
+pub fn train_span_replay(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
+    if source == dest || rows.is_empty() {
+        anyhow::bail!("the replay lesson needs its own file and at least one sentence");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if model.max_seq != OPEN_WINDOW {
+        anyhow::bail!("the span window is not {OPEN_WINDOW}");
+    }
+    let parameters = model.parameter_count();
+    let mut opt = model.optimizer(LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let (owned, spans, cues) = span_batch(rows, &mut cursor);
+        let sentences: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let loss = model.loss_span(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: OPEN_WINDOW, source_unchanged: before == after })
 }
 
 /// Reads the weight header. It does not load a model.

@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.177 — 2026-12-09
+
+`lift` ran on the published weights. A one-block copy grew the position table from 32 rows to 64 and was not installed. The copy has 72,283 parameters. The new rows started at zero. `snow is not green during daylight` was visible, 33 bytes, and read `snow|during|is not|green` before any replay step. The eight stayed 8 of 8. Two fixture documents corroborated `snow|day|is not|green`. Sixty replay steps, with an exclusivity penalty and that span, moved the copy to `snow|daylight|is not|green`. The alias key matches the tuple. The eight fell to 5 of 8. No unlabeled corpus was trained. The claim was supplied. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.176 — 2026-12-09
 
 `alias` ran on the published weights and again on the training machine. The logs match. Nothing was trained. The existing `ledger_alias` table was applied only when a surface field was written into a blank session. The surface stayed `sky|daylight|is|blue`. The ledger key was `sky|day|is|blue`, standing `unverified`. The surface key was not stored. The sentence still says `daylight`. Route gold after the alias was 5 of 7. `gray is overcast sky` became `sky||is|clouds`, not `sky|clouds|is|gray`. `snow is not green during daylight` stayed 33 bytes and the alias was not applied. `admit_neural` was not changed. This is not a 99.4% result. This is not autonomous learning.
