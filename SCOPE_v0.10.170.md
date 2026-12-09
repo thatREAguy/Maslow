@@ -1,6 +1,6 @@
 # Maslow v0.10.170 — Cascade
 
-**Status:** ran on the published weights. Nothing was trained. `serve` was not changed. `areas` was not changed. `route` was not changed. The 32-byte window was not raised. The three checkpoint files were not rewritten. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. Nothing was trained. `serve` was not changed. `areas` was not changed. `route` was not changed. The 32-byte window was not raised. The three checkpoint files were not rewritten. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
 
 A sentence inside 32 bytes opens the seated reader. A miss opens the clause-and-stem file. A sentence past 32 bytes opens neither. The proposal is not asserted. Two documents make one sample `consistent`. One contradiction empties it. The legacy `appears` rule is not called.
 
