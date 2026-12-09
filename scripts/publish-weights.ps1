@@ -1,31 +1,37 @@
-# Copies the reader files this repository needs into weights\ and pushes them.
-# Run it on the old machine, from any directory:
-#   powershell -ExecutionPolicy Bypass -File C:\Users\Jess_\Maslow\scripts\publish-weights.ps1
+# Publishes the seated reader under its own name.
+# It does not replace weights\maslow_v01119_own.safetensors.
+# That file is the reader from before the seat.
+# Run it from the repository root on the machine that has the seated file:
+#   powershell -ExecutionPolicy Bypass -File .\scripts\publish-weights.ps1
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 New-Item -ItemType Directory -Force -Path (Join-Path $root "weights") | Out-Null
-$names = @(
-    "maslow_v01119_own.safetensors",
-    "maslow_v0947_00910001_val.safetensors",
-    "maslow_v0947_reader.safetensors",
-    "maslow_v0947_00000001_val.safetensors",
-    "maslow_v01110_route.safetensors",
-    "maslow_language.safetensors"
-)
-foreach ($name in $names) {
-    $src = Join-Path $root $name
-    if (Test-Path $src) {
-        Copy-Item $src (Join-Path $root "weights\$name") -Force
-        Write-Output "copied $name"
-    } else {
-        Write-Output "missing $name"
-    }
+
+function File-Sha256([string]$path) {
+    return (Get-FileHash -Algorithm SHA256 -Path $path).Hash.ToLower()
 }
-if (-not (Test-Path (Join-Path $root "weights\maslow_v01119_own.safetensors"))) {
-    throw "the installed reader is not in this folder"
+
+$seatedHash = "2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30"
+$lockedHash = "1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942"
+$own = Join-Path $root "maslow_v01119_own.safetensors"
+$locked = Join-Path $root "maslow_v0947_00910001_val.safetensors"
+if (-not (Test-Path $own)) { throw "the installed reader is not beside the repository" }
+if ((File-Sha256 $own) -ne $seatedHash) { throw "the installed reader is not the seated file" }
+if (-not (Test-Path $locked)) { throw "the locked checkpoint is not beside the repository" }
+if ((File-Sha256 $locked) -ne $lockedHash) { throw "the locked checkpoint hash moved" }
+
+Copy-Item $own (Join-Path $root "weights\maslow_v01166_seated.safetensors") -Force
+Write-Output "copied seated file as weights\maslow_v01166_seated.safetensors"
+$publishedLocked = Join-Path $root "weights\maslow_v0947_00910001_val.safetensors"
+if (-not (Test-Path $publishedLocked) -or (File-Sha256 $publishedLocked) -ne $lockedHash) {
+    Copy-Item $locked $publishedLocked -Force
+    Write-Output "copied locked checkpoint"
+} else {
+    Write-Output "locked checkpoint already held"
 }
-git add -- weights
-git commit -m "Add the installed reader and the locked checkpoints."
+
+git add -- weights/maslow_v01166_seated.safetensors weights/maslow_v0947_00910001_val.safetensors
+git commit -m "Add the seated reader without replacing the earlier file."
 git push origin main
 Write-Output "weights pushed"
