@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.174 — 2026-12-09
 
-`mask` ran on the published weights. Nothing was trained. A class trace, an operation-word rule, and a conjunction split were scored beside the seated decoder and were not installed into it. `daylight` and `sky` both tagged `other`. The operation rule changed 0 of the eight. The withheld sum moved from `during|sky||blue` to `during|sky|is|blue` and the entity stayed `during`. One of the six over-window sentences split, on `while`. The other five have no `while`, `and`, `though`, or comma, and stayed refused. The pieces were not stitched. The window stayed 32. The byte reader was not replaced. The unused `pick_context` import and the unread `Reading` fields were removed. This is not a 99.4% result. This is not autonomous learning.
+`mask` ran on the published weights and again on the training machine. The logs match. Nothing was trained. A class trace, an operation-word rule, and a conjunction split were scored beside the seated decoder and were not installed into it. `daylight` and `sky` both tagged `other`. The operation rule changed 0 of the eight. The withheld sum moved from `during|sky||blue` to `during|sky|is|blue` and the entity stayed `during`. One of the six over-window sentences split, on `while`. The other five have no `while`, `and`, `though`, or comma, and stayed refused. The pieces were not stitched. The window stayed 32. The byte reader was not replaced. The unused `pick_context` import and the unread `Reading` fields were removed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.173 — 2026-12-09
 

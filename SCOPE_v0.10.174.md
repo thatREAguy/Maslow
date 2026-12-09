@@ -1,6 +1,6 @@
 # Maslow v0.10.174 — Mask
 
-**Status:** ran on the published weights. Nothing was trained. The seated file was not rewritten. The locked checkpoint was not overwritten. The byte reader was not replaced. The window stayed 32 bytes. The second area was not opened. `serve` was not this command. Scale was not run. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. Nothing was trained. The seated file was not rewritten. The locked checkpoint was not overwritten. The byte reader was not replaced. The window stayed 32 bytes. The second area was not opened. `serve` was not this command. Scale was not run. This is not a 99.4% result. This is not autonomous learning.
 
 The three proposals were measured beside the seated decoder. None of them became the decoder.
 
