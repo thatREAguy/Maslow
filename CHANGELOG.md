@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.168 — 2026-12-08
 
-`joint` ran on the published weights. Nothing was trained. `route` was not changed. It opened `maslow_v01119_own.safetensors` at 70,235 parameters and did not open the clause-and-stem file. Paraphrase semantic stayed 0 of 20. Structural queries were 60 of 60 with forwards 0. The twenty unknowns came back with an empty surface and were not asserted. One second-area tuple, `sky|day|is|blue`, did not stand before documents. Two documents made it `consistent`. Reload reconstructed `sky is blue at day` with neither file open, and one contradiction emptied it. `together false.` The route line, the areas line, and `close4` were not rewritten. The paraphrase benchmark stays open. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
+`joint` ran on the published weights and again on the training machine. The logs match. Nothing was trained. `route` was not changed. It opened `maslow_v01119_own.safetensors` at 70,235 parameters and did not open the clause-and-stem file. Paraphrase semantic stayed 0 of 20. Structural queries were 60 of 60 with forwards 0. The twenty unknowns came back with an empty surface and were not asserted. One second-area tuple, `sky|day|is|blue`, did not stand before documents. Two documents made it `consistent`. Reload reconstructed `sky is blue at day` with neither file open, and one contradiction emptied it. `together false.` The route line, the areas line, and `close4` were not rewritten. The paraphrase benchmark stays open. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.167 — 2026-12-08
 

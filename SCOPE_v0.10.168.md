@@ -1,6 +1,6 @@
 # Maslow v0.10.168 — Joint
 
-**Status:** ran on the published weights. Nothing was trained. `route` was not changed. `areas` was not changed. `service` was not this command. The three files were not rewritten. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. Nothing was trained. `route` was not changed. `areas` was not changed. `service` was not this command. The three files were not rewritten. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
 
 The question was whether the existing route opens the clause-and-stem file when the seated file misses, while the step-4 document rules still apply. It does not. The evidence rules still apply to one second-area tuple when they are called on their own.
 
