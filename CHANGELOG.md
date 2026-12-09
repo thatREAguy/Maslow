@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.168 — 2026-12-08
+
+`joint` ran on the published weights. Nothing was trained. `route` was not changed. It opened `maslow_v01119_own.safetensors` at 70,235 parameters and did not open the clause-and-stem file. Paraphrase semantic stayed 0 of 20. Structural queries were 60 of 60 with forwards 0. The twenty unknowns came back with an empty surface and were not asserted. One second-area tuple, `sky|day|is|blue`, did not stand before documents. Two documents made it `consistent`. Reload reconstructed `sky is blue at day` with neither file open, and one contradiction emptied it. `together false.` The route line, the areas line, and `close4` were not rewritten. The paraphrase benchmark stays open. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.167 — 2026-12-08
 
 `areas` ran on the published weights and again on the training machine. The logs match. Nothing was trained. `route` was not this command. The seated SHA-256 stayed `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. The clause-and-stem SHA-256 stayed `306635289adfa508ccbfda0880c3575f498aa6113d18264572c6b13ea71abfe6`. The locked SHA-256 stayed `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. None of the three files was rewritten. Structural queries were 60 of 60 with forwards 0. The second area opened 0 times on those queries and 0 times on the unknowns. The seated mean of `point_split` was 0 of 20. The second area then opened 20 times and hit 20 of 20. That 20 of 20 is the existing clause-and-stem path. `new result false.` `paraphrase benchmark closed false.` Reload opened neither file. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.

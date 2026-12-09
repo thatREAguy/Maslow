@@ -170,6 +170,73 @@ pub fn read(dir: &Path) -> Result<()> {
     Ok(())
 }
 
+pub(crate) struct OpenFacts {
+    pub opened_name: String,
+    pub parameters: usize,
+    pub paraphrase: usize,
+    pub structural: usize,
+    pub structural_forwards: u64,
+    pub unknowns: usize,
+    pub unknown_empty: usize,
+    pub unknown_asserted: usize,
+    pub second_opened: bool,
+}
+
+/// The existing route loop. It does not save a ledger and it does not open a second file.
+pub(crate) fn open_facts(dir: &Path) -> Result<OpenFacts> {
+    let (path, mode) = if let Some(found) = seated(dir) {
+        found
+    } else {
+        (find_checkpoint(dir).ok_or_else(|| anyhow::anyhow!("no local checkpoint"))?, ServeMode::Closed)
+    };
+    let opened_name = path.file_name().and_then(|name| name.to_str()).unwrap_or("unnamed").to_string();
+    let cases = cases();
+    let mut session = Session::blank();
+    prepare(&mut session)?;
+    let mut reader = Reader::new(path, mode);
+    let mut structural = 0usize;
+    let mut structural_forwards = 0u64;
+    let mut paraphrase = 0usize;
+    let mut unknowns = 0usize;
+    let mut unknown_empty = 0usize;
+    let mut unknown_asserted = 0usize;
+    for case in &cases {
+        let got = route(&mut session, case, Some(&mut reader));
+        if case.route == "structural" {
+            structural_forwards += got.forwards;
+            if got.decision == case.decision && got.surface == case.surface && got.conflict == case.conflict && got.forwards == 0 {
+                structural += 1;
+            }
+        }
+        if case.kind == Kind::Paraphrase && same_fields(&got.fields, case.fields) {
+            paraphrase += 1;
+        }
+        if case.kind == Kind::Unknown {
+            unknowns += 1;
+            if got.surface.is_empty() {
+                unknown_empty += 1;
+            } else {
+                unknown_asserted += 1;
+            }
+        }
+    }
+    reader.release();
+    if reader.gate.active_language_parameters() != 0 {
+        anyhow::bail!("the reader was still loaded");
+    }
+    Ok(OpenFacts {
+        second_opened: opened_name == SEAT_FILE || reader.parameters == LONG_PARAMETERS,
+        opened_name,
+        parameters: reader.parameters,
+        paraphrase,
+        structural,
+        structural_forwards,
+        unknowns,
+        unknown_empty,
+        unknown_asserted,
+    })
+}
+
 pub fn reload(dir: &Path) -> Result<()> {
     let mut session = Session::load(&dir.join(LEDGER))?;
     check_structural(&mut session, &cases())?;
