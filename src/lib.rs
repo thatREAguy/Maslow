@@ -79,6 +79,7 @@ pub mod front;
 pub mod broad;
 pub mod mask;
 pub mod trim;
+pub mod alias;
 pub mod place;
 pub mod arms;
 pub mod edge;

@@ -212,6 +212,15 @@ fn gold_rows() -> Vec<(&'static str, &'static str)> {
     rows
 }
 
+pub(crate) fn compress_sentence(sentence: &str) -> String {
+    compress(sentence)
+}
+
+pub(crate) fn ruled_surface(model: &LocalModel, sentence: &str) -> Result<(String, String)> {
+    let (_, _, ruled_sum, ruled_mean, _) = score(model, sentence)?;
+    Ok((ruled_sum, ruled_mean))
+}
+
 fn score(model: &LocalModel, sentence: &str) -> Result<(String, String, String, String, usize)> {
     let (sum_point, mean_point, rows) = model.point_rows(sentence)?;
     let (ruled_sum, candidates) = ruled(sentence, &rows, false);
