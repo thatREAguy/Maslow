@@ -1,6 +1,6 @@
 # Maslow v0.10.172 — Front
 
-**Status:** ran on the published weights. The copy was trained. The seated file was not installed over. The locked checkpoint was not overwritten. The window stayed 32 bytes. The second area was not opened. Scale was not run. This is the old lesson protocol. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. The copy was trained. The seated file was not installed over. The locked checkpoint was not overwritten. The window stayed 32 bytes. The second area was not opened. Scale was not run. This is the old lesson protocol. This is not a 99.4% result. This is not autonomous learning.
 
 Four fronted rows were span targets. Ten canonical rows were replayed, including `chert is gray`. `during daylight the sky is blue` was not a lesson row. None of the original twenty were lesson rows. Documents were not the lesson.
 
