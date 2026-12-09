@@ -159,7 +159,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn keep(session: &mut Session, row: &crate::bare::Row) -> Result<()> {
+pub(crate) fn keep(session: &mut Session, row: &crate::bare::Row) -> Result<()> {
     let one = paper("alpha", row);
     let two = paper("beta", row);
     let derived = format!("therefore {} counts as {}\n", row.entity, row.outcome);
@@ -174,7 +174,7 @@ fn keep(session: &mut Session, row: &crate::bare::Row) -> Result<()> {
     Ok(())
 }
 
-fn oppose(session: &mut Session, row: &crate::bare::Row) -> Result<()> {
+pub(crate) fn oppose(session: &mut Session, row: &crate::bare::Row) -> Result<()> {
     let against = paper("gamma", row);
     let flipped = claim(row.entity, row.context, flip(row.relation), row.outcome);
     if session.note_bound(&against, &[flipped]).is_none() { bail!("the contradicting document did not enter") }
@@ -192,11 +192,11 @@ fn claim(entity: &str, context: &str, relation: &str, outcome: &str) -> BoundCla
     BoundClaim { entity: entity.into(), context: context.into(), relation: relation.into(), outcome: outcome.into() }
 }
 
-fn query(row: &crate::bare::Row) -> String {
+pub(crate) fn query(row: &crate::bare::Row) -> String {
     if row.context.is_empty() { format!("what is {}", row.entity) } else { format!("what is {} at {}", row.entity, row.context) }
 }
 
-fn spoken(row: &crate::bare::Row) -> String {
+pub(crate) fn spoken(row: &crate::bare::Row) -> String {
     let core = if row.relation == "is" { format!("{} is {}", row.entity, row.outcome) } else { format!("{} is not {}", row.entity, row.outcome) };
     if row.context.is_empty() { core } else { format!("{core} at {}", row.context) }
 }

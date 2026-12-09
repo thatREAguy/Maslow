@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.166 — 2026-12-08
+
+`close4` is built and has not been run. `close` stays the v0.10.42 command. The four locked checks run on the seated file. Both SHA-256 hashes are checked before the read, after the read, and after reload. The hashes are required to differ. The locked checkpoint is not overwritten. Nothing is trained. The failed `bare`, `above`, `kept`, and `service` rows are not rewritten. `step 4 closed true` is printed only when every locked requirement holds. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.165 — 2026-12-08
 
 `inservice` ran on the training machine. The installed file was not trained. The architecture stayed one block, a 32-byte window, and 70,235 parameters. The seated file's SHA-256 is `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. The locked checkpoint's SHA-256 is `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. The two files are not the same bytes. The hash was the same before the read, inside the read, and on reload. The reader in service was the scored file. A side file was not scored. The frame path was not called. Forwards were 16. All eight matched. `phase 4 closed true.` This command printed `step 4 closed false` because it does not rewrite phases 1, 2, or 3. Those three were already closed on this file by `eight`, `over`, and `retain`. Step 4 is closed. The bytes in `weights/` are the reader from before this seat. This is not a 99.4% result. This is not autonomous learning.
