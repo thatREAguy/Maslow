@@ -78,6 +78,7 @@ pub mod withhold;
 pub mod front;
 pub mod broad;
 pub mod mask;
+pub mod trim;
 pub mod place;
 pub mod arms;
 pub mod edge;
