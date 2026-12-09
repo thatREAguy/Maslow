@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.172 — 2026-12-09
+
+`front` ran on the published weights. A copy took 200 span-target steps. Four fronted rows and ten replay rows were the lesson. `during daylight the sky is blue` was not a lesson row, and neither were the original twenty. The seated file was not rewritten. The lesson fronted rows were 4 of 4 and 4 of 4. The withheld sum moved from `during|sky||blue` to `the|daylight|is|blue`. The withheld mean moved from `during|is||blue` to `the|sky|is|blue`. Neither is `sky|daylight|is|blue` or `sky|day|is|blue`. `chert is gray` stayed exact. The holdout `during puna the okapi is gray` was exact on mean and not on sum. Nothing was asserted. Nothing was installed. The window stayed 32. Scale was not run. This is the old lesson protocol. The paraphrase benchmark stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.171 — 2026-12-08
 
 `withhold` ran on the published weights and again on the training machine. The logs match. Nothing was trained. The withheld sentence `during daylight the sky is blue` read `during|is||blue` before any copy was changed, and it was still a miss afterward. `chert is gray` stayed `chert||is|gray`. Two documents did not contain that sentence or a field row. No span target was supplied. No weight trainer was called. The copy matched the seated file byte for byte. No new field was admitted. The window stayed 32. The second area was not opened. Scale was not run. A document is not a trained row, so the fronted paraphrase stays open. A later span-target lesson would be the old protocol. `cascade` already scored this sentence on the second reader and did not call it a new result. Autonomous learning stays open. This is not a 99.4% result. This is not autonomous learning.
