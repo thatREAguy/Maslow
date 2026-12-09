@@ -1,16 +1,17 @@
 # Weights
 
-These four files are in `weights/` at commit `1c1d4b1`. They are Apache-2.0, the same license as the source. They are the reader from before the v0.10.163 seat.
+These files are Apache-2.0, the same license as the source.
 
-| File | Parameters | Role |
+| File | SHA-256 | Role |
 |---|---|---|
-| `maslow_v01119_own.safetensors` | 70,235 | Installed reader |
-| `maslow_v0947_00910001_val.safetensors` | 70,235 | Locked checkpoint |
-| `maslow_v01110_route.safetensors` | 122,011 | Route file |
-| `maslow_language.safetensors` | 84,800 | Language file, not the seated reader |
+| `weights/maslow_v01119_own.safetensors` | `5df7e6bcf86098bc189eaaf6be5698e74af125f32d1f492b683652c86e728475` | The installed reader from before the seat. Do not copy it over the seated file. |
+| `weights/maslow_v0947_00910001_val.safetensors` | `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942` | The locked checkpoint. Already published. It was not overwritten. |
+| `weights/maslow_v01166_seated.safetensors` | `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30` | The seated reader. Not in this directory until the training machine publishes it. |
+| `weights/maslow_v01110_route.safetensors` | `306635289adfa508ccbfda0880c3575f498aa6113d18264572c6b13ea71abfe6` | The 122,011-parameter route file. Not the seated reader. |
+| `weights/maslow_language.safetensors` | `bbbed53d986ac2474ee8ca257cd0f3eac38c484d6f1babb147683fb28cba94a2` | The language transformer. Not the seated reader. |
 
-On the training machine, `inservice` closed phase 4 after the peak copy had replaced the installed file. That seated file's SHA-256 is `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. The locked checkpoint's SHA-256 is `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. Those seated bytes are not in this directory. The file here is the reader from before that seat.
+Commands look for `maslow_v01119_own.safetensors` beside `maslow.exe`, not inside `weights\`. On the training machine that root file is the seated reader. `weights\maslow_v01119_own.safetensors` is the older file. They are different bytes.
 
-`maslow_v0947_reader.safetensors` and `maslow_v0947_00000001_val.safetensors` were not on the old machine.
-
-Commands look for `maslow_v01119_own.safetensors` beside `maslow.exe`, not inside `weights\`. Do not copy the file in this directory over the seated file. That would replace the checkpoint whose hash is recorded above.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\publish-weights.ps1
+```

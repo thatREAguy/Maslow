@@ -69,6 +69,7 @@ pub mod eight;
 pub mod over;
 pub mod retain;
 pub mod inservice;
+pub mod close4;
 pub mod place;
 pub mod arms;
 pub mod edge;

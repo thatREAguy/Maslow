@@ -1,0 +1,20 @@
+# Maslow v0.10.166 — Close
+
+**Status:** ran on the training machine. The protocol held, including reload. Nothing was trained. The architecture stayed one block, a 32-byte window, and 70,235 parameters. The locked checkpoint was not overwritten. The failed `bare`, `above`, `kept`, and `service` rows were not rewritten. The original twenty were not this command. `step 4 closed true.` This is not a 99.4% result. This is not autonomous learning.
+
+`close` stays the v0.10.42 command. `close4` ran the four locked checks on the seated file. Both hashes were the same before the read, after the read, and after reload.
+
+| File | SHA-256 |
+|---|---|
+| Seated `maslow_v01119_own.safetensors` | `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30` |
+| Locked checkpoint | `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942` |
+
+The hashes differ. That difference is required. The command did not copy one file onto the other.
+
+Phase 1 matched 8 of 8 on both poolings. Forwards were 16. Phase 2 was 8 of 8 and 8 of 8, against always-`is` at 4 of 8. Phase 3 stored `chert is gray` only. Admitted 1. One document was not enough. A copy did not count. The input was not a document. A derived sentence did not count. Reload reconstructed `chert is gray` with the reader closed and 0 forwards. One contradiction emptied the recall. Phase 4 scored the seated file. The locked file was not scored. `same bytes false.`
+
+This close is the bare eight. It is not a generalization result. The unseen route paraphrases stay open. The closed-head count on the locked reader and the route checkpoint stays 1 of 20. The clause-and-stem 20 of 20 is not that count. `route` on the earlier seated reader stayed 0 of 20. The seated file from this close was not scored on those twenty. The fresh suite was not rescored. `tahr is gray at cay` was not one of the eight. On the copy that was later seated, that place came back empty, and this command did not measure it again.
+
+```text
+maslow.exe close4
+```
