@@ -17,7 +17,7 @@ A sentence inside 32 bytes opens the seated reader. A miss opens the clause-and-
 | Clause-and-stem SHA-256 | `306635289adfa508ccbfda0880c3575f498aa6113d18264572c6b13ea71abfe6` |
 | Locked SHA-256 | `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942` |
 
-The 14 matches are the existing clause-and-stem path. The `serve` line stays 0 of 20. The areas line stays 20 of 20. The paraphrase benchmark stays open because six sentences never reach a reader and the window was not changed.
+The 14 matches are the existing clause-and-stem path. The `serve` line stays 0 of 20. The areas line stays 20 of 20. The paraphrase benchmark stays open because six sentences never reach a reader and the window was not changed. The 32-byte boundary stays. It is not raised to improve that benchmark. A later change follows the locked roadmap.
 
 ```text
 maslow.exe cascade

@@ -53,7 +53,7 @@ The foundation standing inconsistency remains open. One live witness can leave `
 
 ## Constraints
 
-No unnecessary neural parameter is added. An unvalidated reader is not promoted. A derived conclusion is not admitted as evidence. Handcoded reasoning rules are not expanded as a substitute for acquisition. Scale and INT4 wait.
+No unnecessary neural parameter is added. An unvalidated reader is not promoted. A derived conclusion is not admitted as evidence. Handcoded reasoning rules are not expanded as a substitute for acquisition. Scale and INT4 wait. The seated window stays 32 bytes. It is not raised to close the original twenty.
 
 ## Three phases
 
