@@ -13,8 +13,11 @@ The hashes differ. That difference is required. The command did not copy one fil
 
 Phase 1 matched 8 of 8 on both poolings. Forwards were 16. Phase 2 was 8 of 8 and 8 of 8, against always-`is` at 4 of 8. Phase 3 stored `chert is gray` only. Admitted 1. One document was not enough. A copy did not count. The input was not a document. A derived sentence did not count. Reload reconstructed `chert is gray` with the reader closed and 0 forwards. One contradiction emptied the recall. Phase 4 scored the seated file. The locked file was not scored. `same bytes false.`
 
-This close is the bare eight. It is not a generalization result. The unseen route paraphrases stay open. The closed-head count on the locked reader and the route checkpoint stays 1 of 20. The clause-and-stem 20 of 20 is not that count. `route` on the earlier seated reader stayed 0 of 20. The seated file from this close was not scored on those twenty. The fresh suite was not rescored. `tahr is gray at cay` was not one of the eight. On the copy that was later seated, that place came back empty, and this command did not measure it again.
+This close is the bare eight. It is not a generalization result. The unseen route paraphrases stay open. The closed-head count on the locked reader and the route checkpoint stays 1 of 20. The clause-and-stem 20 of 20 is not that count. `route` on the earlier seated reader stayed 0 of 20. The fresh suite was not rescored. `tahr is gray at cay` was not one of the eight. On the copy that was later seated, that place came back empty, and this command did not measure it again.
+
+After that close, `route` v0.10.28 was run on the training machine. It opened `maslow_v01119_own.safetensors`. It did not print a hash. It did not train. Routing was 100 of 100. Structural semantic was 60 of 60. Paraphrase semantic was 0 of 20. False assertions were 0. Refusal was 78 of 78. Neural activations were 40. Neural forwards were 80. Structural forwards were 0. Reload loaded no checkpoint and took 0 forwards. `paraphrase benchmark closed` stays false. The printed line `The route file is the promoted side file` is the old closing sentence. It is not a promotion. The 122,011-parameter clause-and-stem score was not this run.
 
 ```text
 maslow.exe close4
+maslow.exe route
 ```
