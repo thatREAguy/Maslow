@@ -68,6 +68,7 @@ pub mod corroborate;
 pub mod eight;
 pub mod over;
 pub mod retain;
+pub mod inservice;
 pub mod place;
 pub mod arms;
 pub mod edge;

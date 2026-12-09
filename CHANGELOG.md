@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.165 — 2026-12-08
+
+`inservice` is built and has not been run. The installed file is not trained. The architecture stays one block, a 32-byte window, and 70,235 parameters. The command scores the seated file and prints its SHA-256 beside the locked checkpoint's SHA-256. The locked file is not overwritten to make the two files the same. A side file is not scored. Phase 4 is not closed by this file. Step 4 stays open. The v0.10.31 ladder command is `ladder-retain`. `retain` is only the phase 3 command. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.164 — 2026-12-08
 
 `over` and `retain` ran on the training machine. The installed file was not trained. Phase 1 was not rewritten. `over` scored the seated relation field at 8 of 8 and 8 of 8, against always-`is` at 4 of 8. The four `is not` rows hit on both poolings. Forwards were 16. A programmed `is not` was not used. `phase 2 closed true.` `retain` matched all eight and stored `chert is gray` only. Admitted 1. One document was not enough. A copy did not count. The input sentence was not a document. A derived sentence did not count. Reload reconstructed `chert is gray` with the reader closed and 0 forwards. One contradiction left the standing `contradicted` and the recall surface empty. `phase 3 closed true.` Phase 4 was not run. `step 4 closed false.` This is not a 99.4% result. This is not autonomous learning.
