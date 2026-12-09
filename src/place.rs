@@ -3,7 +3,7 @@
 //! A missing place is not forced empty by the parser. Phase 1 is not this file.
 
 use crate::bare::ROWS;
-use crate::compiler::{checkpoint_layout, pick_context, trained_sentences, train_slot, LocalModel, SpanRow};
+use crate::compiler::{checkpoint_layout, trained_sentences, train_slot, LocalModel, SpanRow};
 use crate::foundation::{structurally_parsed, LEADING_PARAMETERS, LEADING_READER};
 use crate::route::{seated, ServeMode, OWN_FILE};
 use anyhow::{bail, Result};
@@ -158,6 +158,7 @@ fn spawn(exe: &Path, root: &Path, command: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compiler::pick_context;
 
     #[test]
     fn the_pairs_are_not_the_bare_eight() {

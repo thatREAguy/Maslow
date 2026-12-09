@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.174 — 2026-12-09
+
+`mask` ran on the published weights. Nothing was trained. A class trace, an operation-word rule, and a conjunction split were scored beside the seated decoder and were not installed into it. `daylight` and `sky` both tagged `other`. The operation rule changed 0 of the eight. The withheld sum moved from `during|sky||blue` to `during|sky|is|blue` and the entity stayed `during`. One of the six over-window sentences split, on `while`. The other five have no `while`, `and`, `though`, or comma, and stayed refused. The pieces were not stitched. The window stayed 32. The byte reader was not replaced. The unused `pick_context` import and the unread `Reading` fields were removed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.173 — 2026-12-09
 
 `broad` ran on the published weights and again on the training machine. The logs match. Two copies took 200 slot steps from the seated file. The narrow fronted lesson kept 1,199 of 1,344 rows: 14 entities, 6 contexts, 898 affirmative and 702 negative exposures. The diverse fronted lesson kept 942 of 1,344 rows: 84 entities, 42 contexts, 1,143 affirmative and 457 negative exposures. Sentences past 32 bytes were dropped. The original eight were controls. The seated file scored them 8 of 8 and 8 of 8 before training. Arm A scored them 2 of 8 and 2 of 8. Arm B scored them 3 of 8 and 3 of 8. Six reserved fronted sentences were 6 of 6 and 6 of 6 on both arms. Their canonical gold is the span gold. `during daylight the sky is blue` was `the|daylight|is|blue` on both poolings of both arms. That is not `sky|daylight|is|blue` and not `sky|day|is|blue`. No correction was applied. The second area was not opened. Nothing was installed. The exposures were not matched. Diversity did not reproduce the `spread` benefit. This is not a 99.4% result. This is not autonomous learning.

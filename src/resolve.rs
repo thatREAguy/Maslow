@@ -50,9 +50,7 @@ struct Note {
 }
 
 struct Reading {
-    sentence: String,
     decision: String,
-    chosen: String,
 }
 
 pub fn run(dir: &Path) -> Result<()> {
@@ -191,7 +189,7 @@ fn first_pass(session: &mut Session, proposals: &[Proposal], eligible: &BTreeMap
                 admitted.push(fact);
             }
         }
-        readings.push(Reading { sentence: proposal.sentence.clone(), decision: decision.to_string(), chosen });
+        readings.push(Reading { decision: decision.to_string() });
     }
     Ok((admitted, readings))
 }
