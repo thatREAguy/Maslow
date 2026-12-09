@@ -1,6 +1,6 @@
 # Maslow v0.10.167 — Areas
 
-**Status:** ran on the published weights. Nothing was trained. The seated file was not replaced. The locked checkpoint was not overwritten. The clause-and-stem file was not rewritten. Structural queries opened neither file. A paraphrase miss opened the second file. The second file's 20 of 20 is the existing clause-and-stem path. It is not a new result. The paraphrase benchmark stays open. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. Nothing was trained. The seated file was not replaced. The locked checkpoint was not overwritten. The clause-and-stem file was not rewritten. Structural queries opened neither file. A paraphrase miss opened the second file. The second file's 20 of 20 is the existing clause-and-stem path. It is not a new result. The paraphrase benchmark stays open. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
 
 `route` stays the v0.10.28 command. `areas` does not call it. The seated file is opened with its own layout. The second file is opened with the layout its weights describe, which is the long clause-and-stem file.
 
