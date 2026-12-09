@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.171 — 2026-12-08
+
+`withhold` ran on the published weights. Nothing was trained. The withheld sentence `during daylight the sky is blue` read `during|is||blue` before any copy was changed, and it was still a miss afterward. `chert is gray` stayed `chert||is|gray`. Two documents did not contain that sentence or a field row. No span target was supplied. No weight trainer was called. The copy matched the seated file byte for byte. No new field was admitted. The window stayed 32. The second area was not opened. Scale was not run. Autonomous learning stays open. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.170 — 2026-12-08
 
 `cascade` ran on the published weights and again on the training machine. The logs match. Nothing was trained. Inside 32 bytes the seated reader was opened and missed 14 of 14. The clause-and-stem file then matched 14 of 14. Those matches were not asserted. Two documents made `sky|day|is|blue` consistent. A copy did not count. One contradiction emptied it. Six sentences past 32 bytes opened neither reader. The window was not raised. Structural queries were 60 of 60 with forwards 0. Unknowns did not open the second area. The legacy `appears` rule was not called. `serve`, `areas`, and `route` were not changed. The three checkpoint hashes held. The paraphrase benchmark stays open. The 32-byte window stays. It is not raised to close the original twenty. Step 4 is not this command. This is not a 99.4% result. This is not autonomous learning.
