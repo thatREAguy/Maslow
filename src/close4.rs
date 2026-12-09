@@ -229,6 +229,7 @@ mod tests {
     }
 }
 
+#[cfg(test)]
 fn step_closed(phase1: bool, phase2: bool, phase3: bool, phase4: bool, distinct: bool) -> bool {
     phase1 && phase2 && phase3 && phase4 && distinct
 }

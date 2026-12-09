@@ -1,10 +1,17 @@
 # Maslow v0.10.166 — Close
 
-**Status:** built. Not run. `close` stays the v0.10.42 command. This command is `close4`. Nothing is trained. The architecture stays one block, a 32-byte window, and 70,235 parameters. The locked checkpoint is not overwritten. The failed `bare`, `above`, `kept`, and `service` rows are not rewritten. The original twenty are not this command. Step 4 is not closed by this file. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. The protocol held, including reload. Nothing was trained. The architecture stayed one block, a 32-byte window, and 70,235 parameters. The locked checkpoint was not overwritten. The failed `bare`, `above`, `kept`, and `service` rows were not rewritten. The original twenty were not this command. `step 4 closed true.` This is not a 99.4% result. This is not autonomous learning.
 
-`close4` runs the four locked checks on the seated file. The seated SHA-256 and the locked SHA-256 are printed before the read, after the read, and after reload. The parent refuses the run if either hash moves. The two hashes are required to differ. That difference is the roadmap's rule: the locked file is not overwritten to make the two files the same. The seated file from phase 4 is `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. The locked checkpoint is `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. This command does not copy one onto the other.
+`close` stays the v0.10.42 command. `close4` ran the four locked checks on the seated file. Both hashes were the same before the read, after the read, and after reload.
 
-`step 4 closed true` is printed only when phase 1 is 8 of 8 on both poolings, phase 2 is strictly above always-`is` at 4 of 8 on both, phase 3 keeps one matched reading across reload and then empties it, and phase 4 scores the seated file rather than the locked file.
+| File | SHA-256 |
+|---|---|
+| Seated `maslow_v01119_own.safetensors` | `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30` |
+| Locked checkpoint | `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942` |
+
+The hashes differ. That difference is required. The command did not copy one file onto the other.
+
+Phase 1 matched 8 of 8 on both poolings. Forwards were 16. Phase 2 was 8 of 8 and 8 of 8, against always-`is` at 4 of 8. Phase 3 stored `chert is gray` only. Admitted 1. One document was not enough. A copy did not count. The input was not a document. A derived sentence did not count. Reload reconstructed `chert is gray` with the reader closed and 0 forwards. One contradiction emptied the recall. Phase 4 scored the seated file. The locked file was not scored. `same bytes false.`
 
 ```text
 maslow.exe close4
