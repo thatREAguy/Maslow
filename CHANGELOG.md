@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.186 — 2026-12-10
 
-`wide` trained a fresh reader on 2,158 forms from 83 entities and 42 places. The scored words were not in the lesson. Seed 186. 2,000 steps. Peak prior polarity was 5 of 8. Peak reserved presence was 6 of 8. Fronted was 2 of 6. The twenty were 1 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
+`wide` trained a fresh reader on 2,158 forms from 83 entities and 42 places. The scored words were not in the lesson. Seed 186. 2,000 steps. The training machine is the record. Peak prior presence was 7 of 8. Fronted was 5 of 6. Fresh polarity was 0 of 8. The twenty were 0 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.185 — 2026-12-10
 
