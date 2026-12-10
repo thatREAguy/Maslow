@@ -1,6 +1,6 @@
 # Maslow v0.10.184 — Forms
 
-**Status:** ran on the published weights. The seated file was not rewritten. The locked checkpoint was not overwritten. No copy was installed. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. The seated file was not rewritten. The locked checkpoint was not overwritten. No copy was installed. This is not a 99.4% result. This is not autonomous learning.
 
 Thirty-five surface forms of the same nine tuples. Orders were canonical, determiner, fronted, prenominal, and one linking verb (`looks`, `appears`, `stays`, or `seems`). Warm 40. Joint 120. Exclusivity penalty on. A 65-parameter polarity head started at zero. Parameters 72,413. Alias was not applied. The eval sentences were not in the lesson, except the recorded snow row inside the twenty.
 

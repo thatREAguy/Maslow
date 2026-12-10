@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.184 — 2026-12-10
 
-`forms` trained a copy on 35 surface orders of the same nine tuples. The exclusivity penalty was on. A polarity head started at zero. The lesson eight fell to presence 7 of 8 and polarity 4 of 8. Snow went back to `during`. Fronted stayed 0 of 6. The twenty stayed 0 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
+`forms` trained a copy on the published weights and again on the training machine. The logs match. Thirty-five surface forms of the same nine tuples. The exclusivity penalty was on. A polarity head started at zero. The lesson eight fell to presence 7 of 8 and polarity 4 of 8. Snow went back to `during`. Fronted stayed 0 of 6. The twenty stayed 0 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.183 — 2026-12-09
 
