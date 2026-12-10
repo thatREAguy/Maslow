@@ -706,6 +706,15 @@ impl TypedTransformer {
         Ok((slot + extra.affine(0.05, 0.0)?)?)
     }
 
+    /// The gate loss, the exclusivity penalty, and the polarity head.
+    fn loss_forms(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let slot = self.loss_gate(sentences, spans, cues, true)?;
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let pole = polarity_bce(self, &hidden, &lengths, sentences)?;
+        Ok((slot + pole)?)
+    }
+
     /// Pulls the copy's role rows toward a frozen reader on these sentences only.
     fn loss_anchor(&self, teacher: &Self, sentences: &[&str]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
@@ -3119,6 +3128,17 @@ impl LocalModel {
         Ok(Self { model })
     }
 
+    pub fn open_forms(path: &Path) -> Result<Self> {
+        let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+        let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok(Self { model })
+    }
+
     /// The old fields, except context comes from the presence logit and the byte pointer.
     /// A non-positive logit leaves the context empty. The absent class is not consulted.
     pub fn point_gated(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
@@ -3127,6 +3147,10 @@ impl LocalModel {
 
     pub fn presence_logit(&self, sentence: &str) -> Result<f32> {
         self.model.presence_of(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    pub fn polarity_logit(&self, sentence: &str) -> Result<f32> {
+        self.model.polarity_of(sentence).map_err(|error| anyhow::anyhow!("{error}"))
     }
 
     /// The absent-class score and the highest context-word score. Sum, then mean.
@@ -3669,6 +3693,153 @@ pub fn train_span_climb(source: &Path, dest: &Path, old: &[SpanRow], fresh: &[Sp
     Ok(ClimbNote { parameters, warm_steps, trace: trace.join(" | "), source_unchanged: before == after })
 }
 
+pub struct FormsNote {
+    pub parameters: usize,
+    pub rows: usize,
+    pub steps: u32,
+    pub warm_steps: u32,
+    pub source_unchanged: bool,
+}
+
+/// Permutations of the same tuples. The exclusivity penalty stays on.
+/// A polarity head starts at zero. The source file is not written.
+pub fn train_span_forms(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32, warm_steps: u32, lr_scale: f64) -> Result<FormsNote> {
+    if source == dest || rows.len() < 8 || lr_scale <= 0.0 || steps == 0 || warm_steps == 0 {
+        anyhow::bail!("the forms lesson needs its own file and more than one row");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if model.max_seq != OPEN_WINDOW {
+        anyhow::bail!("the span window is not {OPEN_WINDOW}");
+    }
+    let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS + 32 * 64 + 130 {
+        anyhow::bail!("the forms copy has {parameters} parameters");
+    }
+    let head = {
+        let data = model.varmap.data().lock().expect("varmap");
+        vec![
+            data.get("presence.weight").cloned().ok_or_else(|| anyhow::anyhow!("the presence weight is missing"))?,
+            data.get("presence.bias").cloned().ok_or_else(|| anyhow::anyhow!("the presence bias is missing"))?,
+            data.get("polarity.weight").cloned().ok_or_else(|| anyhow::anyhow!("the polarity weight is missing"))?,
+            data.get("polarity.bias").cloned().ok_or_else(|| anyhow::anyhow!("the polarity bias is missing"))?,
+        ]
+    };
+    let mut head_opt = AdamW::new_lr(head, LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    for _ in 0..warm_steps {
+        let sentences: Vec<&str> = rows.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = rows.iter().map(|row| form_spans(row)).collect();
+        let (ids, lengths) = batch_token_ids(&sentences, model.max_seq).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let hidden = model.backbone(&ids).map_err(|error| anyhow::anyhow!("{error}"))?.detach();
+        let present = presence_bce(&model, &hidden, &lengths, &spans).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let pole = polarity_bce(&model, &hidden, &lengths, &sentences).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let loss = (present + pole).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut head_opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(head_opt);
+    let mut opt = model.optimizer(LEARNING_RATE * lr_scale).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let mut owned = Vec::with_capacity(8);
+        for _ in 0..8 {
+            owned.push(rows[cursor % rows.len()].clone());
+            cursor += 1;
+        }
+        let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
+        let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
+        let loss = model.loss_forms(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(FormsNote { parameters, rows: rows.len(), steps, warm_steps, source_unchanged: before == after })
+}
+
+fn form_spans(row: &SpanRow) -> [(usize, usize); 3] {
+    [marked(&row.sentence, &row.entity), marked(&row.sentence, &row.context), marked(&row.sentence, &row.outcome)]
+}
+
+fn form_cue(sentence: &str) -> (usize, usize) {
+    let denied = marked(sentence, "not");
+    if denied.1 > denied.0 {
+        return denied;
+    }
+    let copula = marked(sentence, "is");
+    if copula.1 > copula.0 {
+        return copula;
+    }
+    for verb in ["looks", "appears", "stays", "seems"] {
+        let span = marked(sentence, verb);
+        if span.1 > span.0 {
+            return span;
+        }
+    }
+    (0, 0)
+}
+
+fn polarity_bce(model: &TypedTransformer, hidden: &Tensor, lengths: &[usize], sentences: &[&str]) -> candle_core::Result<Tensor> {
+    let (batch, seq, _) = hidden.dims3()?;
+    let mut mask = vec![0.0f32; batch * seq];
+    let mut counts = vec![0.0f32; batch];
+    let mut target = vec![0.0f32; batch];
+    for (row, len) in lengths.iter().enumerate() {
+        counts[row] = *len as f32;
+        for col in 0..*len {
+            mask[row * seq + col] = 1.0;
+        }
+        if marked(sentences[row], "not").1 == 0 {
+            target[row] = 1.0;
+        }
+    }
+    let device = hidden.device();
+    let mask = Tensor::from_vec(mask, (batch, seq, 1), device)?;
+    let count = Tensor::from_vec(counts, (batch, 1), device)?;
+    let pooled = hidden.broadcast_mul(&mask)?.sum(1)?.broadcast_div(&count)?;
+    let (weight, bias) = {
+        let data = model.varmap.data().lock().expect("varmap");
+        let weight = data.get("polarity.weight").ok_or_else(|| candle_core::Error::Msg("the polarity weight is missing".into()))?.as_tensor().clone();
+        let bias = data.get("polarity.bias").ok_or_else(|| candle_core::Error::Msg("the polarity bias is missing".into()))?.as_tensor().clone();
+        (weight, bias)
+    };
+    let logit = pooled.matmul(&weight)?.broadcast_add(&bias)?;
+    let target = Tensor::from_vec(target, (batch, 1), device)?;
+    let soft = (logit.abs()?.neg()?.exp()? + 1.0)?.log()?;
+    let bce = (logit.relu()? - logit.broadcast_mul(&target)? + soft)?;
+    Ok((bce.sum_all()? / batch as f64)?)
+}
+
+fn polarity_logit_of(model: &TypedTransformer, hidden: &Tensor, lengths: &[usize]) -> candle_core::Result<f32> {
+    let (batch, seq, _) = hidden.dims3()?;
+    let mut mask = vec![0.0f32; batch * seq];
+    let mut counts = vec![0.0f32; batch];
+    for (row, len) in lengths.iter().enumerate() {
+        counts[row] = *len as f32;
+        for col in 0..*len {
+            mask[row * seq + col] = 1.0;
+        }
+    }
+    let device = hidden.device();
+    let mask = Tensor::from_vec(mask, (batch, seq, 1), device)?;
+    let count = Tensor::from_vec(counts, (batch, 1), device)?;
+    let pooled = hidden.broadcast_mul(&mask)?.sum(1)?.broadcast_div(&count)?;
+    let (weight, bias) = {
+        let data = model.varmap.data().lock().expect("varmap");
+        let weight = data.get("polarity.weight").ok_or_else(|| candle_core::Error::Msg("the polarity weight is missing".into()))?.as_tensor().clone();
+        let bias = data.get("polarity.bias").ok_or_else(|| candle_core::Error::Msg("the polarity bias is missing".into()))?.as_tensor().clone();
+        (weight, bias)
+    };
+    let logit = pooled.matmul(&weight)?.broadcast_add(&bias)?;
+    logit.flatten_all()?.to_vec1::<f32>()?.first().copied().ok_or_else(|| candle_core::Error::Msg("the polarity logit is empty".into()))
+}
+
 /// Reads the weight header. It does not load a model.
 /// The second block is the `b2q` tensor. The window is the first `pos_emb` dimension.
 pub fn checkpoint_layout(path: &Path) -> Result<(usize, usize)> {
@@ -3838,6 +4009,12 @@ impl TypedTransformer {
         let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         presence_logit_of(self, &hidden, &lengths)
+    }
+
+    fn polarity_of(&self, sentence: &str) -> candle_core::Result<f32> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        polarity_logit_of(self, &hidden, &lengths)
     }
 
     fn point_gap(&self, sentence: &str) -> candle_core::Result<(ContextGap, ContextGap)> {
