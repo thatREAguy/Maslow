@@ -10,15 +10,15 @@ use crate::spread::diverse_lesson;
 use anyhow::{bail, Result};
 use std::path::Path;
 
-struct Held {
-    sentence: &'static str,
-    entity: &'static str,
-    context: &'static str,
-    relation: &'static str,
-    outcome: &'static str,
+pub(crate) struct Held {
+    pub(crate) sentence: &'static str,
+    pub(crate) entity: &'static str,
+    pub(crate) context: &'static str,
+    pub(crate) relation: &'static str,
+    pub(crate) outcome: &'static str,
 }
 
-const PRIOR: &[Held] = &[
+pub(crate) const PRIOR: &[Held] = &[
     Held { sentence: "mink is pale", entity: "mink", context: "", relation: "is", outcome: "pale" },
     Held { sentence: "mink is pale at auk", entity: "mink", context: "auk", relation: "is", outcome: "pale" },
     Held { sentence: "tahr is gray", entity: "tahr", context: "", relation: "is", outcome: "gray" },
@@ -29,7 +29,7 @@ const PRIOR: &[Held] = &[
     Held { sentence: "oryx is not dark at zee", entity: "oryx", context: "zee", relation: "is not", outcome: "dark" },
 ];
 
-const RESERVED: &[Held] = &[
+pub(crate) const RESERVED: &[Held] = &[
     Held { sentence: "coypu is pale", entity: "coypu", context: "", relation: "is", outcome: "pale" },
     Held { sentence: "coypu is pale at zaga", entity: "coypu", context: "zaga", relation: "is", outcome: "pale" },
     Held { sentence: "okapi is gray", entity: "okapi", context: "", relation: "is", outcome: "gray" },
@@ -40,7 +40,7 @@ const RESERVED: &[Held] = &[
     Held { sentence: "civet is not green at kavir", entity: "civet", context: "kavir", relation: "is not", outcome: "green" },
 ];
 
-const FRESH: &[Held] = &[
+pub(crate) const FRESH: &[Held] = &[
     Held { sentence: "tenrec is pale", entity: "tenrec", context: "", relation: "is", outcome: "pale" },
     Held { sentence: "tenrec is pale at sike", entity: "tenrec", context: "sike", relation: "is", outcome: "pale" },
     Held { sentence: "numbat is gray", entity: "numbat", context: "", relation: "is", outcome: "gray" },
