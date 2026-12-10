@@ -85,6 +85,7 @@ pub mod pin;
 pub mod settle;
 pub mod brace;
 pub mod prime;
+pub mod climb;
 pub mod place;
 pub mod arms;
 pub mod edge;

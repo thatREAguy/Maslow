@@ -3600,6 +3600,75 @@ fn prime_line(model: &TypedTransformer, rows: &[SpanRow]) -> Result<String> {
     Ok(parts.join(". "))
 }
 
+pub struct ClimbNote {
+    pub parameters: usize,
+    pub warm_steps: u32,
+    pub trace: String,
+    pub source_unchanged: bool,
+}
+
+/// Same gate lesson as `prime`, with the warm head printed on the way.
+/// The source file is not written. The penalty stays off.
+pub fn train_span_climb(source: &Path, dest: &Path, old: &[SpanRow], fresh: &[SpanRow], steps: u32, warm_steps: u32, lr_scale: f64) -> Result<ClimbNote> {
+    if source == dest || old.is_empty() || fresh.is_empty() || lr_scale <= 0.0 || steps == 0 || warm_steps == 0 {
+        anyhow::bail!("the climb lesson needs its own file, old rows, and a warm start");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if model.max_seq != OPEN_WINDOW {
+        anyhow::bail!("the span window is not {OPEN_WINDOW}");
+    }
+    let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS + 32 * 64 + 65 {
+        anyhow::bail!("the climb copy has {parameters} parameters");
+    }
+    let warm_rows: Vec<SpanRow> = old.iter().cloned().chain(fresh.iter().cloned()).collect();
+    let head = {
+        let data = model.varmap.data().lock().expect("varmap");
+        vec![
+            data.get("presence.weight").cloned().ok_or_else(|| anyhow::anyhow!("the presence weight is missing"))?,
+            data.get("presence.bias").cloned().ok_or_else(|| anyhow::anyhow!("the presence bias is missing"))?,
+        ]
+    };
+    let mut head_opt = AdamW::new_lr(head, LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut trace = Vec::new();
+    for step in 1..=warm_steps {
+        let sentences: Vec<&str> = warm_rows.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = warm_rows.iter().map(|row| [marked(&row.sentence, &row.entity), marked(&row.sentence, &row.context), marked(&row.sentence, &row.outcome)]).collect();
+        let (ids, lengths) = batch_token_ids(&sentences, model.max_seq).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let hidden = model.backbone(&ids).map_err(|error| anyhow::anyhow!("{error}"))?.detach();
+        let loss = presence_bce(&model, &hidden, &lengths, &spans).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut head_opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+        if step == 10 || step == 20 || step == 40 || step == warm_steps {
+            trace.push(format!("step {step} {}", prime_line(&model, &warm_rows)?));
+        }
+    }
+    drop(head_opt);
+    let mut opt = model.optimizer(LEARNING_RATE * lr_scale).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut cursor = 0usize;
+    for step in 0..steps {
+        let mut owned = Vec::with_capacity(8);
+        for slot in 0..7 {
+            owned.push(old[(cursor + slot) % old.len()].clone());
+        }
+        cursor += 1;
+        owned.push(fresh[step as usize % fresh.len()].clone());
+        let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| [marked(&row.sentence, &row.entity), marked(&row.sentence, &row.context), marked(&row.sentence, &row.outcome)]).collect();
+        let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![operation_cue(sentence)]).collect();
+        let loss = model.loss_gate(&sentences, &spans, &cues, false).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(ClimbNote { parameters, warm_steps, trace: trace.join(" | "), source_unchanged: before == after })
+}
+
 /// Reads the weight header. It does not load a model.
 /// The second block is the `b2q` tensor. The window is the first `pos_emb` dimension.
 pub fn checkpoint_layout(path: &Path) -> Result<(usize, usize)> {
