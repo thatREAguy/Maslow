@@ -3763,6 +3763,75 @@ pub fn train_span_forms(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32
     Ok(FormsNote { parameters, rows: rows.len(), steps, warm_steps, source_unchanged: before == after })
 }
 
+pub struct FreshNote {
+    pub parameters: usize,
+    pub rows: usize,
+    pub steps: u32,
+}
+
+/// A new 64-byte reader. The seated file is not read and not written.
+/// The span loss is the gate's pointer loss. The polarity head is in from step 0.
+pub fn train_span_fresh(dest: &Path, rows: &[SpanRow], steps: u32) -> Result<FreshNote> {
+    if rows.len() < 8 || steps == 0 {
+        anyhow::bail!("the fresh lesson needs more than one row");
+    }
+    let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    seed_fresh(&model)?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS + 32 * 64 + 130 {
+        anyhow::bail!("the fresh copy has {parameters} parameters");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut cursor = 0usize;
+    for _ in 0..steps {
+        let mut owned = Vec::with_capacity(8);
+        for _ in 0..8 {
+            owned.push(rows[cursor % rows.len()].clone());
+            cursor += 1;
+        }
+        let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
+        let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
+        let loss = model.loss_forms(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(FreshNote { parameters, rows: rows.len(), steps })
+}
+
+fn seed_fresh(model: &TypedTransformer) -> Result<()> {
+    let mut rng = StdRng::seed_from_u64(185);
+    let data = model.varmap.data().lock().expect("varmap");
+    for (name, var) in data.iter() {
+        let dims = var.dims().to_vec();
+        let count = var.elem_count();
+        let mut values = vec![0.0f32; count];
+        let head = name.starts_with("presence.") || name.starts_with("polarity.");
+        if !head && !name.ends_with(".bias") {
+            let fan = dims.last().copied().unwrap_or(64).max(1) as f32;
+            let std = if name == "tok_emb" || name == "pos_emb" || name == "role_q" { 0.02 } else { (2.0 / fan).sqrt() };
+            for value in &mut values {
+                *value = unit_normal(&mut rng) * std;
+            }
+        }
+        let tensor = Tensor::from_vec(values, dims.as_slice(), var.device()).map_err(|error| anyhow::anyhow!("{error}"))?;
+        var.set(&tensor).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    Ok(())
+}
+
+fn unit_normal(rng: &mut StdRng) -> f32 {
+    let u = rng.gen::<f32>().clamp(1.0e-6, 1.0);
+    let v = rng.gen::<f32>();
+    (-2.0 * u.ln()).sqrt() * (std::f32::consts::TAU * v).cos()
+}
+
 fn form_spans(row: &SpanRow) -> [(usize, usize); 3] {
     [marked(&row.sentence, &row.entity), marked(&row.sentence, &row.context), marked(&row.sentence, &row.outcome)]
 }

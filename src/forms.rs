@@ -15,7 +15,7 @@ const LOCKED_HASH: &str = "1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1
 const SNOW: &str = "snow is not green during daylight";
 const VERBS: [&str; 4] = ["looks", "appears", "stays", "seems"];
 
-const FRONTED: &[(&str, &str)] = &[
+pub(crate) const FRONTED: &[(&str, &str)] = &[
     ("during scaw the nard is gray", "nard|scaw|is|gray"),
     ("during venn the oboe is dark", "oboe|venn|is|dark"),
     ("during wham the onyx is blue", "onyx|wham|is|blue"),
@@ -24,7 +24,7 @@ const FRONTED: &[(&str, &str)] = &[
     ("during puna the okapi is gray", "okapi|puna|is|gray"),
 ];
 
-const TWENTY: &[(&str, &str)] = &[
+pub(crate) const TWENTY: &[(&str, &str)] = &[
     ("during daylight the sky is blue", "sky|day|is|blue"),
     ("the sky looks blue while the day lasts", "sky|day|is|blue"),
     ("grass looks green during the day", "grass|day|is|green"),
@@ -112,7 +112,7 @@ pub fn read(dir: &Path) -> Result<()> {
     println!("penalty true. polarity starts at zero. polarity is not installed. alias not applied.");
     println!("sha256 {}", sha256_hex(&seated_bytes));
     println!("locked sha256 {}", sha256_hex(&locked_bytes));
-    let rows = lesson_forms()?;
+    let rows = lesson_rows()?;
     println!("forms {}. linking verbs in the lesson. eval not the lesson.", rows.len());
     let carry = dir.join("span-carry.safetensors");
     let _ = write_span_carry(&seated_path, &carry)?;
@@ -123,11 +123,11 @@ pub fn read(dir: &Path) -> Result<()> {
     let plain = LocalModel::open_matched(&dest)?;
     let gated = LocalModel::open_forms(&dest)?;
     score_lesson(&plain, &gated)?;
-    score_held("peak prior", PRIOR, &plain, &gated)?;
-    score_held("peak reserved", RESERVED, &plain, &gated)?;
-    score_held("fresh", FRESH, &plain, &gated)?;
-    score_pairs("fronted", FRONTED, &plain, &gated)?;
-    score_twenty(&rows, &plain, &gated)?;
+    score_held("forms", "peak prior", PRIOR, &plain, &gated)?;
+    score_held("forms", "peak reserved", RESERVED, &plain, &gated)?;
+    score_held("forms", "fresh", FRESH, &plain, &gated)?;
+    score_pairs("forms", "fronted", FRONTED, &plain, &gated)?;
+    score_twenty("forms", &rows, &plain, &gated)?;
     println!("twenty denominator 20.");
     println!("installed false. paraphrase benchmark closed false. autonomous learning false.");
     println!("scale of the seated file not run.");
@@ -148,7 +148,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn lesson_forms() -> Result<Vec<SpanRow>> {
+pub(crate) fn lesson_rows() -> Result<Vec<SpanRow>> {
     let mut rows = Vec::new();
     for (index, row) in ROWS.iter().enumerate() {
         push(&mut rows, row.sentence, row.entity, row.context, row.outcome);
@@ -199,7 +199,7 @@ fn push(rows: &mut Vec<SpanRow>, sentence: &str, entity: &str, context: &str, ou
     rows.push(SpanRow { sentence: sentence.into(), entity: entity.into(), context: context.into(), outcome: outcome.into() });
 }
 
-fn score_lesson(plain: &LocalModel, gated: &LocalModel) -> Result<()> {
+pub(crate) fn score_lesson(plain: &LocalModel, gated: &LocalModel) -> Result<()> {
     let (decoder_sum, decoder_mean) = count_rows(plain, decoder_fields)?;
     let (presence_sum, presence_mean) = count_rows(gated, presence_fields)?;
     let (polarity_sum, polarity_mean) = count_rows(gated, polarity_fields)?;
@@ -214,39 +214,39 @@ fn score_lesson(plain: &LocalModel, gated: &LocalModel) -> Result<()> {
     Ok(())
 }
 
-fn score_held(label: &str, rows: &[crate::align::Held], plain: &LocalModel, gated: &LocalModel) -> Result<()> {
+pub(crate) fn score_held(tag: &str, label: &str, rows: &[crate::align::Held], plain: &LocalModel, gated: &LocalModel) -> Result<()> {
     let mut hits = [0usize; 6];
     for row in rows {
         let gold = format!("{}|{}|{}|{}", row.entity, row.context, row.relation, row.outcome);
         let triple = line(plain, gated, row.sentence)?;
         bump(&mut hits, &triple, &gold);
         if triple.iter().any(|pair| pair.0 != gold || pair.1 != gold) {
-            println!("forms {label} `{}` gold {gold}. decoder {} | {}. presence {} | {}. polarity {} | {}.", row.sentence, triple[0].0, triple[0].1, triple[1].0, triple[1].1, triple[2].0, triple[2].1);
+            println!("{tag} {label} `{}` gold {gold}. decoder {} | {}. presence {} | {}. polarity {} | {}.", row.sentence, triple[0].0, triple[0].1, triple[1].0, triple[1].1, triple[2].0, triple[2].1);
         }
     }
-    println!("forms {label} decoder sum {} of {}. mean {} of {}.", hits[0], rows.len(), hits[1], rows.len());
-    println!("forms {label} presence sum {} of {}. mean {} of {}.", hits[2], rows.len(), hits[3], rows.len());
-    println!("forms {label} polarity sum {} of {}. mean {} of {}.", hits[4], rows.len(), hits[5], rows.len());
+    println!("{tag} {label} decoder sum {} of {}. mean {} of {}.", hits[0], rows.len(), hits[1], rows.len());
+    println!("{tag} {label} presence sum {} of {}. mean {} of {}.", hits[2], rows.len(), hits[3], rows.len());
+    println!("{tag} {label} polarity sum {} of {}. mean {} of {}.", hits[4], rows.len(), hits[5], rows.len());
     Ok(())
 }
 
-fn score_pairs(label: &str, rows: &[(&str, &str)], plain: &LocalModel, gated: &LocalModel) -> Result<()> {
+pub(crate) fn score_pairs(tag: &str, label: &str, rows: &[(&str, &str)], plain: &LocalModel, gated: &LocalModel) -> Result<()> {
     let mut hits = [0usize; 6];
     for (sentence, gold) in rows {
         let triple = line(plain, gated, sentence)?;
         bump(&mut hits, &triple, gold);
         if triple.iter().any(|pair| pair.0 != *gold || pair.1 != *gold) {
-            println!("forms {label} `{sentence}` gold {gold}. decoder {} | {}. presence {} | {}. polarity {} | {}.", triple[0].0, triple[0].1, triple[1].0, triple[1].1, triple[2].0, triple[2].1);
+            println!("{tag} {label} `{sentence}` gold {gold}. decoder {} | {}. presence {} | {}. polarity {} | {}.", triple[0].0, triple[0].1, triple[1].0, triple[1].1, triple[2].0, triple[2].1);
         }
     }
     let n = rows.len();
-    println!("forms {label} decoder sum {} of {n}. mean {} of {n}.", hits[0], hits[1]);
-    println!("forms {label} presence sum {} of {n}. mean {} of {n}.", hits[2], hits[3]);
-    println!("forms {label} polarity sum {} of {n}. mean {} of {n}.", hits[4], hits[5]);
+    println!("{tag} {label} decoder sum {} of {n}. mean {} of {n}.", hits[0], hits[1]);
+    println!("{tag} {label} presence sum {} of {n}. mean {} of {n}.", hits[2], hits[3]);
+    println!("{tag} {label} polarity sum {} of {n}. mean {} of {n}.", hits[4], hits[5]);
     Ok(())
 }
 
-fn score_twenty(lesson: &[SpanRow], plain: &LocalModel, gated: &LocalModel) -> Result<()> {
+pub(crate) fn score_twenty(tag: &str, lesson: &[SpanRow], plain: &LocalModel, gated: &LocalModel) -> Result<()> {
     if TWENTY.len() != 20 { bail!("the twenty are not twenty") }
     let mut hits = [0usize; 6];
     let mut lesson_rows = 0usize;
@@ -256,14 +256,14 @@ fn score_twenty(lesson: &[SpanRow], plain: &LocalModel, gated: &LocalModel) -> R
         let triple = line(plain, gated, sentence)?;
         bump(&mut hits, &triple, gold);
         println!(
-            "forms twenty `{sentence}` bytes {}. lesson row {in_lesson}. gold {gold}. decoder {} | {}. presence {} | {}. polarity {} | {}.",
+            "{tag} twenty `{sentence}` bytes {}. lesson row {in_lesson}. gold {gold}. decoder {} | {}. presence {} | {}. polarity {} | {}.",
             sentence.len(), triple[0].0, triple[0].1, triple[1].0, triple[1].1, triple[2].0, triple[2].1
         );
     }
-    println!("forms twenty lesson rows {lesson_rows}.");
-    println!("forms twenty decoder sum {} of 20. mean {} of 20.", hits[0], hits[1]);
-    println!("forms twenty presence sum {} of 20. mean {} of 20.", hits[2], hits[3]);
-    println!("forms twenty polarity sum {} of 20. mean {} of 20.", hits[4], hits[5]);
+    println!("{tag} twenty lesson rows {lesson_rows}.");
+    println!("{tag} twenty decoder sum {} of 20. mean {} of 20.", hits[0], hits[1]);
+    println!("{tag} twenty presence sum {} of 20. mean {} of 20.", hits[2], hits[3]);
+    println!("{tag} twenty polarity sum {} of 20. mean {} of 20.", hits[4], hits[5]);
     Ok(())
 }
 

@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.185 — 2026-12-10
+
+`base` trained a fresh 72,413-parameter reader on the same 35 forms. Seed 185. 2,000 steps at the full rate. The seated weights were not loaded. Polarity was exact on 35 of 35 seen forms and on 4 of 4 seen fronted rows. Peak prior stayed 0 of 8. Fronted unseen rows stayed 0 of 6. The twenty stayed 0 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.184 — 2026-12-10
 
 `forms` trained a copy on the published weights and again on the training machine. The logs match. Thirty-five surface forms of the same nine tuples. The exclusivity penalty was on. A polarity head started at zero. The lesson eight fell to presence 7 of 8 and polarity 4 of 8. Snow went back to `during`. Fronted stayed 0 of 6. The twenty stayed 0 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
