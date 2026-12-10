@@ -685,6 +685,48 @@ impl TypedTransformer {
         Ok((slot + penalty.affine(0.05, 0.0)?)?)
     }
 
+    /// The slot loss without the absent-class term, plus a learned presence logit.
+    /// The span pointer is not asked to lose to the empty class.
+    fn loss_gate(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let nll = pointer_nll(&weights, spans)?;
+        let cue = pointer_cue(&weights, cues)?;
+        let not_word = pointer_cue_word(&weights, cues, sentences, "not")?;
+        let avoid = role_on_word(&weights, sentences, 4, "not")?;
+        let peaked = (cue.affine(8.0, 0.0)? + not_word.affine(4.0, 0.0)?)?;
+        let slot = ((nll + peaked)? + avoid)?;
+        let present = presence_bce(self, &hidden, &lengths, spans)?;
+        Ok((slot + present)?)
+    }
+
+    /// Pulls the copy's role rows toward a frozen reader on these sentences only.
+    fn loss_anchor(&self, teacher: &Self, sentences: &[&str]) -> candle_core::Result<Tensor> {
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let student = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let (teacher_ids, teacher_lengths) = batch_token_ids(sentences, teacher.max_seq)?;
+        let teacher_hidden = teacher.backbone(&teacher_ids)?;
+        let teacher_weights = teacher.role_bundle(&teacher_ids, &teacher_hidden, &teacher_lengths)?.1.detach();
+        if lengths != teacher_lengths {
+            candle_core::bail!("the anchor sentences do not match");
+        }
+        if student.dim(2)? != teacher_weights.dim(2)? {
+            candle_core::bail!("the anchor widths do not match");
+        }
+        let mut total = Tensor::zeros((), student.dtype(), student.device())?;
+        let batch = lengths.len();
+        for row in 0..batch {
+            let n = lengths[row];
+            let left = renorm(&student.narrow(0, row, 1)?.narrow(2, 0, n)?.squeeze(0)?)?;
+            let right = renorm(&teacher_weights.narrow(0, row, 1)?.narrow(2, 0, n)?.squeeze(0)?)?;
+            let gap = (right.affine(1.0, 1e-8)?.log()? - left.affine(1.0, 1e-8)?.log()?)?;
+            total = (total + right.mul(&gap)?.sum_all()?)?;
+        }
+        Ok((total / (batch as f64))?)
+    }
+
     fn loss_context_only(&self, sentences: &[&str], spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?.detach();
@@ -2373,6 +2415,67 @@ fn pointer_nll(weights: &Tensor, spans: &[[(usize, usize); 3]]) -> candle_core::
     }
 }
 
+fn renorm(weights: &Tensor) -> candle_core::Result<Tensor> {
+    let total = weights.sum_keepdim(D::Minus1)?;
+    weights.broadcast_div(&total)
+}
+
+fn presence_bce(model: &TypedTransformer, hidden: &Tensor, lengths: &[usize], spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
+    let (batch, seq, _) = hidden.dims3()?;
+    let mut mask = vec![0.0f32; batch * seq];
+    let mut target = vec![0.0f32; batch];
+    let mut counts = vec![0.0f32; batch];
+    for (row, len) in lengths.iter().enumerate() {
+        counts[row] = *len as f32;
+        for col in 0..*len {
+            mask[row * seq + col] = 1.0;
+        }
+        let (start, end) = spans.get(row).copied().unwrap_or([(0, 0); 3])[1];
+        if end > start {
+            target[row] = 1.0;
+        }
+    }
+    let device = hidden.device();
+    let mask = Tensor::from_vec(mask, (batch, seq, 1), device)?;
+    let count = Tensor::from_vec(counts, (batch, 1), device)?;
+    let pooled = hidden.broadcast_mul(&mask)?.sum(1)?.broadcast_div(&count)?;
+    let (weight, bias) = {
+        let data = model.varmap.data().lock().expect("varmap");
+        let weight = data.get("presence.weight").ok_or_else(|| candle_core::Error::Msg("the presence weight is missing".into()))?.as_tensor().clone();
+        let bias = data.get("presence.bias").ok_or_else(|| candle_core::Error::Msg("the presence bias is missing".into()))?.as_tensor().clone();
+        (weight, bias)
+    };
+    let logit = pooled.matmul(&weight)?.broadcast_add(&bias)?;
+    let target = Tensor::from_vec(target, (batch, 1), device)?;
+    let soft = (logit.abs()?.neg()?.exp()? + 1.0)?.log()?;
+    let bce = (logit.relu()? - logit.broadcast_mul(&target)? + soft)?;
+    Ok((bce.sum_all()? / batch as f64)?)
+}
+
+fn presence_logit_of(model: &TypedTransformer, hidden: &Tensor, lengths: &[usize]) -> candle_core::Result<f32> {
+    let (batch, seq, _) = hidden.dims3()?;
+    let mut mask = vec![0.0f32; batch * seq];
+    let mut counts = vec![0.0f32; batch];
+    for (row, len) in lengths.iter().enumerate() {
+        counts[row] = *len as f32;
+        for col in 0..*len {
+            mask[row * seq + col] = 1.0;
+        }
+    }
+    let device = hidden.device();
+    let mask = Tensor::from_vec(mask, (batch, seq, 1), device)?;
+    let count = Tensor::from_vec(counts, (batch, 1), device)?;
+    let pooled = hidden.broadcast_mul(&mask)?.sum(1)?.broadcast_div(&count)?;
+    let (weight, bias) = {
+        let data = model.varmap.data().lock().expect("varmap");
+        let weight = data.get("presence.weight").ok_or_else(|| candle_core::Error::Msg("the presence weight is missing".into()))?.as_tensor().clone();
+        let bias = data.get("presence.bias").ok_or_else(|| candle_core::Error::Msg("the presence bias is missing".into()))?.as_tensor().clone();
+        (weight, bias)
+    };
+    let logit = pooled.matmul(&weight)?.broadcast_add(&bias)?;
+    logit.flatten_all()?.to_vec1::<f32>()?.first().copied().ok_or_else(|| candle_core::Error::Msg("the presence logit is empty".into()))
+}
+
 fn same_values(left: &Tensor, right: &Tensor) -> candle_core::Result<bool> {
     if left.dims() != right.dims() {
         return Ok(false);
@@ -3002,6 +3105,25 @@ impl LocalModel {
         self.model.point_split(sentence).map_err(|error| anyhow::anyhow!("{error}"))
     }
 
+    pub fn open_gate(path: &Path) -> Result<Self> {
+        let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+        let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok(Self { model })
+    }
+
+    /// The old fields, except context comes from the presence logit and the byte pointer.
+    /// A non-positive logit leaves the context empty. The absent class is not consulted.
+    pub fn point_gated(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
+        self.model.point_gated(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    pub fn presence_logit(&self, sentence: &str) -> Result<f32> {
+        self.model.presence_of(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
     /// The absent-class score and the highest context-word score. Sum, then mean.
     /// Nothing is written.
     pub fn point_gap(&self, sentence: &str) -> Result<(ContextGap, ContextGap)> {
@@ -3296,6 +3418,102 @@ pub fn train_span_settle(source: &Path, dest: &Path, old: &[SpanRow], fresh: &[S
     Ok(SideNote { parameters, steps, window: OPEN_WINDOW, source_unchanged: before == after })
 }
 
+pub struct BraceNote {
+    pub parameters: usize,
+    pub steps: u32,
+    pub yew_steps: u32,
+    pub source_unchanged: bool,
+}
+
+/// Three copies of the pinned batch. `hard` keeps the seven worst old rows.
+/// `gate` learns a presence logit and does not train the absent class.
+/// `anchor` pulls old rows toward the frozen seated reader.
+/// The source file is not written.
+pub fn train_span_brace(source: &Path, dest: &Path, teacher_path: &Path, old: &[SpanRow], fresh: &[SpanRow], steps: u32, lr_scale: f64, mode: &str) -> Result<BraceNote> {
+    if source == dest || old.is_empty() || fresh.is_empty() || lr_scale <= 0.0 || steps == 0 {
+        anyhow::bail!("the braced lesson needs its own file, old rows, and a new row");
+    }
+    if mode != "hard" && mode != "gate" && mode != "anchor" {
+        anyhow::bail!("the brace mode is not hard, gate, or anchor");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if model.max_seq != OPEN_WINDOW {
+        anyhow::bail!("the span window is not {OPEN_WINDOW}");
+    }
+    let teacher = if mode == "anchor" {
+        let mut teacher = TypedTransformer::with_local(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+        teacher.load_weights(teacher_path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        if teacher.parameter_count() != ROLE_PARAMS {
+            anyhow::bail!("the anchor teacher is not the seated reader");
+        }
+        Some(teacher)
+    } else {
+        None
+    };
+    if mode == "gate" {
+        let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+        let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    let parameters = model.parameter_count();
+    let expect = if mode == "gate" { ROLE_PARAMS + 32 * 64 + 65 } else { ROLE_PARAMS + 32 * 64 };
+    if parameters != expect {
+        anyhow::bail!("the copy has {parameters} parameters, not {expect}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE * lr_scale).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut cursor = 0usize;
+    let mut yew_steps = 0u32;
+    for step in 0..steps {
+        let mut owned = if mode == "hard" {
+            let mut ranked = Vec::with_capacity(old.len());
+            for row in old {
+                let spans = [marked(&row.sentence, &row.entity), marked(&row.sentence, &row.context), marked(&row.sentence, &row.outcome)];
+                let loss = model.loss_slot(&[&row.sentence], &[spans], &[vec![operation_cue(&row.sentence)]]).map_err(|error| anyhow::anyhow!("{error}"))?;
+                let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+                drop(loss);
+                ranked.push((value, row.clone()));
+            }
+            ranked.sort_by(|left, right| right.0.total_cmp(&left.0));
+            ranked.truncate(7);
+            ranked.into_iter().map(|(_, row)| row).collect::<Vec<_>>()
+        } else {
+            let mut rows = Vec::with_capacity(7);
+            for slot in 0..7 {
+                rows.push(old[(cursor + slot) % old.len()].clone());
+            }
+            cursor += 1;
+            rows
+        };
+        if owned.iter().any(|row| row.sentence.contains(" at dusk")) {
+            yew_steps += 1;
+        }
+        owned.push(fresh[step as usize % fresh.len()].clone());
+        let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| [marked(&row.sentence, &row.entity), marked(&row.sentence, &row.context), marked(&row.sentence, &row.outcome)]).collect();
+        let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![operation_cue(sentence)]).collect();
+        let slot = if mode == "gate" {
+            model.loss_gate(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?
+        } else {
+            model.loss_slot(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?
+        };
+        let loss = if mode == "anchor" {
+            let old_sentences: Vec<&str> = sentences[..sentences.len() - 1].to_vec();
+            let pull = model.loss_anchor(teacher.as_ref().expect("anchor teacher"), &old_sentences).map_err(|error| anyhow::anyhow!("{error}"))?;
+            (slot + pull).map_err(|error| anyhow::anyhow!("{error}"))?
+        } else {
+            slot
+        };
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    drop(teacher);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(BraceNote { parameters, steps, yew_steps, source_unchanged: before == after })
+}
+
 /// Reads the weight header. It does not load a model.
 /// The second block is the `b2q` tensor. The window is the first `pos_emb` dimension.
 pub fn checkpoint_layout(path: &Path) -> Result<(usize, usize)> {
@@ -3442,6 +3660,29 @@ impl TypedTransformer {
             FieldPoint { entity: word(1), context: word(3), relation, outcome: word(4), operation }
         };
         Ok((pack(false), pack(true)))
+    }
+
+    fn point_gated(&self, sentence: &str) -> candle_core::Result<(FieldPoint, FieldPoint)> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1.squeeze(0)?.to_vec2::<f32>()?;
+        let present = presence_logit_of(self, &hidden, &lengths)?;
+        let len = lengths[0];
+        let row = weights.get(3).cloned().unwrap_or_default();
+        let pack = |average: bool| {
+            let context = if present > 0.0 { top_word_scored(sentence, &row, len, average).0 } else { String::new() };
+            let word = |index: usize| top_word_scored(sentence, weights.get(index).map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let operation = word(0);
+            let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
+            FieldPoint { entity: word(1), context, relation, outcome: word(4), operation }
+        };
+        Ok((pack(false), pack(true)))
+    }
+
+    fn presence_of(&self, sentence: &str) -> candle_core::Result<f32> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        presence_logit_of(self, &hidden, &lengths)
     }
 
     fn point_gap(&self, sentence: &str) -> candle_core::Result<(ContextGap, ContextGap)> {

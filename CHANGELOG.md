@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.180 — 2026-12-09
+
+`brace` ran on the published weights. The new sentence is in every step and each old sentence is in 52 or 53, not seven times as often. `noon` held. `dusk` did not. Keeping `yew` in all 60 steps left `dusk` as the winning word at 0.1350 against an empty class of 0.4449. Dropping the empty-class term restored `yew|dusk|is|dark` and made `basalt is not black` read `basalt|black|is not|black`. The new presence decision erased `noon`. An anchor toward the seated reader left the mean of the snow sentence on `during`. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.179 — 2026-12-09
 
 `settle` ran on the published weights and again on the training machine. The logs match. The `pin` slow result stayed the control. Putting the exclusivity penalty back, doubling the steps to 120, and adding a second block were separate copies. Every trained copy reached `snow|daylight|is not|green` and 7 of 8. Every trained copy still read `yew is dark at dusk` as `yew||is|dark`. The unread two-block copy, with zero output projections, was 8 of 8 and still had `dusk`. It is 122,011 parameters. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
