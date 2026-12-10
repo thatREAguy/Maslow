@@ -1,6 +1,6 @@
 # Maslow v0.10.183 — Aside
 
-**Status:** ran on the published weights. The seated file was not rewritten. The locked checkpoint was not overwritten. The long climb copy was scored and not trained further. No copy was installed. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. The seated file was not rewritten. The locked checkpoint was not overwritten. The long climb copy was scored and not trained further. No copy was installed. This is not a 99.4% result. This is not autonomous learning.
 
 The copy is warm 40, then joint 60. Further steps are 0. Alias is not applied. The twenty keep a denominator of 20. One of them is the climb lesson. None of the other scored sentences are.
 

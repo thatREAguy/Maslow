@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.183 — 2026-12-09
 
-`aside` scored the long climb copy with no further steps. The lesson stayed at decoder 7 of 8 and presence 8 of 8. Peak prior stayed at 7 of 8, with the miss swapping between `tahr is gray at cay` and `mink is pale at auk`. Peak reserved was 5 of 8 on the old decoder and 6 of 8 on the other two. Fresh was 3 of 8 sum and 5 of 8 mean. Fronted was 0 of 6. The original twenty were 0 of 20 or 1 of 20. Alias was not applied. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
+`aside` scored the long climb copy on the published weights and again on the training machine. The logs match. No further steps. The lesson stayed at decoder 7 of 8 and presence 8 of 8. Peak prior stayed at 7 of 8, with the miss swapping between `tahr is gray at cay` and `mink is pale at auk`. Peak reserved was 5 of 8 on the old decoder and 6 of 8 on the other two. Fresh was 3 of 8 sum and 5 of 8 mean. Fronted was 0 of 6. The original twenty were 0 of 20 or 1 of 20. Alias was not applied. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.182 — 2026-12-09
 
