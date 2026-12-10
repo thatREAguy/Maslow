@@ -1,6 +1,6 @@
 # Maslow v0.10.179 — Settle
 
-**Status:** ran on the published weights. The seated file was not rewritten. The locked checkpoint was not overwritten. No copy was installed. The documents are fixtures. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. The seated file was not rewritten. The locked checkpoint was not overwritten. No copy was installed. The documents are fixtures. This is not a 99.4% result. This is not autonomous learning.
 
 The `pin` slow copy is the control and was not rerun. It was 7 of 8, with `yew is dark at dusk` read as `yew||is|dark`. The exclusivity penalty was off in that run. It had been on when `lift` fell to 5 of 8.
 

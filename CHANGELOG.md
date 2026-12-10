@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.179 — 2026-12-09
 
-`settle` ran on the published weights. The `pin` slow result stayed the control. Putting the exclusivity penalty back, doubling the steps to 120, and adding a second block were separate copies. Every trained copy reached `snow|daylight|is not|green` and 7 of 8. Every trained copy still read `yew is dark at dusk` as `yew||is|dark`. The unread two-block copy, with zero output projections, was 8 of 8 and still had `dusk`. It is 122,011 parameters. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
+`settle` ran on the published weights and again on the training machine. The logs match. The `pin` slow result stayed the control. Putting the exclusivity penalty back, doubling the steps to 120, and adding a second block were separate copies. Every trained copy reached `snow|daylight|is not|green` and 7 of 8. Every trained copy still read `yew is dark at dusk` as `yew||is|dark`. The unread two-block copy, with zero output projections, was 8 of 8 and still had `dusk`. It is 122,011 parameters. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.178 — 2026-12-09
 
