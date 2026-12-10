@@ -1,6 +1,6 @@
 # Maslow v0.10.178 — Pin
 
-**Status:** ran on the published weights. The seated file was not rewritten. The locked checkpoint was not overwritten. No copy was installed. The documents are fixtures. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. The seated file was not rewritten. The locked checkpoint was not overwritten. No copy was installed. The documents are fixtures. This is not a 99.4% result. This is not autonomous learning.
 
 `lift` did not train on the snow sentence alone. Its replay was 9 rows: the eight and one new row, in equal turns. The eight still fell from 8 of 8 to 5 of 8. Mixing them in was not enough.
 
