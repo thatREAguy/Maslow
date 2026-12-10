@@ -84,7 +84,7 @@ pub fn read(dir: &Path) -> Result<()> {
     let rows = lesson_rows()?;
     println!("forms {}. eval not the lesson.", rows.len());
     let dest = dir.join("span-base.safetensors");
-    let note = train_span_fresh(&dest, &rows, 2000)?;
+    let note = train_span_fresh(&dest, &rows, 2000, 185)?;
     println!("base parameters {}. steps {}.", note.parameters, note.steps);
     let plain = LocalModel::open_matched(&dest)?;
     let gated = LocalModel::open_forms(&dest)?;

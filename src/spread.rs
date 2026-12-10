@@ -21,7 +21,7 @@ const SEEDS: [u64; 3] = [0, 1, 2];
 const SEALED: usize = 64;
 const PAIRS: usize = 32;
 const COLORS: [&str; 8] = ["blue", "green", "white", "black", "yellow", "gray", "dark", "orange"];
-const ENTITIES: [&str; 84] = [
+pub(crate) const ENTITIES: [&str; 84] = [
     "agar", "aloe", "alum", "ambo", "anil", "ankh", "apse", "aril",
     "arum", "axon", "bole", "burl", "cade", "calx", "cask", "caul",
     "cist", "clew", "clod", "clot", "coir", "cone", "cork", "corm",
@@ -34,7 +34,7 @@ const ENTITIES: [&str; 84] = [
     "kerf", "kist", "knag", "knur", "kris", "lath", "lava", "leek",
     "lees", "lint", "luff", "luge",
 ];
-const PLACES: [&str; 42] = [
+pub(crate) const PLACES: [&str; 42] = [
     "balk", "dene", "foss", "keld", "kyle", "rath", "rean", "vlei",
     "coed", "howe", "howf", "yair", "brae", "burn", "dook", "dyke",
     "haaf", "hope", "nab", "pow", "wath", "syke", "minn", "poll",

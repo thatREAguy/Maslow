@@ -3771,7 +3771,7 @@ pub struct FreshNote {
 
 /// A new 64-byte reader. The seated file is not read and not written.
 /// The span loss is the gate's pointer loss. The polarity head is in from step 0.
-pub fn train_span_fresh(dest: &Path, rows: &[SpanRow], steps: u32) -> Result<FreshNote> {
+pub fn train_span_fresh(dest: &Path, rows: &[SpanRow], steps: u32, seed: u64) -> Result<FreshNote> {
     if rows.len() < 8 || steps == 0 {
         anyhow::bail!("the fresh lesson needs more than one row");
     }
@@ -3781,7 +3781,7 @@ pub fn train_span_fresh(dest: &Path, rows: &[SpanRow], steps: u32) -> Result<Fre
     let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
     let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
     let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
-    seed_fresh(&model)?;
+    seed_fresh(&model, seed)?;
     let parameters = model.parameter_count();
     if parameters != ROLE_PARAMS + 32 * 64 + 130 {
         anyhow::bail!("the fresh copy has {parameters} parameters");
@@ -3805,8 +3805,8 @@ pub fn train_span_fresh(dest: &Path, rows: &[SpanRow], steps: u32) -> Result<Fre
     Ok(FreshNote { parameters, rows: rows.len(), steps })
 }
 
-fn seed_fresh(model: &TypedTransformer) -> Result<()> {
-    let mut rng = StdRng::seed_from_u64(185);
+fn seed_fresh(model: &TypedTransformer, seed: u64) -> Result<()> {
+    let mut rng = StdRng::seed_from_u64(seed);
     let data = model.varmap.data().lock().expect("varmap");
     for (name, var) in data.iter() {
         let dims = var.dims().to_vec();
