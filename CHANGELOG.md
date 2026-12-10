@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.185 — 2026-12-10
 
-`base` trained a fresh 72,413-parameter reader on the same 35 forms. Seed 185. 2,000 steps at the full rate. The seated weights were not loaded. Polarity was exact on 35 of 35 seen forms and on 4 of 4 seen fronted rows. Peak prior stayed 0 of 8. Fronted unseen rows stayed 0 of 6. The twenty stayed 0 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
+`base` trained a fresh 72,413-parameter reader on the published weights and again on the training machine. The seen counts match. The held-out counts do not. The training machine is the record. Seed 185. 2,000 steps at the full rate. The seated weights were not loaded. Polarity was exact on 35 of 35 seen forms and on 4 of 4 seen fronted rows. Peak reserved polarity was 5 of 8. Fronted unseen rows stayed 0 of 6. The twenty polarity reading was 1 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.184 — 2026-12-10
 
