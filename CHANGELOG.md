@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.182 — 2026-12-09
 
-`climb` ran on the published weights. At warm step 40, `thorn` is 0.2158 and `basalt` is 0.0684. Both crossed zero. After 60 joint steps the presence decision is 8 of 8 on those same nine sentences, including `snow|daylight|is not|green`. The old decoder stays 7 of 8. The miss stays `basalt|black|is not|black`. Adding the word margin to the presence logit marks `basalt` present on the 20-step copy. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
+`climb` ran on the published weights and again on the training machine. The logs match. At warm step 40, `thorn` is 0.2158 and `basalt` is 0.0684. Both crossed zero. After 60 joint steps the presence decision is 8 of 8 on those same nine sentences, including `snow|daylight|is not|green`. The old decoder stays 7 of 8. The miss stays `basalt|black|is not|black`. Adding the word margin to the presence logit marks `basalt` present on the 20-step copy. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.181 — 2026-12-09
 

@@ -1,6 +1,6 @@
 # Maslow v0.10.182 — Climb
 
-**Status:** ran on the published weights. The seated file was not rewritten. The locked checkpoint was not overwritten. No copy was installed. The documents are fixtures. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. The seated file was not rewritten. The locked checkpoint was not overwritten. No copy was installed. The documents are fixtures. This is not a 99.4% result. This is not autonomous learning.
 
 The presence head starts at zero. The warm lesson is these same nine sentences. The old decoder is the score.
 
