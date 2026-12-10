@@ -161,6 +161,7 @@ struct TypedTransformer {
     forwards: std::cell::Cell<u64>,
     tokens: std::cell::Cell<u64>,
     second: Option<Mix>,
+    byte_conv: Option<candle_nn::Conv1d>,
 }
 
 impl TypedTransformer {
@@ -216,6 +217,7 @@ impl TypedTransformer {
             forwards: std::cell::Cell::new(0),
             tokens: std::cell::Cell::new(0),
             second: None,
+            byte_conv: None,
         })
     }
 
@@ -292,6 +294,21 @@ impl TypedTransformer {
         model.role_q = Some(vb.get_with_hints((5, 64), "role_q", Init::Const(0.0))?);
         model.local_store = true;
         Ok(model)
+    }
+
+    /// Grouped byte convolution. Kernel 5, 16 groups, width 64. 1,344 parameters.
+    /// It runs on the token-plus-position sum, before the attention block.
+    fn attach_byte_conv(&mut self, device: &Device) -> candle_core::Result<()> {
+        let vb = VarBuilder::from_varmap(&self.varmap, DType::F32, device);
+        let conv = candle_nn::conv1d(
+            64,
+            64,
+            5,
+            candle_nn::Conv1dConfig { padding: 2, stride: 1, dilation: 1, groups: 16 },
+            vb.pp("byte"),
+        )?;
+        self.byte_conv = Some(conv);
+        Ok(())
     }
 
     fn with_wide(device: &Device) -> candle_core::Result<Self> {
@@ -443,6 +460,11 @@ impl TypedTransformer {
         let positions = Tensor::from_vec(pos_ids, (seq,), token_ids.device())?.unsqueeze(0)?.broadcast_as((b, seq))?;
         let pos_emb = self.pos_embed.forward(&positions)?;
         let mut x = (tok_emb + pos_emb)?;
+        if let Some(conv) = &self.byte_conv {
+            let channels = x.transpose(1, 2)?.contiguous()?;
+            let mixed = conv.forward(&channels)?.transpose(1, 2)?.contiguous()?;
+            x = (x + mixed)?;
+        }
         x = block_mix(x, b, seq, self.n_heads, self.head_dim, &self.attn_q, &self.attn_k, &self.attn_v, &self.attn_out, &self.norm1, &self.norm2, &self.ffn1, &self.ffn2)?;
         if let Some(block) = &self.second {
             x = block_mix(x, b, seq, self.n_heads, self.head_dim, &block.attn_q, &block.attn_k, &block.attn_v, &block.attn_out, &block.norm1, &block.norm2, &block.ffn1, &block.ffn2)?;
@@ -713,6 +735,17 @@ impl TypedTransformer {
         let hidden = self.backbone(&ids)?;
         let pole = polarity_bce(self, &hidden, &lengths, sentences)?;
         Ok((slot + pole)?)
+    }
+
+    /// The forms loss plus the inner product of the entity, context, and outcome pointer rows.
+    /// The term is on the softmax over bytes, not on the role vectors. Scale 1.
+    fn loss_gram(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let slot = self.loss_forms(sentences, spans, cues)?;
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let overlap = content_exclusive(&weights)?;
+        Ok((slot + overlap)?)
     }
 
     /// Pulls the copy's role rows toward a frozen reader on these sentences only.
@@ -2391,6 +2424,30 @@ fn exclusive_penalty(weights: &Tensor) -> candle_core::Result<Tensor> {
     }
 }
 
+/// Inner product of the entity, context, and outcome softmax rows.
+/// A shared peak on one byte is the loss. The role vectors are not the term.
+fn content_exclusive(weights: &Tensor) -> candle_core::Result<Tensor> {
+    let roles = [1usize, 3, 4];
+    let mut total: Option<Tensor> = None;
+    let mut pairs = 0.0f64;
+    for left in 0..roles.len() {
+        for right in (left + 1)..roles.len() {
+            let one = weights.narrow(1, roles[left], 1)?.squeeze(1)?;
+            let other = weights.narrow(1, roles[right], 1)?.squeeze(1)?;
+            let overlap = one.mul(&other)?.sum_all()?;
+            total = Some(match total {
+                None => overlap,
+                Some(previous) => (previous + overlap)?,
+            });
+            pairs += 1.0;
+        }
+    }
+    match total {
+        Some(sum) => Ok((sum / pairs)?),
+        None => Tensor::zeros((), weights.dtype(), weights.device()),
+    }
+}
+
 fn pointer_nll(weights: &Tensor, spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
     let (batch, _, seq) = weights.dims3()?;
     let mut total: Option<Tensor> = None;
@@ -3139,6 +3196,19 @@ impl LocalModel {
         Ok(Self { model })
     }
 
+    /// The forms reader plus the grouped byte convolution.
+    pub fn open_gram(path: &Path) -> Result<Self> {
+        let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+        let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.attach_byte_conv(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok(Self { model })
+    }
+
     /// The old fields, except context comes from the presence logit and the byte pointer.
     /// A non-positive logit leaves the context empty. The absent class is not consulted.
     pub fn point_gated(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
@@ -3805,6 +3875,56 @@ pub fn train_span_fresh(dest: &Path, rows: &[SpanRow], steps: u32, seed: u64) ->
     Ok(FreshNote { parameters, rows: rows.len(), steps })
 }
 
+pub struct GramNote {
+    pub parameters: usize,
+    pub rows: usize,
+    pub steps: u32,
+    pub epochs: u32,
+    pub batch: usize,
+}
+
+/// Shuffled epochs. Batch 16. Cosine rate. The byte convolution is on.
+/// The content-role overlap is added at scale 1. The seated file is not read.
+pub fn train_span_gram(dest: &Path, rows: &[SpanRow], epochs: u32, batch: usize, seed: u64) -> Result<GramNote> {
+    if rows.len() < 32 || epochs == 0 || batch < 8 {
+        anyhow::bail!("the gram lesson needs a shuffled epoch");
+    }
+    let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.attach_byte_conv(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    seed_fresh(&model, seed)?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS + 32 * 64 + 130 + 1344 {
+        anyhow::bail!("the gram copy has {parameters} parameters");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let steps = epochs as usize * rows.len().div_ceil(batch);
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut order: Vec<usize> = (0..rows.len()).collect();
+    let mut step = 0usize;
+    for _ in 0..epochs {
+        order.shuffle(&mut rng);
+        for chunk in order.chunks(batch) {
+            let rate = LEARNING_RATE * 0.5 * (1.0 + (std::f64::consts::PI * step as f64 / (steps.max(1) - 1).max(1) as f64).cos());
+            opt.set_learning_rate(rate);
+            let owned: Vec<&SpanRow> = chunk.iter().map(|index| &rows[*index]).collect();
+            let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+            let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
+            let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
+            let loss = model.loss_gram(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+            model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+            step += 1;
+        }
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(GramNote { parameters, rows: rows.len(), steps: step as u32, epochs, batch })
+}
+
 fn seed_fresh(model: &TypedTransformer, seed: u64) -> Result<()> {
     let mut rng = StdRng::seed_from_u64(seed);
     let data = model.varmap.data().lock().expect("varmap");
@@ -3815,7 +3935,13 @@ fn seed_fresh(model: &TypedTransformer, seed: u64) -> Result<()> {
         let head = name.starts_with("presence.") || name.starts_with("polarity.");
         if !head && !name.ends_with(".bias") {
             let fan = dims.last().copied().unwrap_or(64).max(1) as f32;
-            let std = if name == "tok_emb" || name == "pos_emb" || name == "role_q" { 0.02 } else { (2.0 / fan).sqrt() };
+            let std = if name == "tok_emb" || name == "pos_emb" || name == "role_q" {
+                0.02
+            } else if name == "byte.weight" {
+                (2.0f32 / 20.0).sqrt()
+            } else {
+                (2.0 / fan).sqrt()
+            };
             for value in &mut values {
                 *value = unit_normal(&mut rng) * std;
             }

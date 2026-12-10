@@ -119,7 +119,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn lesson() -> Result<Vec<SpanRow>> {
+pub(crate) fn lesson() -> Result<Vec<SpanRow>> {
     let banned = banned_words();
     let entities: Vec<&str> = ENTITIES.iter().copied().filter(|word| !banned.contains(*word)).collect();
     let places: Vec<&str> = PLACES.iter().copied().filter(|word| !banned.contains(*word)).collect();

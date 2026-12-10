@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.187 — 2026-12-10
+
+`gram` trained one fresh reader with a 1,344-parameter byte convolution, 18 shuffled epochs, and a scale-1 overlap on the entity, context, and outcome pointers. 2,192 rows. 2,466 steps. Parameters 73,757. Peak prior presence was 8 of 8. Fronted was 6 of 6. `coypu is pale at zaga` was still `coypu|zaga|is|zaga`. The twenty were 1 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.186 — 2026-12-10
 
 `wide` trained a fresh reader on 2,158 forms from 83 entities and 42 places. The scored words were not in the lesson. Seed 186. 2,000 steps. The training machine is the record. Peak prior presence was 7 of 8. Fronted was 5 of 6. Fresh polarity was 0 of 8. The twenty were 0 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
