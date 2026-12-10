@@ -687,7 +687,7 @@ impl TypedTransformer {
 
     /// The slot loss without the absent-class term, plus a learned presence logit.
     /// The span pointer is not asked to lose to the empty class.
-    fn loss_gate(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+    fn loss_gate(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>], penalty: bool) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
         let hidden = self.backbone(&ids)?;
         let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
@@ -698,7 +698,12 @@ impl TypedTransformer {
         let peaked = (cue.affine(8.0, 0.0)? + not_word.affine(4.0, 0.0)?)?;
         let slot = ((nll + peaked)? + avoid)?;
         let present = presence_bce(self, &hidden, &lengths, spans)?;
-        Ok((slot + present)?)
+        let slot = (slot + present)?;
+        if !penalty {
+            return Ok(slot);
+        }
+        let extra = exclusive_penalty(&weights)?;
+        Ok((slot + extra.affine(0.05, 0.0)?)?)
     }
 
     /// Pulls the copy's role rows toward a frozen reader on these sentences only.
@@ -3494,7 +3499,7 @@ pub fn train_span_brace(source: &Path, dest: &Path, teacher_path: &Path, old: &[
         let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| [marked(&row.sentence, &row.entity), marked(&row.sentence, &row.context), marked(&row.sentence, &row.outcome)]).collect();
         let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![operation_cue(sentence)]).collect();
         let slot = if mode == "gate" {
-            model.loss_gate(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?
+            model.loss_gate(&sentences, &spans, &cues, false).map_err(|error| anyhow::anyhow!("{error}"))?
         } else {
             model.loss_slot(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?
         };
@@ -3512,6 +3517,87 @@ pub fn train_span_brace(source: &Path, dest: &Path, teacher_path: &Path, old: &[
     model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
     let after = std::fs::read(source)?;
     Ok(BraceNote { parameters, steps, yew_steps, source_unchanged: before == after })
+}
+
+pub struct PrimeNote {
+    pub parameters: usize,
+    pub steps: u32,
+    pub warm_steps: u32,
+    pub penalty: bool,
+    pub warm_line: String,
+    pub source_unchanged: bool,
+}
+
+/// The gate lesson. A warm start fits the zero presence head while the backbone is detached.
+/// The penalty is the same exclusivity term the span loss uses. The source file is not written.
+pub fn train_span_prime(source: &Path, dest: &Path, old: &[SpanRow], fresh: &[SpanRow], steps: u32, warm_steps: u32, lr_scale: f64, penalty: bool) -> Result<PrimeNote> {
+    if source == dest || old.is_empty() || fresh.is_empty() || lr_scale <= 0.0 || steps == 0 {
+        anyhow::bail!("the primed lesson needs its own file, old rows, and a new row");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if model.max_seq != OPEN_WINDOW {
+        anyhow::bail!("the span window is not {OPEN_WINDOW}");
+    }
+    let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS + 32 * 64 + 65 {
+        anyhow::bail!("the primed copy has {parameters} parameters");
+    }
+    let warm_rows: Vec<SpanRow> = old.iter().cloned().chain(fresh.iter().cloned()).collect();
+    let mut warm_line = "not warmed.".to_string();
+    if warm_steps > 0 {
+        let head = {
+            let data = model.varmap.data().lock().expect("varmap");
+            vec![
+                data.get("presence.weight").cloned().ok_or_else(|| anyhow::anyhow!("the presence weight is missing"))?,
+                data.get("presence.bias").cloned().ok_or_else(|| anyhow::anyhow!("the presence bias is missing"))?,
+            ]
+        };
+        let mut head_opt = AdamW::new_lr(head, LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+        for _ in 0..warm_steps {
+            let sentences: Vec<&str> = warm_rows.iter().map(|row| row.sentence.as_str()).collect();
+            let spans: Vec<[(usize, usize); 3]> = warm_rows.iter().map(|row| [marked(&row.sentence, &row.entity), marked(&row.sentence, &row.context), marked(&row.sentence, &row.outcome)]).collect();
+            let (ids, lengths) = batch_token_ids(&sentences, model.max_seq).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let hidden = model.backbone(&ids).map_err(|error| anyhow::anyhow!("{error}"))?.detach();
+            let loss = presence_bce(&model, &hidden, &lengths, &spans).map_err(|error| anyhow::anyhow!("{error}"))?;
+            model.backward(&loss, &mut head_opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+        }
+        drop(head_opt);
+        warm_line = prime_line(&model, &warm_rows)?;
+    }
+    let mut opt = model.optimizer(LEARNING_RATE * lr_scale).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut cursor = 0usize;
+    for step in 0..steps {
+        let mut owned = Vec::with_capacity(8);
+        for slot in 0..7 {
+            owned.push(old[(cursor + slot) % old.len()].clone());
+        }
+        cursor += 1;
+        owned.push(fresh[step as usize % fresh.len()].clone());
+        let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| [marked(&row.sentence, &row.entity), marked(&row.sentence, &row.context), marked(&row.sentence, &row.outcome)]).collect();
+        let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![operation_cue(sentence)]).collect();
+        let loss = model.loss_gate(&sentences, &spans, &cues, penalty).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(PrimeNote { parameters, steps, warm_steps, penalty, warm_line, source_unchanged: before == after })
+}
+
+fn prime_line(model: &TypedTransformer, rows: &[SpanRow]) -> Result<String> {
+    let mut parts = Vec::new();
+    for row in rows {
+        let logit = model.presence_of(&row.sentence).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let name = row.sentence.split_whitespace().next().unwrap_or("row");
+        parts.push(format!("{name} {logit:.4}"));
+    }
+    Ok(parts.join(". "))
 }
 
 /// Reads the weight header. It does not load a model.

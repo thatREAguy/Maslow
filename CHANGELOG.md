@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.181 — 2026-12-09
+
+`prime` ran on the published weights. The presence head starts at zero, not at random. Twenty full-rate steps with the backbone detached left `thorn` at -0.3043 while `fern`, `yew`, and `snow` went positive. The old decoder stayed at 7 of 8. The miss stayed `basalt|black|is not|black`. The exclusivity penalty did not move that miss. The new decision reached 7 of 8 and still dropped `thorn`. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.180 — 2026-12-09
 
 `brace` ran on the published weights and again on the training machine. The logs match. The new sentence is in every step and each old sentence is in 52 or 53, not seven times as often. `noon` held. `dusk` did not. Keeping `yew` in all 60 steps left `dusk` as the winning word at 0.1350 against an empty class of 0.4449. Dropping the empty-class term restored `yew|dusk|is|dark` and made `basalt is not black` read `basalt|black|is not|black`. The new presence decision erased `noon`. An anchor toward the seated reader left the mean of the snow sentence on `during`. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
