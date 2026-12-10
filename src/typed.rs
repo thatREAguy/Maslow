@@ -3139,6 +3139,34 @@ pub fn write_span_carry(source: &Path, dest: &Path) -> Result<usize> {
     Ok(parameters)
 }
 
+/// Two blocks. The new position rows copy the last trained row.
+/// The second block's output projections start at zero, so the first block still passes through.
+/// The source file is not written.
+pub fn write_span_deep(source: &Path, dest: &Path) -> Result<usize> {
+    let before = std::fs::read(source)?;
+    let mut model = TypedTransformer::with_long(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut seated = TypedTransformer::with_local(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    seated.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.graft_from(&seated).map_err(|error| anyhow::anyhow!("{error}"))?;
+    drop(seated);
+    model.carry_tail("pos_emb", 32).map_err(|error| anyhow::anyhow!("{error}"))?;
+    for name in ["b2o.weight", "b2o.bias", "b2ffn2.weight", "b2ffn2.bias"] {
+        let value = model.read_tensor(name).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let zeros = Tensor::zeros(value.shape(), value.dtype(), value.device()).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.write_tensor(name, &zeros).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    let parameters = model.parameter_count();
+    if parameters != LONG_PARAMETERS {
+        anyhow::bail!("the two-block copy has {parameters} parameters, not {LONG_PARAMETERS}");
+    }
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    if before != after {
+        anyhow::bail!("the source file changed");
+    }
+    Ok(parameters)
+}
+
 /// Trains a 64-byte one-block copy. The exclusivity penalty is on the role rows.
 /// The source file is not written.
 pub fn train_span_replay(source: &Path, dest: &Path, rows: &[SpanRow], steps: u32) -> Result<SideNote> {
@@ -3212,6 +3240,55 @@ pub fn train_span_pin(source: &Path, dest: &Path, old: &[SpanRow], fresh: &[Span
             let joined = Tensor::cat(&[&head, &tail], 0).map_err(|error| anyhow::anyhow!("{error}"))?;
             model.write_tensor("pos_emb", &joined).map_err(|error| anyhow::anyhow!("{error}"))?;
         }
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let after = std::fs::read(source)?;
+    Ok(SideNote { parameters, steps, window: OPEN_WINDOW, source_unchanged: before == after })
+}
+
+/// The pinned batch. `penalty` turns the exclusivity term back on. `deep` keeps the second block.
+/// The source file is not written.
+pub fn train_span_settle(source: &Path, dest: &Path, old: &[SpanRow], fresh: &[SpanRow], steps: u32, lr_scale: f64, penalty: bool, deep: bool) -> Result<SideNote> {
+    if source == dest || old.is_empty() || fresh.is_empty() || lr_scale <= 0.0 || steps == 0 {
+        anyhow::bail!("the settled lesson needs its own file, old rows, and a new row");
+    }
+    let before = std::fs::read(source)?;
+    let mut model = if deep {
+        TypedTransformer::with_long(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?
+    } else {
+        TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?
+    };
+    model.load_weights(source).map_err(|error| anyhow::anyhow!("{error}"))?;
+    if model.max_seq != OPEN_WINDOW {
+        anyhow::bail!("the span window is not {OPEN_WINDOW}");
+    }
+    if deep != model.second.is_some() {
+        anyhow::bail!("the block count does not match the file");
+    }
+    let parameters = model.parameter_count();
+    let expect = if deep { LONG_PARAMETERS } else { ROLE_PARAMS + 32 * 64 };
+    if parameters != expect {
+        anyhow::bail!("the copy has {parameters} parameters, not {expect}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE * lr_scale).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut cursor = 0usize;
+    for step in 0..steps {
+        let mut owned = Vec::with_capacity(8);
+        for slot in 0..7 {
+            owned.push(old[(cursor + slot) % old.len()].clone());
+        }
+        cursor += 1;
+        owned.push(fresh[step as usize % fresh.len()].clone());
+        let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| [marked(&row.sentence, &row.entity), marked(&row.sentence, &row.context), marked(&row.sentence, &row.outcome)]).collect();
+        let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![operation_cue(sentence)]).collect();
+        let loss = if penalty {
+            model.loss_span(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?
+        } else {
+            model.loss_slot(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?
+        };
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     drop(opt);
     model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;

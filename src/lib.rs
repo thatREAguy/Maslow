@@ -82,6 +82,7 @@ pub mod trim;
 pub mod alias;
 pub mod lift;
 pub mod pin;
+pub mod settle;
 pub mod place;
 pub mod arms;
 pub mod edge;
