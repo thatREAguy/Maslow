@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.181 — 2026-12-09
 
-`prime` ran on the published weights. The presence head starts at zero, not at random. Twenty full-rate steps with the backbone detached left `thorn` at -0.3043 while `fern`, `yew`, and `snow` went positive. The old decoder stayed at 7 of 8. The miss stayed `basalt|black|is not|black`. The exclusivity penalty did not move that miss. The new decision reached 7 of 8 and still dropped `thorn`. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
+`prime` ran on the published weights and again on the training machine. The logs match. The presence head starts at zero, not at random. Twenty full-rate steps with the backbone detached left `thorn` at -0.3043 while `fern`, `yew`, and `snow` went positive. The old decoder stayed at 7 of 8. The miss stayed `basalt|black|is not|black`. The exclusivity penalty did not move that miss. The new decision reached 7 of 8 and still dropped `thorn`. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.180 — 2026-12-09
 
