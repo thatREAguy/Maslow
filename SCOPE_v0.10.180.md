@@ -1,6 +1,6 @@
 # Maslow v0.10.180 — Brace
 
-**Status:** ran on the published weights. The seated file was not rewritten. The locked checkpoint was not overwritten. No copy was installed. The documents are fixtures. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the published weights, then on the training machine. The two logs match. The seated file was not rewritten. The locked checkpoint was not overwritten. No copy was installed. The documents are fixtures. This is not a 99.4% result. This is not autonomous learning.
 
 The batch is not 7 to 1. The new sentence is in all 60 steps. Each old sentence is in 52 or 53. Five of the eight have an empty context. Three have a place: `noon`, `dusk`, `noon`. `noon` held on every `settle` arm. `dusk` did not. A short place after `at` is not the split.
 
