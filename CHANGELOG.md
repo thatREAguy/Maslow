@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.195 — 2026-12-11
+
+`second` is locked and not yet run. Two blocks, width 64, 124,317 parameters. The lesson is the `keep` lesson. Role 3's context span is added again. The plain read stays. A repeated content word is refused only on the apart read. The seated file stays one block. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.194 — 2026-12-11
 
 `keep` ran on the training machine. That log is the record. Makes, covers, and while were 259 each. The bare prenominal was not added. Rows 3,515. 4,482 steps. Parameters 74,589. Fresh decoder was 2 of 8. `sike` is exact. `rinn` is `numbat|numbat|is|gray`. Fronted was 3 of 6. The context there is `during`. The twenty were 2 of 20. The hits are `the day sky is not gray` and `grass is not blue during the day`. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.

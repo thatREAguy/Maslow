@@ -95,6 +95,8 @@ const TYPED_PARAMS: usize = 69_915;
 const ROLE_PARAMS: usize = TYPED_PARAMS + 5 * 64;
 /// The second block, at the same width. The locked reader stays one block.
 pub const DEEP_PARAMETERS: usize = ROLE_PARAMS + 49_728;
+/// The one-block span copy is 74,589. The second block is the deep increment.
+pub const SPAN_SECOND_PARAMETERS: usize = 74_589 + 49_728;
 /// Hinge on pointer mass. No parameter is added.
 pub const SWAP_MARGIN: f64 = 0.2;
 pub const SWAP_MARGIN_WEIGHT: f64 = 0.5;
@@ -295,6 +297,27 @@ impl TypedTransformer {
         let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, device);
         model.role_q = Some(vb.get_with_hints((5, 64), "role_q", Init::Const(0.0))?);
         model.local_store = true;
+        Ok(model)
+    }
+
+    /// The span copy plus a second block at the same width. The seated file stays one block.
+    fn with_span_second(device: &Device) -> candle_core::Result<Self> {
+        let mut model = Self::with_span(device)?;
+        let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, device);
+        let width = 64usize;
+        let inner = 256usize;
+        let norm_weight = Tensor::ones(width, DType::F32, device)?;
+        let norm_bias = Tensor::zeros(width, DType::F32, device)?;
+        model.second = Some(Mix {
+            attn_q: linear(width, width, vb.pp("b2q"))?,
+            attn_k: linear(width, width, vb.pp("b2k"))?,
+            attn_v: linear(width, width, vb.pp("b2v"))?,
+            attn_out: linear(width, width, vb.pp("b2o"))?,
+            ffn1: linear(width, inner, vb.pp("b2ffn1"))?,
+            ffn2: linear(inner, width, vb.pp("b2ffn2"))?,
+            norm1: LayerNorm::new(norm_weight.clone(), norm_bias.clone(), 1e-5),
+            norm2: LayerNorm::new(norm_weight, norm_bias, 1e-5),
+        });
         Ok(model)
     }
 
@@ -846,6 +869,27 @@ impl TypedTransformer {
         let scaled = overlap.affine(4.0, 0.0)?;
         let margin = presence_margin(self, &hidden, &lengths, spans)?;
         Ok((((((slot + scaled)? + verb)? + choice)? + margin)? + subject)?)
+    }
+
+    /// The noun loss, plus the context span on role 3.
+    /// Role 3 is already inside the forms pointer loss. This is that term again.
+    fn loss_second(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let slot = self.loss_forms(sentences, spans, cues)?;
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let overlap = content_overlap(&weights, &[1, 2, 3, 4])?;
+        let verbs: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![predicate_span(sentence)]).collect();
+        let verb = pointer_role(&weights, 2, &verbs)?;
+        let subjects: Vec<Vec<(usize, usize)>> = spans.iter().map(|span| vec![span[0]]).collect();
+        let subject = pointer_role(&weights, 1, &subjects)?;
+        let places: Vec<Vec<(usize, usize)>> = spans.iter().map(|span| vec![span[1]]).collect();
+        let place = pointer_role(&weights, 3, &places)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let choice = context_choice_nll(&hidden, role_q, &lengths, spans)?;
+        let scaled = overlap.affine(4.0, 0.0)?;
+        let margin = presence_margin(self, &hidden, &lengths, spans)?;
+        Ok(((((((slot + scaled)? + verb)? + choice)? + margin)? + subject)? + place)?)
     }
 
     /// Pulls the copy's role rows toward a frozen reader on these sentences only.
@@ -3395,6 +3439,29 @@ impl LocalModel {
         Ok(Self { model })
     }
 
+    /// Two blocks, the byte stack, and the same heads. The seated file is not this reader.
+    pub fn open_second(path: &Path) -> Result<Self> {
+        let mut model = TypedTransformer::with_span_second(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+        let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.attach_byte_stack(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok(Self { model })
+    }
+
+    /// A repeated content word is refused. This is a programmed rule. The plain read stays.
+    pub fn point_split_apart(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
+        self.model.point_split_apart(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    /// A repeated content word is refused. Presence still blanks at 0.
+    pub fn point_gated_apart(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
+        self.model.point_gated_apart(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
     /// The old fields, except context comes from the presence logit and the byte pointer.
     /// A non-positive logit leaves the context empty. The absent class is not consulted.
     pub fn point_gated(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
@@ -4359,6 +4426,57 @@ pub fn train_span_noun(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], ep
     Ok(GramNote { parameters, rows: diverse.len() + anchors.len(), steps: step as u32, epochs, batch: 16 })
 }
 
+/// The keep lesson on two blocks. The seated file is not read.
+pub fn train_span_second(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], epochs: u32, seed: u64) -> Result<GramNote> {
+    if diverse.len() < 32 || anchors.len() < 2 || epochs == 0 {
+        anyhow::bail!("the second lesson needs anchors in the batch");
+    }
+    let mut model = TypedTransformer::with_span_second(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.attach_byte_stack(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    seed_fresh(&model, seed)?;
+    let parameters = model.parameter_count();
+    if parameters != SPAN_SECOND_PARAMETERS {
+        anyhow::bail!("the second copy has {parameters} parameters, not {SPAN_SECOND_PARAMETERS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let steps = epochs as usize * diverse.len().div_ceil(14);
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut order: Vec<usize> = (0..diverse.len()).collect();
+    let mut step = 0usize;
+    let mut anchor_cursor = 0usize;
+    for _ in 0..epochs {
+        order.shuffle(&mut rng);
+        let mut cursor = 0usize;
+        while cursor < order.len() {
+            let rate = LEARNING_RATE * 0.5 * (1.0 + (std::f64::consts::PI * step as f64 / (steps.max(1) - 1).max(1) as f64).cos());
+            opt.set_learning_rate(rate);
+            let mut owned: Vec<&SpanRow> = Vec::with_capacity(16);
+            for _ in 0..2 {
+                owned.push(&anchors[anchor_cursor % anchors.len()]);
+                anchor_cursor += 1;
+            }
+            for _ in 0..14 {
+                owned.push(&diverse[order[cursor % order.len()]]);
+                cursor += 1;
+            }
+            let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+            let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
+            let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
+            let loss = model.loss_second(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+            model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+            step += 1;
+        }
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(GramNote { parameters, rows: diverse.len() + anchors.len(), steps: step as u32, epochs, batch: 16 })
+}
+
 fn seed_fresh(model: &TypedTransformer, seed: u64) -> Result<()> {
     let mut rng = StdRng::seed_from_u64(seed);
     let data = model.varmap.data().lock().expect("varmap");
@@ -4642,6 +4760,61 @@ impl TypedTransformer {
             let operation = word(0);
             let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
             FieldPoint { entity: word(1), context, relation, outcome: word(4), operation }
+        };
+        Ok((pack(false), pack(true)))
+    }
+
+    /// Entity stays. Context and outcome yield when they repeat a content word already taken.
+    /// The decoder context still yields to the absent class first. Presence still blanks at 0.
+    fn point_split_apart(&self, sentence: &str) -> candle_core::Result<(FieldPoint, FieldPoint)> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1.squeeze(0)?.to_vec2::<f32>()?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let (context_rows, absent_rows) = context_probs(&hidden, role_q, &lengths)?;
+        let context_bytes = context_rows.first().cloned().unwrap_or_default();
+        let absent = absent_rows.first().copied().unwrap_or(0.0);
+        let len = lengths[0];
+        let pack = |average: bool| {
+            let entity = ranked_spans(sentence, weights.get(1).map(Vec::as_slice).unwrap_or(&[]), len, average);
+            let context_rank = ranked_spans(sentence, &context_bytes, len, average);
+            let chosen = pick_context(sentence, &context_bytes, absent, len, average);
+            let context = if chosen.is_empty() {
+                String::new()
+            } else if chosen == entity.winner {
+                if context_rank.runner != entity.winner && beats_absent(&context_rank.runner, context_rank.runner_score, absent, average) {
+                    context_rank.runner.clone()
+                } else {
+                    String::new()
+                }
+            } else {
+                chosen
+            };
+            let outcome = yield_word(&ranked_spans(sentence, weights.get(4).map(Vec::as_slice).unwrap_or(&[]), len, average), &[&entity.winner, &context]);
+            let operation = top_word_scored(sentence, weights.get(0).map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
+            FieldPoint { entity: entity.winner, context, relation, outcome, operation }
+        };
+        Ok((pack(false), pack(true)))
+    }
+
+    fn point_gated_apart(&self, sentence: &str) -> candle_core::Result<(FieldPoint, FieldPoint)> {
+        let (ids, lengths) = batch_token_ids(&[sentence], self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1.squeeze(0)?.to_vec2::<f32>()?;
+        let present = presence_logit_of(self, &hidden, &lengths)?;
+        let len = lengths[0];
+        let pack = |average: bool| {
+            let entity = ranked_spans(sentence, weights.get(1).map(Vec::as_slice).unwrap_or(&[]), len, average);
+            let context = if present > 0.0 {
+                yield_word(&ranked_spans(sentence, weights.get(3).map(Vec::as_slice).unwrap_or(&[]), len, average), &[&entity.winner])
+            } else {
+                String::new()
+            };
+            let outcome = yield_word(&ranked_spans(sentence, weights.get(4).map(Vec::as_slice).unwrap_or(&[]), len, average), &[&entity.winner, &context]);
+            let operation = top_word_scored(sentence, weights.first().map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
+            FieldPoint { entity: entity.winner, context, relation, outcome, operation }
         };
         Ok((pack(false), pack(true)))
     }
@@ -5840,6 +6013,25 @@ fn top_word_scored(sentence: &str, weights: &[f32], len: usize, average: bool) -
     } else {
         best
     }
+}
+
+fn beats_absent(word: &str, score: f32, absent: f32, average: bool) -> bool {
+    if word.is_empty() {
+        return false;
+    }
+    let comparable = if average { score } else { score / word.len() as f32 };
+    absent <= comparable
+}
+
+fn yield_word(rank: &SpanScore, blocked: &[&str]) -> String {
+    let taken = |word: &str| !word.is_empty() && blocked.iter().any(|item| *item == word);
+    if !taken(&rank.winner) {
+        return rank.winner.clone();
+    }
+    if !taken(&rank.runner) {
+        return rank.runner.clone();
+    }
+    String::new()
 }
 
 fn ranked_spans(sentence: &str, weights: &[f32], len: usize, average: bool) -> SpanScore {
@@ -9648,4 +9840,16 @@ fn a_short_run_keeps_the_protocol_and_the_language_file() {
     assert!(!dir.join("maslow_compiler_A.safetensors").exists());
     assert!(!dir.join("maslow_compiler_structures.json").exists());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn span_second_parameters() {
+    let mut model = TypedTransformer::with_span_second(&candle_core::Device::Cpu).expect("span");
+    let vb = candle_nn::VarBuilder::from_varmap(&model.varmap, candle_core::DType::F32, &candle_core::Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", candle_nn::Init::Const(0.0)).expect("presence");
+    let _ = vb.get_with_hints(1, "presence.bias", candle_nn::Init::Const(0.0)).expect("presence bias");
+    let _ = vb.get_with_hints((64, 1), "polarity.weight", candle_nn::Init::Const(0.0)).expect("polarity");
+    let _ = vb.get_with_hints(1, "polarity.bias", candle_nn::Init::Const(0.0)).expect("polarity bias");
+    model.attach_byte_stack(&candle_core::Device::Cpu).expect("bytes");
+    assert_eq!(model.parameter_count(), SPAN_SECOND_PARAMETERS);
 }

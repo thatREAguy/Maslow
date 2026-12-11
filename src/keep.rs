@@ -158,7 +158,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn push_orders(rows: &mut Vec<SpanRow>) -> Result<(usize, usize, usize)> {
+pub(crate) fn push_orders(rows: &mut Vec<SpanRow>) -> Result<(usize, usize, usize)> {
     let eval: BTreeSet<&str> = PRIOR.iter().map(|row| row.sentence).chain(RESERVED.iter().map(|row| row.sentence)).chain(FRESH.iter().map(|row| row.sentence)).chain(FRONTED.iter().map(|row| row.0)).chain(TWENTY.iter().map(|row| row.0)).collect();
     let source: Vec<SpanRow> = rows.iter().filter(|row| !row.context.is_empty()).cloned().collect();
     let mut seen = BTreeSet::new();
@@ -192,11 +192,11 @@ fn push_orders(rows: &mut Vec<SpanRow>) -> Result<(usize, usize, usize)> {
     Ok((makes, covers, while_rows))
 }
 
-fn bare_prenominal(row: &SpanRow) -> bool {
+pub(crate) fn bare_prenominal(row: &SpanRow) -> bool {
     !row.context.is_empty() && (row.sentence == format!("{} {} is {}", row.context, row.entity, row.outcome) || row.sentence == format!("{} {} is not {}", row.context, row.entity, row.outcome))
 }
 
-fn looks_prenominal(row: &SpanRow) -> bool {
+pub(crate) fn looks_prenominal(row: &SpanRow) -> bool {
     !row.context.is_empty()
         && (row.sentence == format!("{} {} looks {}", row.context, row.entity, row.outcome)
             || row.sentence == format!("the {} {} looks {}", row.context, row.entity, row.outcome)
