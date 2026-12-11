@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.198 — 2026-12-11
 
-`sign` is locked and not yet run. A decoder `is not` is not demoted. That gate is a programmed rule. The entity-outcome pair is added again, undivided, at scale 4. It was already in the six-pair average. The article rows are `an <place> <entity> looks <color>` and the same with `the`. `overcast` stays out. Parameters stay 124,381. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`sign` ran on the training machine. That log is the record. Rows 4,033. 5,148 steps. Prior was 8 of 8. Fresh was 3 of 8. `sike` is `tenrec|tenrec|is|pale`. `kame` is `cuscus|at|is not|green`. Reserved was 4 of 8, mean 5. The twenty were 1 of 20. Polarity was 5 of 20. `an overcast sky looks gray` is `sky|overcast||gray`. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.197 — 2026-12-11
 
