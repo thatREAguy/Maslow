@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.187 — 2026-12-10
 
-`gram` trained one fresh reader with a 1,344-parameter byte convolution, 18 shuffled epochs, and a scale-1 overlap on the entity, context, and outcome pointers. 2,192 rows. 2,466 steps. Parameters 73,757. Peak prior presence was 8 of 8. Fronted was 6 of 6. `coypu is pale at zaga` was still `coypu|zaga|is|zaga`. The twenty were 1 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
+`gram` trained one fresh reader with a 1,344-parameter byte convolution, 18 shuffled epochs, and a scale-1 overlap on the entity, context, and outcome pointers. 2,192 rows. 2,466 steps. Parameters 73,757. The training machine is the record. Probe polarity was 16 of 16. Peak prior presence was 8 of 8. Fronted was 6 of 6 on every reading. Fresh decoder was 0 of 8. `coypu is pale at zaga` dropped the place. The twenty were 1 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.186 — 2026-12-10
 
