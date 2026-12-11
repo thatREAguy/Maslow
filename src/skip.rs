@@ -98,9 +98,14 @@ pub fn read(dir: &Path) -> Result<()> {
     println!("epochs 18. batch 16. cosine true.");
     println!("sha256 {}", sha256_hex(&seated_bytes));
     println!("locked sha256 {}", sha256_hex(&locked_bytes));
-    let (mut diverse, anchors) = parts()?;
+    let (mut diverse, mut anchors) = parts()?;
+    let dropped = drop_daylight(&mut diverse) + drop_daylight(&mut anchors);
+    println!("daylight rows dropped {dropped}.");
+    if diverse.iter().chain(anchors.iter()).any(names_daylight) {
+        bail!("daylight entered the lesson");
+    }
     let (during_the, in_rows) = push_article(&mut diverse)?;
-    if diverse.iter().chain(anchors.iter()).any(|row| row.sentence == SNOW || row.sentence.contains("daylight") || row.context == "day" || row.context == "daylight") {
+    if diverse.iter().chain(anchors.iter()).any(names_daylight) || diverse.iter().chain(anchors.iter()).any(|row| row.sentence == SNOW) {
         bail!("daylight entered the lesson");
     }
     let eight = diverse.iter().any(|row| row.context.len() == 8 && row.sentence.starts_with(&format!("during {} the ", row.context)));
@@ -151,18 +156,22 @@ fn push_article(rows: &mut Vec<SpanRow>) -> Result<(usize, usize)> {
     let mut entities: Vec<String> = rows.iter().map(|row| row.entity.clone()).collect();
     entities.sort();
     entities.dedup();
-    let mut places: Vec<String> = rows.iter().map(|row| row.context.clone()).filter(|place| !place.is_empty()).collect();
+    let mut places: Vec<String> = rows.iter().map(|row| row.context.clone()).filter(|place| !place.is_empty() && place != "daylight").collect();
     places.sort();
     places.dedup();
+    if places.iter().any(|place| place == "daylight") { bail!("daylight entered the places") }
     if places.iter().all(|place| place.len() != 3) || places.iter().all(|place| place.len() != 8) {
         bail!("the open places do not span 3 and 8");
+    }
+    if !places.iter().any(|place| (6..=9).contains(&place.len())) {
+        bail!("the long places were dropped");
     }
     let before = rows.len();
     let mut during_the = 0usize;
     let mut in_rows = 0usize;
     for (index, entity) in entities.iter().enumerate() {
         let place = &places[index % places.len()];
-        if place == entity { continue; }
+        if place == entity || place == "daylight" || !(3..=9).contains(&place.len()) { continue; }
         let color = COLORS[index % COLORS.len()];
         let other = COLORS[(index + 3) % COLORS.len()];
         let verb = VERBS[index % VERBS.len()];
@@ -174,11 +183,25 @@ fn push_article(rows: &mut Vec<SpanRow>) -> Result<(usize, usize)> {
         in_rows += push(rows, &format!("in {place} the {entity} is {color}"), entity, place, color);
         in_rows += push(rows, &format!("in the {place} the {entity} is {color}"), entity, place, color);
     }
-    if rows[before..].iter().any(|row| eval.contains(row.sentence.as_str()) || row.sentence.len() > 64) {
+    if rows[before..].iter().any(|row| eval.contains(row.sentence.as_str()) || row.sentence.len() > 64 || names_daylight(row)) {
         bail!("an article row is an eval sentence or past the window");
     }
     if during_the == 0 || in_rows == 0 { bail!("the article frames were not added") }
     Ok((during_the, in_rows))
+}
+
+fn names_daylight(row: &SpanRow) -> bool {
+    names_daylight_word(&row.entity) || names_daylight_word(&row.context) || names_daylight_word(&row.outcome) || row.sentence.split_whitespace().any(|word| word == "daylight")
+}
+
+fn names_daylight_word(word: &str) -> bool {
+    word == "daylight"
+}
+
+fn drop_daylight(rows: &mut Vec<SpanRow>) -> usize {
+    let before = rows.len();
+    rows.retain(|row| !names_daylight(row));
+    before - rows.len()
 }
 
 fn push(rows: &mut Vec<SpanRow>, sentence: &str, entity: &str, context: &str, outcome: &str) -> usize {

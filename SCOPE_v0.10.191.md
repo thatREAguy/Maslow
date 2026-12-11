@@ -6,7 +6,7 @@ On `part`, the decoder read `tenrec is pale at sike` and `cuscus is not green at
 
 `during venn the oboe is dark` was exact, and `venn` is not a lesson place. Fronted `during <place> the <entity>` already uses places of length 3, 4, and 6 through 9, including length 8. `daylight` is 8 characters and is not added. The twenty gold for `during daylight the sky is blue` is `sky|day|is|blue`, not `sky|daylight|is|blue`. `part` read `the|daylight|is|blue`. `stay` had already read `sky|daylight|is|blue`.
 
-The missing frame is the article. The lesson has `during <place>` and not `during the <place>`. `grass looks green during the day` was `grass|during||green`. `the sun looks yellow during the day` was `sun|the||yellow`. `snow looks white during the day` did land on `day`. This copy adds `during the <place>`, `in <place>`, and `in the <place>`. The context span is the place, not `the` and not `during`. `day`, `daylight`, and the twenty stay out.
+The forms extras still name `daylight` inside the 34 anchors. `skip` drops those rows before training. `daylight` is not a long place. The places of length 6 through 9 stay, including `bracken` and the length-8 names, in `during <place> the <entity> is <color>` and in `during the <place>`.
 
 Same 74,589 parameters. Overlap scale stays 4. Role 0 stays out. Same 2-and-14 batch. 18 epochs. Seed 191.
 

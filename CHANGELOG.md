@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.191 — 2026-12-11
 
-`skip` is locked and not yet run. The presence gate stays. It kept `cay` when the decoder blanked it. A margin trains a marked place above +0.5 and an empty context below -0.5. Fronted places of length 8 are already in the lesson. `daylight` is not added. The new frames are `during the <place>` and `in <place>`. The context span is the place. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`skip` is locked and not yet run. The presence gate stays. It kept `cay` when the decoder blanked it. A margin trains a marked place above +0.5 and an empty context below -0.5. The forms extras that name `daylight` are dropped from the anchors. Fronted places of length 6 through 9 stay. `daylight` is not added. The new frames are `during the <place>` and `in <place>`. The context span is the place. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.190 — 2026-12-11
 
