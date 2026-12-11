@@ -829,6 +829,25 @@ impl TypedTransformer {
         Ok(((((slot + scaled)? + verb)? + choice)? + margin)?)
     }
 
+    /// The skip loss, plus the subject span on role 1.
+    /// Role 1 is already inside the forms pointer loss. This is that term again.
+    fn loss_noun(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let slot = self.loss_forms(sentences, spans, cues)?;
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let overlap = content_overlap(&weights, &[1, 2, 3, 4])?;
+        let verbs: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![predicate_span(sentence)]).collect();
+        let verb = pointer_role(&weights, 2, &verbs)?;
+        let subjects: Vec<Vec<(usize, usize)>> = spans.iter().map(|span| vec![span[0]]).collect();
+        let subject = pointer_role(&weights, 1, &subjects)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let choice = context_choice_nll(&hidden, role_q, &lengths, spans)?;
+        let scaled = overlap.affine(4.0, 0.0)?;
+        let margin = presence_margin(self, &hidden, &lengths, spans)?;
+        Ok((((((slot + scaled)? + verb)? + choice)? + margin)? + subject)?)
+    }
+
     /// Pulls the copy's role rows toward a frozen reader on these sentences only.
     fn loss_anchor(&self, teacher: &Self, sentences: &[&str]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
@@ -4280,6 +4299,57 @@ pub fn train_span_skip(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], ep
             let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
             let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
             let loss = model.loss_skip(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+            model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+            step += 1;
+        }
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(GramNote { parameters, rows: diverse.len() + anchors.len(), steps: step as u32, epochs, batch: 16 })
+}
+
+/// The skip schedule, plus the subject span on role 1. The seated file is not read.
+pub fn train_span_noun(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], epochs: u32, seed: u64) -> Result<GramNote> {
+    if diverse.len() < 32 || anchors.len() < 2 || epochs == 0 {
+        anyhow::bail!("the noun lesson needs anchors in the batch");
+    }
+    let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.attach_byte_stack(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    seed_fresh(&model, seed)?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS + 32 * 64 + 130 + 1344 + 832 {
+        anyhow::bail!("the noun copy has {parameters} parameters");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let steps = epochs as usize * diverse.len().div_ceil(14);
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut order: Vec<usize> = (0..diverse.len()).collect();
+    let mut step = 0usize;
+    let mut anchor_cursor = 0usize;
+    for _ in 0..epochs {
+        order.shuffle(&mut rng);
+        let mut cursor = 0usize;
+        while cursor < order.len() {
+            let rate = LEARNING_RATE * 0.5 * (1.0 + (std::f64::consts::PI * step as f64 / (steps.max(1) - 1).max(1) as f64).cos());
+            opt.set_learning_rate(rate);
+            let mut owned: Vec<&SpanRow> = Vec::with_capacity(16);
+            for _ in 0..2 {
+                owned.push(&anchors[anchor_cursor % anchors.len()]);
+                anchor_cursor += 1;
+            }
+            for _ in 0..14 {
+                owned.push(&diverse[order[cursor % order.len()]]);
+                cursor += 1;
+            }
+            let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+            let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
+            let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
+            let loss = model.loss_noun(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
             model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
             step += 1;
         }

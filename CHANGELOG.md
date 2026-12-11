@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.192 — 2026-12-11
+
+`noun` is locked and not yet run. `sky`, `grass`, `snow`, `coal`, and `sun` enter the entity pool. The route colors are not the lesson. `daylight` stays out. Role 1 already had a subject span in the forms loss. This copy adds that term again, beside the copula term. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.191 — 2026-12-11
 
 `skip` ran on the training machine. That log is the record. Four `daylight` paraphrases were dropped. Anchors 30. Rows 3,184. 4,068 steps. Parameters 74,589. Probes were 16 of 16. Fresh decoder was 0 of 8. `sike`, `rinn`, and `kame` sit on `is`. `zaga` and `cay` are exact. `jebel` is empty on the decoder. Fronted polarity was 6 of 6. The twenty were 1 of 20. The hit is `grass is not blue during the day`. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
