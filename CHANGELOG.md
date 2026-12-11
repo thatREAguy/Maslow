@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.195 — 2026-12-11
 
-`second` is locked and not yet run. Two blocks, width 64, 124,317 parameters. The lesson is the `keep` lesson. Role 3's context span is added again. The plain read stays. A repeated content word is refused only on the apart read. The seated file stays one block. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`second` ran on the training machine. That log is the record. Two blocks. 124,317 parameters. 4,482 steps. The plain eight were 8 of 8. Plain fronted was 6 of 6. Plain fresh decoder was 3 of 8. `rinn` and `kame` are exact. `sike` is `tenrec|tenrec|is|pale`. Plain twenty were 1 of 20. Polarity was 7 of 20, mean 8. The apart 8 of 8 on prior and reserved is a programmed rule. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.194 — 2026-12-11
 
