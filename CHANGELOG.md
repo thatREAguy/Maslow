@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.188 — 2026-12-11
 
-`crisp` is locked and not yet run. The gram overlap did not include relation, so context could peak on `is` and presence then dropped the place. This copy puts relation in that overlap, adds 6-to-9-letter places on both `at` and `during`, and runs a kernel-3 residual before kernel 5. The wide copula `at` rows were already in the lesson. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`crisp` ran on the training machine. Relation joined the byte-softmax overlap. Long places used both `at` and `during`. A kernel-3 residual ran before kernel 5. 2,607 rows. 2,934 steps. Parameters 74,589. `coypu is pale at zaga`, `okapi is gray at puna`, and `quoll is not blue at jebel` are exact. Gram had dropped those places. `sike`, `carr`, and `kame` are still dropped. The twenty were 1 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.187 — 2026-12-10
 
