@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.191 — 2026-12-11
+
+`skip` is locked and not yet run. The presence gate stays. It kept `cay` when the decoder blanked it. A margin trains a marked place above +0.5 and an empty context below -0.5. Fronted places of length 8 are already in the lesson. `daylight` is not added. The new frames are `during the <place>` and `in <place>`. The context span is the place. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.190 — 2026-12-11
 
 `part` ran on the training machine. That log is the record. Overlap scale 4 on roles 1, 2, 3, and 4. Role 0 stayed out. Empty context trained the absent logit. 2,607 rows. 3,312 steps. Parameters 74,589. Pale was already a lesson color, 282 rows, and was not added. Fresh decoder was 8 of 8. `sike` and `kame` are exact on the decoder and empty on presence. `rinn`, `carr`, `puna`, `jebel`, and `kavir` are exact on every reading. `zaga` dropped to `coypu||is|zaga`. The twenty were 1 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.

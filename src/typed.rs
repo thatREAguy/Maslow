@@ -811,6 +811,24 @@ impl TypedTransformer {
         Ok((((slot + scaled)? + verb)? + choice)?)
     }
 
+    /// The part loss, plus a margin on the presence logit.
+    /// A marked place must clear +0.5. An empty context must fall below -0.5.
+    /// The gate still blanks at 0. The decoder context is not copied over it.
+    fn loss_skip(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let slot = self.loss_forms(sentences, spans, cues)?;
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let overlap = content_overlap(&weights, &[1, 2, 3, 4])?;
+        let verbs: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![predicate_span(sentence)]).collect();
+        let verb = pointer_role(&weights, 2, &verbs)?;
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let choice = context_choice_nll(&hidden, role_q, &lengths, spans)?;
+        let scaled = overlap.affine(4.0, 0.0)?;
+        let margin = presence_margin(self, &hidden, &lengths, spans)?;
+        Ok(((((slot + scaled)? + verb)? + choice)? + margin)?)
+    }
+
     /// Pulls the copy's role rows toward a frozen reader on these sentences only.
     fn loss_anchor(&self, teacher: &Self, sentences: &[&str]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
@@ -2590,6 +2608,42 @@ fn presence_bce(model: &TypedTransformer, hidden: &Tensor, lengths: &[usize], sp
     Ok((bce.sum_all()? / batch as f64)?)
 }
 
+/// A marked context must clear +0.5. An empty context must fall below -0.5.
+/// Inference still blanks at 0.
+fn presence_margin(model: &TypedTransformer, hidden: &Tensor, lengths: &[usize], spans: &[[(usize, usize); 3]]) -> candle_core::Result<Tensor> {
+    let (batch, seq, _) = hidden.dims3()?;
+    let mut mask = vec![0.0f32; batch * seq];
+    let mut counts = vec![0.0f32; batch];
+    let mut present = vec![0.0f32; batch];
+    for (row, len) in lengths.iter().enumerate() {
+        counts[row] = *len as f32;
+        for col in 0..*len {
+            mask[row * seq + col] = 1.0;
+        }
+        let (start, end) = spans.get(row).copied().unwrap_or([(0, 0); 3])[1];
+        if end > start {
+            present[row] = 1.0;
+        }
+    }
+    let device = hidden.device();
+    let mask = Tensor::from_vec(mask, (batch, seq, 1), device)?;
+    let count = Tensor::from_vec(counts, (batch, 1), device)?;
+    let pooled = hidden.broadcast_mul(&mask)?.sum(1)?.broadcast_div(&count)?;
+    let (weight, bias) = {
+        let data = model.varmap.data().lock().expect("varmap");
+        let weight = data.get("presence.weight").ok_or_else(|| candle_core::Error::Msg("the presence weight is missing".into()))?.as_tensor().clone();
+        let bias = data.get("presence.bias").ok_or_else(|| candle_core::Error::Msg("the presence bias is missing".into()))?.as_tensor().clone();
+        (weight, bias)
+    };
+    let logit = pooled.matmul(&weight)?.broadcast_add(&bias)?;
+    let present = Tensor::from_vec(present, (batch, 1), device)?;
+    let empty = present.affine(-1.0, 1.0)?;
+    let above = logit.affine(-1.0, 0.5)?.relu()?;
+    let below = logit.affine(1.0, 0.5)?.relu()?;
+    let hinge = (above.broadcast_mul(&present)? + below.broadcast_mul(&empty)?)?;
+    Ok((hinge.sum_all()? / batch as f64)?)
+}
+
 fn presence_logit_of(model: &TypedTransformer, hidden: &Tensor, lengths: &[usize]) -> candle_core::Result<f32> {
     let (batch, seq, _) = hidden.dims3()?;
     let mut mask = vec![0.0f32; batch * seq];
@@ -4175,6 +4229,57 @@ pub fn train_span_part(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], ep
             let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
             let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
             let loss = model.loss_part(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+            model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+            step += 1;
+        }
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(GramNote { parameters, rows: diverse.len() + anchors.len(), steps: step as u32, epochs, batch: 16 })
+}
+
+/// The part schedule, plus the presence margin. The seated file is not read.
+pub fn train_span_skip(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], epochs: u32, seed: u64) -> Result<GramNote> {
+    if diverse.len() < 32 || anchors.len() < 2 || epochs == 0 {
+        anyhow::bail!("the skip lesson needs anchors in the batch");
+    }
+    let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.attach_byte_stack(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    seed_fresh(&model, seed)?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS + 32 * 64 + 130 + 1344 + 832 {
+        anyhow::bail!("the skip copy has {parameters} parameters");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let steps = epochs as usize * diverse.len().div_ceil(14);
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut order: Vec<usize> = (0..diverse.len()).collect();
+    let mut step = 0usize;
+    let mut anchor_cursor = 0usize;
+    for _ in 0..epochs {
+        order.shuffle(&mut rng);
+        let mut cursor = 0usize;
+        while cursor < order.len() {
+            let rate = LEARNING_RATE * 0.5 * (1.0 + (std::f64::consts::PI * step as f64 / (steps.max(1) - 1).max(1) as f64).cos());
+            opt.set_learning_rate(rate);
+            let mut owned: Vec<&SpanRow> = Vec::with_capacity(16);
+            for _ in 0..2 {
+                owned.push(&anchors[anchor_cursor % anchors.len()]);
+                anchor_cursor += 1;
+            }
+            for _ in 0..14 {
+                owned.push(&diverse[order[cursor % order.len()]]);
+                cursor += 1;
+            }
+            let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+            let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
+            let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
+            let loss = model.loss_skip(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
             model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
             step += 1;
         }
