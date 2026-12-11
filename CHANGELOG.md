@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.191 — 2026-12-11
 
-`skip` is locked and not yet run. The presence gate stays. It kept `cay` when the decoder blanked it. A margin trains a marked place above +0.5 and an empty context below -0.5. The forms extras that name `daylight` are dropped from the anchors. Fronted places of length 6 through 9 stay. `daylight` is not added. The new frames are `during the <place>` and `in <place>`. The context span is the place. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`skip` ran on the training machine. That log is the record. Four `daylight` paraphrases were dropped. Anchors 30. Rows 3,184. 4,068 steps. Parameters 74,589. Probes were 16 of 16. Fresh decoder was 0 of 8. `sike`, `rinn`, and `kame` sit on `is`. `zaga` and `cay` are exact. `jebel` is empty on the decoder. Fronted polarity was 6 of 6. The twenty were 1 of 20. The hit is `grass is not blue during the day`. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.190 — 2026-12-11
 
