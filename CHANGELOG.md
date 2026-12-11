@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.197 — 2026-12-11
 
-`firm` is locked and not yet run. The noun rows were already in `none`. Roles 1, 2, 3, and 4 were already in the averaged overlap. The entity-copula pair and the entity-context pair are added again, undivided, at scale 4. The subject span is weight 2. An empty context is weight 2 on the slot. Same 124,381 parameters. Seed 196. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`firm` ran on the training machine. That log is the record. Same draw as `none`. The entity on `coypu is pale` is `coypu`. `sike` is exact. Fresh decoder was 7 of 8, mean 8. `rinn` is `numbat` on the sum and `gray` on the mean. Reserved was 6 of 8. `zaga` and `jebel` are copies. The eight and the fronted six are exact. The twenty were 1 of 20. Polarity was 4 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.196 — 2026-12-11
 
