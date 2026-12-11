@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.189 — 2026-12-11
 
-`stay` is locked and not yet run. The crisp overlap charged role 2, which had no span target. The printed relation is role 0, and on `is not` that cue is `not`. This copy trains role 2 on the copula, including the `is` in `is not`. Every batch holds 2 of the 34 anchor rows and 14 diverse rows. Snow is one of the twenty, so it is not an anchor. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`stay` ran on the training machine. That log is the record. Role 2 learned the copula, including the `is` in `is not`. Every batch held 2 of the 34 anchor rows and 14 diverse rows. 2,607 rows. 3,312 steps. Parameters 74,589. Context stayed on `is` for `sike`, `carr`, `rinn`, and `kame`. `puna` and `jebel` dropped. Snow's entity came back as `snow|daylight|is not|green` and still missed the route key `day`. The twenty were 1 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.188 — 2026-12-11
 
