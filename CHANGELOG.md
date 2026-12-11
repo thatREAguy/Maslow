@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.189 — 2026-12-11
+
+`stay` is locked and not yet run. The crisp overlap charged role 2, which had no span target. The printed relation is role 0, and on `is not` that cue is `not`. This copy trains role 2 on the copula, including the `is` in `is not`. Every batch holds 2 of the 34 anchor rows and 14 diverse rows. Snow is one of the twenty, so it is not an anchor. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.188 — 2026-12-11
 
 `crisp` ran on the training machine. Relation joined the byte-softmax overlap. Long places used both `at` and `during`. A kernel-3 residual ran before kernel 5. 2,607 rows. 2,934 steps. Parameters 74,589. `coypu is pale at zaga`, `okapi is gray at puna`, and `quoll is not blue at jebel` are exact. Gram had dropped those places. `sike`, `carr`, and `kame` are still dropped. The twenty were 1 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.

@@ -781,6 +781,19 @@ impl TypedTransformer {
         Ok((slot + overlap)?)
     }
 
+    /// The crisp loss, plus a span target on role 2 at the copula.
+    /// On `is not`, the target is `is`, not `not`. Role 0 stays the operation cue.
+    fn loss_stay(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let slot = self.loss_forms(sentences, spans, cues)?;
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let overlap = content_overlap(&weights, &[1, 2, 3, 4])?;
+        let verbs: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![predicate_span(sentence)]).collect();
+        let verb = pointer_role(&weights, 2, &verbs)?;
+        Ok(((slot + overlap)? + verb)?)
+    }
+
     /// Pulls the copy's role rows toward a frozen reader on these sentences only.
     fn loss_anchor(&self, teacher: &Self, sentences: &[&str]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
@@ -2638,6 +2651,39 @@ fn pointer_cue(weights: &Tensor, cues: &[Vec<(usize, usize)>]) -> candle_core::R
     nll.sum_all()? / count
 }
 
+fn pointer_role(weights: &Tensor, role: usize, cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+    let (batch, _, seq) = weights.dims3()?;
+    let mut mask = vec![0.0f32; batch * seq];
+    let mut valid = vec![0.0f32; batch];
+    let mut count = 0.0f64;
+    for row in 0..batch {
+        let spans = cues.get(row).map(Vec::as_slice).unwrap_or(&[]);
+        let mut marked = false;
+        for (start, end) in spans {
+            if *end > *start && *end <= seq {
+                for col in *start..*end {
+                    mask[row * seq + col] = 1.0;
+                }
+                marked = true;
+            }
+        }
+        if marked {
+            valid[row] = 1.0;
+            count += 1.0;
+        }
+    }
+    if count == 0.0 {
+        return Tensor::zeros((), weights.dtype(), weights.device());
+    }
+    let device = weights.device();
+    let mask = Tensor::from_vec(mask, (batch, seq), device)?;
+    let valid = Tensor::from_vec(valid, (batch, 1), device)?;
+    let role_weights = weights.narrow(1, role, 1)?.squeeze(1)?;
+    let mass = role_weights.mul(&mask)?.sum_keepdim(D::Minus1)?;
+    let nll = mass.affine(1.0, 1e-8)?.log()?.neg()?.broadcast_mul(&valid)?;
+    nll.sum_all()? / count
+}
+
 fn role_on_word(weights: &Tensor, sentences: &[&str], role: usize, word: &str) -> candle_core::Result<Tensor> {
     let (batch, _, seq) = weights.dims3()?;
     let mut mask = vec![0.0f32; batch * seq];
@@ -4017,6 +4063,58 @@ pub fn train_span_crisp(dest: &Path, rows: &[SpanRow], epochs: u32, batch: usize
     Ok(GramNote { parameters, rows: rows.len(), steps: step as u32, epochs, batch })
 }
 
+/// The crisp copy. Every batch is 2 anchor rows and 14 diverse rows.
+/// Role 2 is trained on the copula span. The seated file is not read.
+pub fn train_span_stay(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], epochs: u32, seed: u64) -> Result<GramNote> {
+    if diverse.len() < 32 || anchors.len() < 2 || epochs == 0 {
+        anyhow::bail!("the stay lesson needs anchors in the batch");
+    }
+    let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.attach_byte_stack(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    seed_fresh(&model, seed)?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS + 32 * 64 + 130 + 1344 + 832 {
+        anyhow::bail!("the stay copy has {parameters} parameters");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let steps = epochs as usize * diverse.len().div_ceil(14);
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut order: Vec<usize> = (0..diverse.len()).collect();
+    let mut step = 0usize;
+    let mut anchor_cursor = 0usize;
+    for _ in 0..epochs {
+        order.shuffle(&mut rng);
+        let mut cursor = 0usize;
+        while cursor < order.len() {
+            let rate = LEARNING_RATE * 0.5 * (1.0 + (std::f64::consts::PI * step as f64 / (steps.max(1) - 1).max(1) as f64).cos());
+            opt.set_learning_rate(rate);
+            let mut owned: Vec<&SpanRow> = Vec::with_capacity(16);
+            for _ in 0..2 {
+                owned.push(&anchors[anchor_cursor % anchors.len()]);
+                anchor_cursor += 1;
+            }
+            for _ in 0..14 {
+                owned.push(&diverse[order[cursor % order.len()]]);
+                cursor += 1;
+            }
+            let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+            let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
+            let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
+            let loss = model.loss_stay(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+            model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+            step += 1;
+        }
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(GramNote { parameters, rows: diverse.len() + anchors.len(), steps: step as u32, epochs, batch: 16 })
+}
+
 fn seed_fresh(model: &TypedTransformer, seed: u64) -> Result<()> {
     let mut rng = StdRng::seed_from_u64(seed);
     let data = model.varmap.data().lock().expect("varmap");
@@ -4066,6 +4164,17 @@ fn form_cue(sentence: &str) -> (usize, usize) {
     }
     for verb in ["looks", "appears", "stays", "seems"] {
         let span = marked(sentence, verb);
+        if span.1 > span.0 {
+            return span;
+        }
+    }
+    (0, 0)
+}
+
+/// The copula, not the negation. `is not` still marks `is`.
+fn predicate_span(sentence: &str) -> (usize, usize) {
+    for word in ["is", "looks", "appears", "stays", "seems", "look"] {
+        let span = marked(sentence, word);
         if span.1 > span.0 {
             return span;
         }

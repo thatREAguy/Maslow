@@ -128,30 +128,37 @@ pub fn reload(dir: &Path) -> Result<()> {
 }
 
 fn mixed_lesson() -> Result<Vec<SpanRow>> {
+    let (mut diverse, anchors) = parts()?;
+    diverse.extend(anchors);
+    Ok(diverse)
+}
+
+pub(crate) fn parts() -> Result<(Vec<SpanRow>, Vec<SpanRow>)> {
     let mut rows = wide_lesson()?;
     let wide_rows = rows.len();
     let eval: BTreeSet<&str> = PRIOR.iter().map(|row| row.sentence).chain(RESERVED.iter().map(|row| row.sentence)).chain(FRESH.iter().map(|row| row.sentence)).chain(FRONTED.iter().map(|row| row.0)).chain(TWENTY.iter().map(|row| row.0)).collect();
     let added = push_long(&mut rows, &eval)?;
-    let mut kept = 0usize;
+    let mut anchors = Vec::new();
     for row in lesson_rows()? {
         if eval.contains(row.sentence.as_str()) {
             continue;
         }
-        kept += 1;
-        rows.push(row);
+        anchors.push(row);
     }
-    if rows.iter().any(|row| eval.contains(row.sentence.as_str())) {
+    if rows.iter().chain(anchors.iter()).any(|row| eval.contains(row.sentence.as_str())) {
         bail!("an eval sentence entered the lesson");
     }
-    if rows.iter().any(|row| row.sentence.len() > 64) {
+    if rows.iter().chain(anchors.iter()).any(|row| row.sentence.len() > 64) {
         bail!("a crisp row does not fit the window");
     }
-    let (at_rows, during_rows) = prep_counts(&rows);
-    println!("wide rows {wide_rows}. long rows {added}. anchor kept {kept}. rows {}.", rows.len());
+    let mut counted = rows.clone();
+    counted.extend(anchors.iter().cloned());
+    let (at_rows, during_rows) = prep_counts(&counted);
+    println!("wide rows {wide_rows}. long rows {added}. anchor kept {}. rows {}.", anchors.len(), counted.len());
     println!("at rows {at_rows}. during rows {during_rows}.");
     println!("anchor in the lesson true.");
     println!("eval sentences not in the lesson.");
-    Ok(rows)
+    Ok((rows, anchors))
 }
 
 fn push_long(rows: &mut Vec<SpanRow>, eval: &BTreeSet<&str>) -> Result<usize> {

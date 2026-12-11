@@ -92,6 +92,7 @@ pub mod forms;
 pub mod wide;
 pub mod gram;
 pub mod crisp;
+pub mod stay;
 pub mod place;
 pub mod arms;
 pub mod edge;
