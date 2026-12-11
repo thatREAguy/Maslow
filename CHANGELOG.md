@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.194 — 2026-12-11
 
-`keep` is locked and not yet run. The lesson is `noun` plus `makes`, `covers`, and `while`. The bare prenominal and the `looks` prenominal are not added. Width stays 64. The counted decoder is unchanged. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`keep` ran on the training machine. That log is the record. Makes, covers, and while were 259 each. The bare prenominal was not added. Rows 3,515. 4,482 steps. Parameters 74,589. Fresh decoder was 2 of 8. `sike` is exact. `rinn` is `numbat|numbat|is|gray`. Fronted was 3 of 6. The context there is `during`. The twenty were 2 of 20. The hits are `the day sky is not gray` and `grass is not blue during the day`. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.193 — 2026-12-11
 
