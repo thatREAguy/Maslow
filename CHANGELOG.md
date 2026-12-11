@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.196 — 2026-12-11
 
-`none` is locked and not yet run. The empty context is a learned vector of 64 at the next position. 124,381 parameters. The noun rows stay. A repeated span is not refused. The seated file stays one block. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`none` ran on the training machine. That log is the record. 124,381 parameters. 4,482 steps. Noun rows 135. Probes were 12 of 16, and polarity 16 of 16. `tenrec is pale` is exact. `sike` is `tenrec|is|is|pale`. Fresh decoder was 4 of 8, mean 5. Reserved was 2 of 8. The entity is `is` on `coypu` and `okapi`. Fronted was 5 of 6. The twenty were 1 of 20. Polarity was 6 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.195 — 2026-12-11
 

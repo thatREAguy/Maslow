@@ -1,14 +1,34 @@
 # Maslow v0.10.196 — None
 
-**Status:** locked. Not yet run. The seated file is not read into the copy. The seated file is not rewritten. The locked checkpoint is not overwritten. No copy is installed. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. That log is the record. The seated file was not read into the copy. The seated file was not rewritten. The locked checkpoint was not overwritten. No copy is installed. This is not a 99.4% result. This is not autonomous learning.
 
-The 135 noun rows are in the `second` lesson. 3,515 is 2,607, minus 4 daylight paraphrases, plus 135, plus 259 `makes`, 259 `covers`, and 259 `while`. The command did not print the 135. `noun` fresh decoder was 6 of 8, not 8 of 8. Presence on that fresh set was 8 of 8.
+Two blocks. Width 64. One learned slot of 64. 124,381 parameters. The seated reader stayed one block. Noun rows 135. `makes` 259. `covers` 259. `while` 259. Four `daylight` paraphrases were dropped. Anchors 30. Rows 3,515. 18 epochs. Batch 16, two anchors and 14 diverse. 4,482 steps. Seed 196. Empty context was trained onto the slot. The frozen absent logit was not the target. A word is the context only when it strictly beats the slot. The presence head is not the printed context, so the presence column is the same read as the decoder. A repeated span was not refused. Twenty lesson rows 0.
 
-The decoder already has an empty class. It is a frozen logit of 0, not a learned vector. On `tenrec is pale` that class lost to `tenrec`, so the plain read was `tenrec|tenrec|is|pale`. Presence does not use the class. It picks role 3's top word when its own logit is above 0. The apart read then refuses a repeated word. That refusal is a programmed rule. On `tenrec is pale` it wiped the outcome to `tenrec|pale|is|`. It did not find `sike`.
+| Set | Decoder | Presence | Polarity |
+|---|---|---|---|
+| Probes, 16 | 12 of 16 | 12 of 16 | 16 of 16 |
+| Anchor eight | 7 of 8 | 7 of 8 | 7 of 8 |
+| Prior, 8 | 7 of 8 | 7 of 8 | 7 of 8 |
+| Reserved, 8 | 2 of 8 | 2 of 8 | 2 of 8 |
+| Fresh, 8 | 4 of 8, mean 5 | 4 of 8, mean 5 | 4 of 8, mean 5 |
+| Fronted, 6 | 5 of 6 | 5 of 6 | 5 of 6 |
+| Twenty | 1 of 20 | 1 of 20 | 6 of 20 |
 
-This copy keeps the two blocks and the same lesson. It adds one learned vector of 64 at the position after the sentence. 124,381 parameters. The seated file stays one block. An empty context is trained onto that position. A sentence word is the context only when its score is strictly greater. The frozen absent logit is not the target. The presence head is trained and is not the printed context. A repeated span is not refused. `sike` stays out of the lesson. The slot does not add it.
+Sum and mean agree except the fresh set. `second` plain was probes 11, 11, and 15 of 16, eight 8 of 8, prior decoder 5 of 8 and presence 8 of 8, reserved 5 and 7 of 8, fresh 3 and 4 of 8, fronted 6 of 6, and the twenty 1, 1, and 7 of 20 with polarity mean 8.
 
-Same 2-and-14 batch. 18 epochs. Seed 196. Nothing below is a score until the training machine runs it.
+The probe misses are empty relation on `the jasp seems gray during coed` and on three `covers` rows. The entity and the place are the gold ones there. Polarity fills `is` and is 16 of 16. `agar is blue` is not a miss.
+
+`tenrec is pale` is exact. The slot held the empty context. `mink is pale`, `zebu is not white`, and `oryx is not dark` are exact too. `second` had copied the name into the context on those. `quokka is not white` is `quokka|quokka|is not|white` on the sum and `quokka||is not|white` on the mean. The slot is one position. The sum adds the bytes of `quokka`. The mean does not.
+
+`tenrec is pale at sike` is `tenrec|is|is|pale`. The context is the copula. It is not `sike` and it is not `tenrec`. `numbat is gray at rinn` and `cuscus is not green at kame` are exact. `numbat is gray` is `numbat|numbat|is|gray`. `quokka is not white at carr` is `quokka|quokka|is not|white`.
+
+`oryx is not dark at zee` is `oryx||is not|dark`. The slot beat `zee`. `yew is dark at dusk` is `yew|yew|is|dark`. That is the eight. `second` was 8 of 8. `during clee the opal is gray` is `opal|gray|is|gray`. The context is the color. Fronted is 5 of 6. `second` was 6 of 6.
+
+Reserved is 2 of 8. `coypu is pale` is `is||is|pale`. `coypu is pale at zaga` is `is|zaga|is|pale`. The place held. The entity is the copula. `okapi is gray` and `okapi is gray at puna` are the same shape: entity `is`, and `puna` held. `quoll is not blue` and `quoll is not blue at jebel` are `quoll|quoll|is not|blue`. `civet is not green` and `civet is not green at kavir` are exact. `second` reserved decoder was 5 of 8, and `zaga` was exact on the entity.
+
+The twenty hit on every reading is `grass is not blue during the day`. Polarity is 6 of 20: that line, `snow looks white during the day`, `the sun looks yellow during the day`, `the sky looks dark at night`, `night makes the sky dark`, and `the night sky appears dark`. `grass looks green during the day` is `during|day||green`. The entity is `during`. `the sky looks blue while the day lasts` is `sky|lasts||blue` on the sum and the mean. `second` had `day` on the mean only. `the day sky is not gray` is `day|day|is not|gray`. `an overcast sky looks gray` is `sky|an||gray`. The entity is `sky`. The context is the article. Lesson snow is `snow|daylight|is not|green`.
+
+Both hashes held before and after. Seated `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. Locked `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. `step 4 not this command.`
 
 ```text
 maslow.exe none
