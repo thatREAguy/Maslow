@@ -153,7 +153,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn push_nouns(rows: &mut Vec<SpanRow>) -> Result<usize> {
+pub(crate) fn push_nouns(rows: &mut Vec<SpanRow>) -> Result<usize> {
     let eval: BTreeSet<&str> = PRIOR.iter().map(|row| row.sentence).chain(RESERVED.iter().map(|row| row.sentence)).chain(FRESH.iter().map(|row| row.sentence)).chain(FRONTED.iter().map(|row| row.0)).chain(TWENTY.iter().map(|row| row.0)).collect();
     let mut places: Vec<String> = rows.iter().map(|row| row.context.clone()).filter(|place| open_place(place)).collect();
     places.sort();
@@ -207,11 +207,11 @@ fn open_place(place: &str) -> bool {
     !place.is_empty() && !CLOSED_PLACE.contains(&place) && (3..=9).contains(&place.len())
 }
 
-fn names_daylight(row: &SpanRow) -> bool {
+pub(crate) fn names_daylight(row: &SpanRow) -> bool {
     row.entity == "daylight" || row.context == "daylight" || row.sentence.split_whitespace().any(|word| word == "daylight")
 }
 
-fn drop_daylight(rows: &mut Vec<SpanRow>) -> usize {
+pub(crate) fn drop_daylight(rows: &mut Vec<SpanRow>) -> usize {
     let before = rows.len();
     rows.retain(|row| !names_daylight(row));
     before - rows.len()

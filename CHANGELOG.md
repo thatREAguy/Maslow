@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.193 — 2026-12-11
+
+`frame` is locked and not yet run. `the <place> <entity> is <color>` is already in the lesson. The new rows are the bare prenominal, `looks`, `an`, `makes`, `covers`, and `while <place> lasts`. `daylight` and `overcast` stay out. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.192 — 2026-12-11
 
 `noun` ran on the training machine. That log is the record. 135 noun rows. Rows 2,738. 3,492 steps. Parameters 74,589. Fresh decoder was 6 of 8. `sike`, `rinn`, and `kame` are exact. `the sun looks yellow during the day` is `sun|day|is|yellow` on polarity. `snow looks white during the day` is `snow|during||white`. Prior decoder was 6 of 8. `cay` is `tahr|gray|is|gray` on presence. Reserved decoder was 5 of 8. `puna` is `okapi|at|is|gray`. The twenty were 1 of 20, polarity 4 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.

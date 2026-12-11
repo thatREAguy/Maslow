@@ -96,6 +96,7 @@ pub mod stay;
 pub mod part;
 pub mod skip;
 pub mod noun;
+pub mod frame;
 pub mod place;
 pub mod arms;
 pub mod edge;
