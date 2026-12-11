@@ -98,6 +98,7 @@ pub mod skip;
 pub mod noun;
 pub mod frame;
 pub mod keep;
+pub mod firm;
 pub mod none;
 pub mod second;
 pub mod place;

@@ -977,6 +977,37 @@ impl TypedTransformer {
         Ok((((((slot + scaled)? + verb)? + margin)? + subject)? + place)?)
     }
 
+    /// The none loss, plus the entity-copula pair and the entity-context pair at full scale.
+    /// Those pairs are already inside the six-pair average. This does not divide them.
+    /// The subject span is weight 2. An empty context is weight 2 on the slot.
+    fn loss_firm(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let slot = self.loss_forms(sentences, spans, cues)?;
+        let (hidden, lengths, none_at) = self.backbone_none(sentences)?;
+        let mask: Vec<usize> = none_at.iter().map(|index| index + 1).collect();
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &mask, false)?;
+        let overlap = content_overlap(&weights, &[1, 2, 3, 4])?;
+        let verbs: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![predicate_span(sentence)]).collect();
+        let verb = pointer_role(&weights, 2, &verbs)?;
+        let subjects: Vec<Vec<(usize, usize)>> = spans.iter().map(|span| vec![span[0]]).collect();
+        let subject = pointer_role(&weights, 1, &subjects)?.affine(2.0, 0.0)?;
+        let filled: Vec<Vec<(usize, usize)>> = spans.iter().map(|span| {
+            let place = span[1];
+            if place.1 > place.0 { vec![place] } else { Vec::new() }
+        }).collect();
+        let empties: Vec<Vec<(usize, usize)>> = spans.iter().zip(none_at.iter()).map(|(span, slot_at)| {
+            let place = span[1];
+            if place.1 > place.0 { Vec::new() } else { vec![(*slot_at, slot_at + 1)] }
+        }).collect();
+        let place = pointer_role(&weights, 3, &filled)?;
+        let empty = pointer_role(&weights, 3, &empties)?.affine(2.0, 0.0)?;
+        let copula = pair_overlap(&weights, 1, 2)?.affine(4.0, 0.0)?;
+        let clash = pair_overlap(&weights, 1, 3)?.affine(4.0, 0.0)?;
+        let scaled = overlap.affine(4.0, 0.0)?;
+        let margin = presence_margin(self, &hidden, &lengths, spans)?;
+        Ok(((((((((slot + scaled)? + verb)? + margin)? + subject)? + place)? + empty)? + copula)? + clash)?)
+    }
+
     /// Pulls the copy's role rows toward a frozen reader on these sentences only.
     fn loss_anchor(&self, teacher: &Self, sentences: &[&str]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
@@ -2657,6 +2688,13 @@ fn exclusive_penalty(weights: &Tensor) -> candle_core::Result<Tensor> {
 /// A shared peak on one byte is the loss. The role vectors are not the term.
 fn content_exclusive(weights: &Tensor) -> candle_core::Result<Tensor> {
     content_overlap(weights, &[1, 3, 4])
+}
+
+/// Inner product of two role rows. Not divided by the other pairs.
+fn pair_overlap(weights: &Tensor, left: usize, right: usize) -> candle_core::Result<Tensor> {
+    let one = weights.narrow(1, left, 1)?.squeeze(1)?;
+    let other = weights.narrow(1, right, 1)?.squeeze(1)?;
+    one.mul(&other)?.sum_all()
 }
 
 /// Inner product of the named role rows. The divisor is the pair count.
@@ -4625,6 +4663,61 @@ pub fn train_span_none(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], ep
             let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
             let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
             let loss = model.loss_none(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+            model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+            step += 1;
+        }
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(GramNote { parameters, rows: diverse.len() + anchors.len(), steps: step as u32, epochs, batch: 16 })
+}
+
+/// The none schedule. Same parameters. Same seed is the caller's choice.
+/// The added terms are the undiluted pairs, the heavier subject, and the heavier empty slot.
+pub fn train_span_firm(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], epochs: u32, seed: u64) -> Result<GramNote> {
+    if diverse.len() < 32 || anchors.len() < 2 || epochs == 0 {
+        anyhow::bail!("the firm lesson needs anchors in the batch");
+    }
+    if diverse.iter().chain(anchors.iter()).any(|row| row.sentence.len() >= OPEN_WINDOW) {
+        anyhow::bail!("a sentence leaves no room for the slot");
+    }
+    let mut model = TypedTransformer::with_span_none(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.attach_byte_stack(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    seed_fresh(&model, seed)?;
+    let parameters = model.parameter_count();
+    if parameters != SPAN_NONE_PARAMETERS {
+        anyhow::bail!("the firm copy has {parameters} parameters, not {SPAN_NONE_PARAMETERS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let steps = epochs as usize * diverse.len().div_ceil(14);
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut order: Vec<usize> = (0..diverse.len()).collect();
+    let mut step = 0usize;
+    let mut anchor_cursor = 0usize;
+    for _ in 0..epochs {
+        order.shuffle(&mut rng);
+        let mut cursor = 0usize;
+        while cursor < order.len() {
+            let rate = LEARNING_RATE * 0.5 * (1.0 + (std::f64::consts::PI * step as f64 / (steps.max(1) - 1).max(1) as f64).cos());
+            opt.set_learning_rate(rate);
+            let mut owned: Vec<&SpanRow> = Vec::with_capacity(16);
+            for _ in 0..2 {
+                owned.push(&anchors[anchor_cursor % anchors.len()]);
+                anchor_cursor += 1;
+            }
+            for _ in 0..14 {
+                owned.push(&diverse[order[cursor % order.len()]]);
+                cursor += 1;
+            }
+            let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+            let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
+            let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
+            let loss = model.loss_firm(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
             model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
             step += 1;
         }
@@ -10053,4 +10146,6 @@ fn the_none_slot_sits_after_the_sentence() {
     let cues = [vec![form_cue(sentence)]];
     let loss = model.loss_none(&[sentence], &spans, &cues).expect("loss");
     assert!(loss.to_scalar::<f32>().expect("scalar").is_finite());
+    let firm = model.loss_firm(&[sentence], &spans, &cues).expect("firm");
+    assert!(firm.to_scalar::<f32>().expect("scalar").is_finite());
 }
