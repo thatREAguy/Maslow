@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.190 — 2026-12-11
 
-`part` is locked and not yet run. The overlap of roles 1, 2, 3, and 4 goes from scale 1 to scale 4. Role 0 stays out. The decoder context is trained on the place span, or on the absent logit when the span is empty. `pale` is already one of the nine colors and is not added. `stay` did not move context off `is`. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`part` ran on the training machine. That log is the record. Overlap scale 4 on roles 1, 2, 3, and 4. Role 0 stayed out. Empty context trained the absent logit. 2,607 rows. 3,312 steps. Parameters 74,589. Pale was already a lesson color, 282 rows, and was not added. Fresh decoder was 8 of 8. `sike` and `kame` are exact on the decoder and empty on presence. `rinn`, `carr`, `puna`, `jebel`, and `kavir` are exact on every reading. `zaga` dropped to `coypu||is|zaga`. The twenty were 1 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.189 — 2026-12-11
 
