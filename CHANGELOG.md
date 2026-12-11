@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.193 — 2026-12-11
 
-`frame` is locked and not yet run. `the <place> <entity> is <color>` is already in the lesson. The new rows are the bare prenominal, `looks`, `an`, `makes`, `covers`, and `while <place> lasts`. `daylight` and `overcast` stay out. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`frame` ran on the training machine. That log is the record. Rows 4,810. 6,156 steps. Parameters 74,589. The anchor eight were 8 of 8. Fresh decoder was 2 of 8. `tenrec` is `is|tenrec|is|pale`. The twenty were 1 of 20. The hit is `the day sky is not gray`. Polarity was 5 of 20. `snow looks white during the day` is `snow|day|is|white` on polarity. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.192 — 2026-12-11
 
