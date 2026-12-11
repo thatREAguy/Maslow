@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.192 — 2026-12-11
 
-`noun` is locked and not yet run. `sky`, `grass`, `snow`, `coal`, and `sun` enter the entity pool. The route colors are not the lesson. `daylight` stays out. Role 1 already had a subject span in the forms loss. This copy adds that term again, beside the copula term. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`noun` ran on the training machine. That log is the record. 135 noun rows. Rows 2,738. 3,492 steps. Parameters 74,589. Fresh decoder was 6 of 8. `sike`, `rinn`, and `kame` are exact. `the sun looks yellow during the day` is `sun|day|is|yellow` on polarity. `snow looks white during the day` is `snow|during||white`. Prior decoder was 6 of 8. `cay` is `tahr|gray|is|gray` on presence. Reserved decoder was 5 of 8. `puna` is `okapi|at|is|gray`. The twenty were 1 of 20, polarity 4 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.191 — 2026-12-11
 
