@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.196 — 2026-12-11
+
+`none` is locked and not yet run. The empty context is a learned vector of 64 at the next position. 124,381 parameters. The noun rows stay. A repeated span is not refused. The seated file stays one block. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.195 — 2026-12-11
 
 `second` ran on the training machine. That log is the record. Two blocks. 124,317 parameters. 4,482 steps. The plain eight were 8 of 8. Plain fronted was 6 of 6. Plain fresh decoder was 3 of 8. `rinn` and `kame` are exact. `sike` is `tenrec|tenrec|is|pale`. Plain twenty were 1 of 20. Polarity was 7 of 20, mean 8. The apart 8 of 8 on prior and reserved is a programmed rule. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
