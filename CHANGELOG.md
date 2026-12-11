@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.198 — 2026-12-11
+
+`sign` is locked and not yet run. A decoder `is not` is not demoted. That gate is a programmed rule. The entity-outcome pair is added again, undivided, at scale 4. It was already in the six-pair average. The article rows are `an <place> <entity> looks <color>` and the same with `the`. `overcast` stays out. Parameters stay 124,381. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.197 — 2026-12-11
 
 `firm` ran on the training machine. That log is the record. Same draw as `none`. The entity on `coypu is pale` is `coypu`. `sike` is exact. Fresh decoder was 7 of 8, mean 8. `rinn` is `numbat` on the sum and `gray` on the mean. Reserved was 6 of 8. `zaga` and `jebel` are copies. The eight and the fronted six are exact. The twenty were 1 of 20. Polarity was 4 of 20. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.

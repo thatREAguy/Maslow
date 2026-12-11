@@ -1008,6 +1008,18 @@ impl TypedTransformer {
         Ok(((((((((slot + scaled)? + verb)? + margin)? + subject)? + place)? + empty)? + copula)? + clash)?)
     }
 
+    /// The firm loss, plus the entity-outcome pair at full scale.
+    /// That pair is already inside the six-pair average. This does not divide it.
+    fn loss_sign(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let firm = self.loss_firm(sentences, spans, cues)?;
+        let (hidden, _, none_at) = self.backbone_none(sentences)?;
+        let mask: Vec<usize> = none_at.iter().map(|index| index + 1).collect();
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &mask, false)?;
+        let value = pair_overlap(&weights, 1, 4)?.affine(4.0, 0.0)?;
+        Ok((firm + value)?)
+    }
+
     /// Pulls the copy's role rows toward a frozen reader on these sentences only.
     fn loss_anchor(&self, teacher: &Self, sentences: &[&str]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
@@ -4718,6 +4730,60 @@ pub fn train_span_firm(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], ep
             let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
             let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
             let loss = model.loss_firm(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+            model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+            step += 1;
+        }
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(GramNote { parameters, rows: diverse.len() + anchors.len(), steps: step as u32, epochs, batch: 16 })
+}
+
+/// The firm schedule, plus the undiluted entity-outcome pair. The seated file is not read.
+pub fn train_span_sign(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], epochs: u32, seed: u64) -> Result<GramNote> {
+    if diverse.len() < 32 || anchors.len() < 2 || epochs == 0 {
+        anyhow::bail!("the sign lesson needs anchors in the batch");
+    }
+    if diverse.iter().chain(anchors.iter()).any(|row| row.sentence.len() >= OPEN_WINDOW) {
+        anyhow::bail!("a sentence leaves no room for the slot");
+    }
+    let mut model = TypedTransformer::with_span_none(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.attach_byte_stack(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    seed_fresh(&model, seed)?;
+    let parameters = model.parameter_count();
+    if parameters != SPAN_NONE_PARAMETERS {
+        anyhow::bail!("the sign copy has {parameters} parameters, not {SPAN_NONE_PARAMETERS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let steps = epochs as usize * diverse.len().div_ceil(14);
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut order: Vec<usize> = (0..diverse.len()).collect();
+    let mut step = 0usize;
+    let mut anchor_cursor = 0usize;
+    for _ in 0..epochs {
+        order.shuffle(&mut rng);
+        let mut cursor = 0usize;
+        while cursor < order.len() {
+            let rate = LEARNING_RATE * 0.5 * (1.0 + (std::f64::consts::PI * step as f64 / (steps.max(1) - 1).max(1) as f64).cos());
+            opt.set_learning_rate(rate);
+            let mut owned: Vec<&SpanRow> = Vec::with_capacity(16);
+            for _ in 0..2 {
+                owned.push(&anchors[anchor_cursor % anchors.len()]);
+                anchor_cursor += 1;
+            }
+            for _ in 0..14 {
+                owned.push(&diverse[order[cursor % order.len()]]);
+                cursor += 1;
+            }
+            let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+            let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
+            let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
+            let loss = model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
             model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
             step += 1;
         }
@@ -10148,4 +10214,6 @@ fn the_none_slot_sits_after_the_sentence() {
     assert!(loss.to_scalar::<f32>().expect("scalar").is_finite());
     let firm = model.loss_firm(&[sentence], &spans, &cues).expect("firm");
     assert!(firm.to_scalar::<f32>().expect("scalar").is_finite());
+    let sign = model.loss_sign(&[sentence], &spans, &cues).expect("sign");
+    assert!(sign.to_scalar::<f32>().expect("scalar").is_finite());
 }
