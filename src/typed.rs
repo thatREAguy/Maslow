@@ -162,6 +162,7 @@ struct TypedTransformer {
     tokens: std::cell::Cell<u64>,
     second: Option<Mix>,
     byte_conv: Option<candle_nn::Conv1d>,
+    byte_narrow: Option<candle_nn::Conv1d>,
 }
 
 impl TypedTransformer {
@@ -218,6 +219,7 @@ impl TypedTransformer {
             tokens: std::cell::Cell::new(0),
             second: None,
             byte_conv: None,
+            byte_narrow: None,
         })
     }
 
@@ -308,6 +310,21 @@ impl TypedTransformer {
             vb.pp("byte"),
         )?;
         self.byte_conv = Some(conv);
+        Ok(())
+    }
+
+    /// Kernel 3, then the existing kernel 5. Both are residual. Both use 16 groups.
+    fn attach_byte_stack(&mut self, device: &Device) -> candle_core::Result<()> {
+        self.attach_byte_conv(device)?;
+        let vb = VarBuilder::from_varmap(&self.varmap, DType::F32, device);
+        let narrow = candle_nn::conv1d(
+            64,
+            64,
+            3,
+            candle_nn::Conv1dConfig { padding: 1, stride: 1, dilation: 1, groups: 16 },
+            vb.pp("byte3"),
+        )?;
+        self.byte_narrow = Some(narrow);
         Ok(())
     }
 
@@ -460,6 +477,11 @@ impl TypedTransformer {
         let positions = Tensor::from_vec(pos_ids, (seq,), token_ids.device())?.unsqueeze(0)?.broadcast_as((b, seq))?;
         let pos_emb = self.pos_embed.forward(&positions)?;
         let mut x = (tok_emb + pos_emb)?;
+        if let Some(conv) = &self.byte_narrow {
+            let channels = x.transpose(1, 2)?.contiguous()?;
+            let mixed = conv.forward(&channels)?.transpose(1, 2)?.contiguous()?;
+            x = (x + mixed)?;
+        }
         if let Some(conv) = &self.byte_conv {
             let channels = x.transpose(1, 2)?.contiguous()?;
             let mixed = conv.forward(&channels)?.transpose(1, 2)?.contiguous()?;
@@ -745,6 +767,17 @@ impl TypedTransformer {
         let hidden = self.backbone(&ids)?;
         let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
         let overlap = content_exclusive(&weights)?;
+        Ok((slot + overlap)?)
+    }
+
+    /// The gram loss, with the relation pointer in the same byte-softmax overlap.
+    /// Scale stays 1. The pair count is the divisor, so four roles do not multiply the term.
+    fn loss_crisp(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let slot = self.loss_forms(sentences, spans, cues)?;
+        let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+        let hidden = self.backbone(&ids)?;
+        let weights = self.role_bundle(&ids, &hidden, &lengths)?.1;
+        let overlap = content_overlap(&weights, &[1, 2, 3, 4])?;
         Ok((slot + overlap)?)
     }
 
@@ -2427,7 +2460,11 @@ fn exclusive_penalty(weights: &Tensor) -> candle_core::Result<Tensor> {
 /// Inner product of the entity, context, and outcome softmax rows.
 /// A shared peak on one byte is the loss. The role vectors are not the term.
 fn content_exclusive(weights: &Tensor) -> candle_core::Result<Tensor> {
-    let roles = [1usize, 3, 4];
+    content_overlap(weights, &[1, 3, 4])
+}
+
+/// Inner product of the named role rows. The divisor is the pair count.
+fn content_overlap(weights: &Tensor, roles: &[usize]) -> candle_core::Result<Tensor> {
     let mut total: Option<Tensor> = None;
     let mut pairs = 0.0f64;
     for left in 0..roles.len() {
@@ -3209,6 +3246,19 @@ impl LocalModel {
         Ok(Self { model })
     }
 
+    /// Kernel 3 in front of kernel 5. The seated file is not this reader.
+    pub fn open_crisp(path: &Path) -> Result<Self> {
+        let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+        let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.attach_byte_stack(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.load_weights(path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok(Self { model })
+    }
+
     /// The old fields, except context comes from the presence logit and the byte pointer.
     /// A non-positive logit leaves the context empty. The absent class is not consulted.
     pub fn point_gated(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
@@ -3925,6 +3975,48 @@ pub fn train_span_gram(dest: &Path, rows: &[SpanRow], epochs: u32, batch: usize,
     Ok(GramNote { parameters, rows: rows.len(), steps: step as u32, epochs, batch })
 }
 
+/// The gram schedule. Relation is in the overlap. Kernel 3 sits in front of kernel 5.
+/// The seated file is not read.
+pub fn train_span_crisp(dest: &Path, rows: &[SpanRow], epochs: u32, batch: usize, seed: u64) -> Result<GramNote> {
+    if rows.len() < 32 || epochs == 0 || batch < 8 {
+        anyhow::bail!("the crisp lesson needs a shuffled epoch");
+    }
+    let mut model = TypedTransformer::with_span(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.attach_byte_stack(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    seed_fresh(&model, seed)?;
+    let parameters = model.parameter_count();
+    if parameters != ROLE_PARAMS + 32 * 64 + 130 + 1344 + 832 {
+        anyhow::bail!("the crisp copy has {parameters} parameters");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let steps = epochs as usize * rows.len().div_ceil(batch);
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut order: Vec<usize> = (0..rows.len()).collect();
+    let mut step = 0usize;
+    for _ in 0..epochs {
+        order.shuffle(&mut rng);
+        for chunk in order.chunks(batch) {
+            let rate = LEARNING_RATE * 0.5 * (1.0 + (std::f64::consts::PI * step as f64 / (steps.max(1) - 1).max(1) as f64).cos());
+            opt.set_learning_rate(rate);
+            let owned: Vec<&SpanRow> = chunk.iter().map(|index| &rows[*index]).collect();
+            let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+            let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
+            let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
+            let loss = model.loss_crisp(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+            model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+            step += 1;
+        }
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(GramNote { parameters, rows: rows.len(), steps: step as u32, epochs, batch })
+}
+
 fn seed_fresh(model: &TypedTransformer, seed: u64) -> Result<()> {
     let mut rng = StdRng::seed_from_u64(seed);
     let data = model.varmap.data().lock().expect("varmap");
@@ -3937,8 +4029,9 @@ fn seed_fresh(model: &TypedTransformer, seed: u64) -> Result<()> {
             let fan = dims.last().copied().unwrap_or(64).max(1) as f32;
             let std = if name == "tok_emb" || name == "pos_emb" || name == "role_q" {
                 0.02
-            } else if name == "byte.weight" {
-                (2.0f32 / 20.0).sqrt()
+            } else if name == "byte.weight" || name == "byte3.weight" {
+                let fan_in = if name == "byte3.weight" { 12.0 } else { 20.0 };
+                (2.0f32 / fan_in).sqrt()
             } else {
                 (2.0 / fan).sqrt()
             };
