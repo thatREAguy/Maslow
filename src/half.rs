@@ -208,6 +208,19 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn prepared_rows() -> Result<Vec<SpanRow>> {
+    let (mut diverse, mut anchors) = parts()?;
+    let _ = drop_daylight(&mut diverse) + drop_daylight(&mut anchors);
+    let nouns = push_nouns(&mut diverse)?;
+    if nouns != 135 { bail!("the noun rows were not 135") }
+    let _ = push_orders(&mut diverse)?;
+    let (an_rows, the_rows) = push_articles(&mut diverse)?;
+    if an_rows != 130 || the_rows != 130 { bail!("the article cap was not 130") }
+    if diverse.len() + anchors.len() != 3775 { bail!("the half lesson was not 3775 rows") }
+    diverse.extend(anchors);
+    Ok(diverse)
+}
+
 fn score_seen(rows: &[SpanRow], model: &LocalModel) -> Result<()> {
     let probes: Vec<&SpanRow> = rows.iter().step_by(rows.len() / 16).take(16).collect();
     let mut hits = [0usize; 6];

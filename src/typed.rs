@@ -3628,6 +3628,11 @@ impl LocalModel {
         self.model.point_none_held(sentence).map_err(|error| anyhow::anyhow!("{error}"))
     }
 
+    /// Sum and mean, each with and without the entity-context refusal. One slot forward.
+    pub fn point_none_modes(&self, sentence: &str) -> Result<ModeRead> {
+        self.model.point_none_modes(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
     /// The learned slot is the empty context. The presence head is not consulted.
     pub fn point_none(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
         self.model.point_none(sentence).map_err(|error| anyhow::anyhow!("{error}"))
@@ -5040,6 +5045,14 @@ pub struct FieldPoint {
     pub operation: String,
 }
 
+/// One forward. `refused` is the context after the entity-context rule. The raw point is unchanged.
+pub struct ModeRead {
+    pub sum: FieldPoint,
+    pub mean: FieldPoint,
+    pub sum_refused: String,
+    pub mean_refused: String,
+}
+
 pub struct ContextGap {
     pub word: String,
     pub score: f32,
@@ -5231,7 +5244,13 @@ impl TypedTransformer {
     }
 
     fn point_none_held(&self, sentence: &str) -> candle_core::Result<(FieldPoint, FieldPoint)> {
-        let (sum, mut mean) = self.point_none(sentence)?;
+        let read = self.point_none_modes(sentence)?;
+        let mut mean = read.mean;
+        mean.context = read.mean_refused;
+        Ok((read.sum, mean))
+    }
+
+    fn point_none_modes(&self, sentence: &str) -> candle_core::Result<ModeRead> {
         let (hidden, lengths, none_at) = self.backbone_none(&[sentence])?;
         let len = lengths[0];
         let slot = none_at[0];
@@ -5239,15 +5258,20 @@ impl TypedTransformer {
         let weights = role_weights(&hidden, role_q, &[slot + 1], false)?.squeeze(0)?.to_vec2::<f32>()?;
         let context_row = weights.get(3).cloned().unwrap_or_default();
         let slot_score = context_row.get(slot).copied().unwrap_or(0.0);
-        if !mean.entity.is_empty() && mean.context == mean.entity {
-            let rank = ranked_spans(sentence, &context_row, len, true);
-            mean.context = if !rank.runner.is_empty() && rank.runner != mean.entity && rank.runner_score > slot_score {
-                rank.runner
-            } else {
-                String::new()
-            };
-        }
-        Ok((sum, mean))
+        let pack = |average: bool| {
+            let entity = top_word_scored(sentence, weights.get(1).map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let (word, score) = top_word_scored(sentence, &context_row, len, average);
+            let context = if !word.is_empty() && score > slot_score { word } else { String::new() };
+            let outcome = top_word_scored(sentence, weights.get(4).map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let operation = top_word_scored(sentence, weights.first().map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let relation = if operation == "not" { "is not".to_string() } else if operation == "is" { "is".to_string() } else { String::new() };
+            let point = FieldPoint { entity, context, relation, outcome, operation };
+            let refused = refuse_entity_context(sentence, &context_row, len, slot_score, &point, average);
+            (point, refused)
+        };
+        let (sum, sum_refused) = pack(false);
+        let (mean, mean_refused) = pack(true);
+        Ok(ModeRead { sum, mean, sum_refused, mean_refused })
     }
 
     fn presence_of(&self, sentence: &str) -> candle_core::Result<f32> {
@@ -6415,6 +6439,18 @@ fn assign_content(words: &[WordMass], assign: Assign) -> ([(String, f32); 3], [b
         }
     }
     (chosen, abstain)
+}
+
+fn refuse_entity_context(sentence: &str, context_row: &[f32], len: usize, slot_score: f32, point: &FieldPoint, average: bool) -> String {
+    if point.entity.is_empty() || point.context != point.entity {
+        return point.context.clone();
+    }
+    let rank = ranked_spans(sentence, context_row, len, average);
+    if !rank.runner.is_empty() && rank.runner != point.entity && rank.runner_score > slot_score {
+        rank.runner
+    } else {
+        String::new()
+    }
 }
 
 fn top_word_scored(sentence: &str, weights: &[f32], len: usize, average: bool) -> (String, f32) {

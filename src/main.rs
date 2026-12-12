@@ -1233,6 +1233,7 @@ fn main() -> anyhow::Result<()> {
         Some("half") => maslow::half::run(std::path::Path::new(".")),
         Some("half-read") => maslow::half::read(std::path::Path::new(".")),
         Some("half-reload") => maslow::half::reload(std::path::Path::new(".")),
+        Some("modes") => maslow::modes::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),

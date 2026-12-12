@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.200 — 2026-12-12
+
+`modes` is locked and not yet run. It does not train. It opens the half weights and scores eight reads: sum or mean, entity-context refusal on or off, polarity gate on or off. The context-outcome pair and the article cap are not separated here. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.199 — 2026-12-11
 
 `half` ran on the training machine. That log is the record. Rows 3,775. 4,824 steps. Prior was 8 of 8. Reserved mean was 8 of 8. That mean is the refusal. The learned sum was 6 of 8. Fresh stayed 3 of 8. `sike` is empty on the mean. The runner on `numbat` was `is`. Fronted was 4 of 6, mean 5. The twenty decoder was 2 of 20. Polarity was 7 of 20, mean 9. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
