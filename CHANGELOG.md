@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.201 — 2026-12-12
+
+`quad` is locked and not yet run. Twelve trainings. Arms A through D cross the article cap, 259 or 130, with the undiluted context-outcome pair off or on. Seeds 199, 211, and 223. Every arm takes 4,824 steps. The refusal is off. The polarity gate is off. Arm A is not firm. An untouched twelve is scored. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.200 — 2026-12-12
 
 `modes` ran on the training machine. That log is the record. It did not train. The eight reads match the half cells. The gate adds 0 on every set. Mean pooling adds 1 reserved decoder and 2 twenty polarity. The refusal adds the reserved 8 and the fronted 5. Fresh is 3 of 8 in all eight reads. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.

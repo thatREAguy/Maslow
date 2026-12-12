@@ -102,6 +102,7 @@ pub mod firm;
 pub mod sign;
 pub mod half;
 pub mod modes;
+pub mod quad;
 pub mod none;
 pub mod second;
 pub mod place;
