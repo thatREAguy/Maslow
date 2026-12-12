@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.199 — 2026-12-11
 
-`half` is locked and not yet run. The article rows stop at 130. The 1,003 `at` rows are not duplicated. The context-outcome pair is added again, undivided, at scale 4. It was already in the six-pair average. The mean refuses a context that is the entity. That refusal is a programmed rule. The sum stays the learned read. Parameters stay 124,381. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`half` ran on the training machine. That log is the record. Rows 3,775. 4,824 steps. Prior was 8 of 8. Reserved mean was 8 of 8. That mean is the refusal. The learned sum was 6 of 8. Fresh stayed 3 of 8. `sike` is empty on the mean. The runner on `numbat` was `is`. Fronted was 4 of 6, mean 5. The twenty decoder was 2 of 20. Polarity was 7 of 20, mean 9. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.198 — 2026-12-11
 
