@@ -1020,6 +1020,18 @@ impl TypedTransformer {
         Ok((firm + value)?)
     }
 
+    /// The sign loss, plus the context-outcome pair at full scale.
+    /// That pair is already inside the six-pair average. This does not divide it.
+    fn loss_half(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let sign = self.loss_sign(sentences, spans, cues)?;
+        let (hidden, _, none_at) = self.backbone_none(sentences)?;
+        let mask: Vec<usize> = none_at.iter().map(|index| index + 1).collect();
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &mask, false)?;
+        let shared = pair_overlap(&weights, 3, 4)?.affine(4.0, 0.0)?;
+        Ok((sign + shared)?)
+    }
+
     /// Pulls the copy's role rows toward a frozen reader on these sentences only.
     fn loss_anchor(&self, teacher: &Self, sentences: &[&str]) -> candle_core::Result<Tensor> {
         let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
@@ -3611,6 +3623,12 @@ impl LocalModel {
     }
 
     /// The learned slot is the empty context. The presence head is not consulted.
+    /// The mean refuses a context that is the entity. That refusal is a programmed rule. The sum stays.
+    pub fn point_none_held(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
+        self.model.point_none_held(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    /// The learned slot is the empty context. The presence head is not consulted.
     pub fn point_none(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
         self.model.point_none(sentence).map_err(|error| anyhow::anyhow!("{error}"))
     }
@@ -4793,6 +4811,61 @@ pub fn train_span_sign(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], ep
     Ok(GramNote { parameters, rows: diverse.len() + anchors.len(), steps: step as u32, epochs, batch: 16 })
 }
 
+/// The sign schedule, plus the undiluted context-outcome pair. The seated file is not read.
+pub fn train_span_half(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], epochs: u32, seed: u64) -> Result<GramNote> {
+    if diverse.len() < 32 || anchors.len() < 2 || epochs == 0 {
+        anyhow::bail!("the half lesson needs anchors in the batch");
+    }
+    if diverse.iter().chain(anchors.iter()).any(|row| row.sentence.len() >= OPEN_WINDOW) {
+        anyhow::bail!("a sentence leaves no room for the slot");
+    }
+    let mut model = TypedTransformer::with_span_none(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.attach_byte_stack(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    seed_fresh(&model, seed)?;
+    let parameters = model.parameter_count();
+    if parameters != SPAN_NONE_PARAMETERS {
+        anyhow::bail!("the half copy has {parameters} parameters, not {SPAN_NONE_PARAMETERS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let steps = epochs as usize * diverse.len().div_ceil(14);
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut order: Vec<usize> = (0..diverse.len()).collect();
+    let mut step = 0usize;
+    let mut anchor_cursor = 0usize;
+    for _ in 0..epochs {
+        order.shuffle(&mut rng);
+        let rate_steps = steps.max(1);
+        let mut cursor = 0usize;
+        while cursor < order.len() {
+            let rate = LEARNING_RATE * 0.5 * (1.0 + (std::f64::consts::PI * step as f64 / (rate_steps - 1).max(1) as f64).cos());
+            opt.set_learning_rate(rate);
+            let mut owned: Vec<&SpanRow> = Vec::with_capacity(16);
+            for _ in 0..2 {
+                owned.push(&anchors[anchor_cursor % anchors.len()]);
+                anchor_cursor += 1;
+            }
+            for _ in 0..14 {
+                owned.push(&diverse[order[cursor % order.len()]]);
+                cursor += 1;
+            }
+            let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+            let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
+            let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
+            let loss = model.loss_half(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+            model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+            step += 1;
+        }
+    }
+    drop(opt);
+    model.save_weights(dest).map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(GramNote { parameters, rows: diverse.len() + anchors.len(), steps: step as u32, epochs, batch: 16 })
+}
+
 fn seed_fresh(model: &TypedTransformer, seed: u64) -> Result<()> {
     let mut rng = StdRng::seed_from_u64(seed);
     let data = model.varmap.data().lock().expect("varmap");
@@ -5155,6 +5228,26 @@ impl TypedTransformer {
             FieldPoint { entity, context, relation, outcome, operation }
         };
         Ok((pack(false), pack(true)))
+    }
+
+    fn point_none_held(&self, sentence: &str) -> candle_core::Result<(FieldPoint, FieldPoint)> {
+        let (sum, mut mean) = self.point_none(sentence)?;
+        let (hidden, lengths, none_at) = self.backbone_none(&[sentence])?;
+        let len = lengths[0];
+        let slot = none_at[0];
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &[slot + 1], false)?.squeeze(0)?.to_vec2::<f32>()?;
+        let context_row = weights.get(3).cloned().unwrap_or_default();
+        let slot_score = context_row.get(slot).copied().unwrap_or(0.0);
+        if !mean.entity.is_empty() && mean.context == mean.entity {
+            let rank = ranked_spans(sentence, &context_row, len, true);
+            mean.context = if !rank.runner.is_empty() && rank.runner != mean.entity && rank.runner_score > slot_score {
+                rank.runner
+            } else {
+                String::new()
+            };
+        }
+        Ok((sum, mean))
     }
 
     fn presence_of(&self, sentence: &str) -> candle_core::Result<f32> {
@@ -10216,4 +10309,6 @@ fn the_none_slot_sits_after_the_sentence() {
     assert!(firm.to_scalar::<f32>().expect("scalar").is_finite());
     let sign = model.loss_sign(&[sentence], &spans, &cues).expect("sign");
     assert!(sign.to_scalar::<f32>().expect("scalar").is_finite());
+    let half = model.loss_half(&[sentence], &spans, &cues).expect("half");
+    assert!(half.to_scalar::<f32>().expect("scalar").is_finite());
 }
