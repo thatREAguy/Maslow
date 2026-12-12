@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.200 — 2026-12-12
 
-`modes` is locked and not yet run. It does not train. It opens the half weights and scores eight reads: sum or mean, entity-context refusal on or off, polarity gate on or off. The context-outcome pair and the article cap are not separated here. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`modes` ran on the training machine. That log is the record. It did not train. The eight reads match the half cells. The gate adds 0 on every set. Mean pooling adds 1 reserved decoder and 2 twenty polarity. The refusal adds the reserved 8 and the fronted 5. Fresh is 3 of 8 in all eight reads. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.199 — 2026-12-11
 
