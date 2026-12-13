@@ -3671,6 +3671,11 @@ impl LocalModel {
 
     /// One raw step of `loss_sign` on this labeled row. The weights are restored. Nothing is written.
     pub fn aim_step(&mut self, sentence: &str, entity: &str, context: &str, outcome: &str) -> Result<AimRead> {
+        self.aim_at(sentence, entity, context, outcome, 0.05)
+    }
+
+    /// Same step, at a chosen magnitude. The weights are restored. Nothing is written.
+    pub fn aim_at(&mut self, sentence: &str, entity: &str, context: &str, outcome: &str, lr: f64) -> Result<AimRead> {
         let before = self.model.absence(sentence).map_err(|error| anyhow::anyhow!("{error}"))?;
         let snap = parameter_snapshot(&self.model)?;
         let row = SpanRow { sentence: sentence.to_string(), entity: entity.to_string(), context: context.to_string(), outcome: outcome.to_string() };
@@ -3679,7 +3684,7 @@ impl LocalModel {
         let cues = [vec![form_cue(&row.sentence)]];
         let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
         let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
-        let stepped = apply_raw_step(&self.model, &grads, 0.05);
+        let stepped = apply_raw_step(&self.model, &grads, lr);
         let after = self.model.absence(sentence);
         parameter_restore(&self.model, &snap)?;
         stepped?;

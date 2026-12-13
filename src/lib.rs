@@ -113,6 +113,7 @@ pub mod clip;
 pub mod absent;
 pub mod hide;
 pub mod aim;
+pub mod size;
 pub mod none;
 pub mod second;
 pub mod place;

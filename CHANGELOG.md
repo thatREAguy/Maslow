@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.213 — 2026-12-13
+
+`size` is locked and not yet run. It does not train. The twelve `aim` rows are restored after raw steps of 0, 0.00005, 0.0005, 0.005, and 0.05. A contrastive arm is not authorized. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.212 — 2026-12-13
 
 `aim` ran on the training machine. That log is the record. It did not train. One raw step of `loss_sign`, size 0.05, was restored. Aligned signs are 2 of 12. `tahr is gray at cay` moves: the slot falls and `cay` rises. `cuscus is not green at kame` does not move at four decimals. On `tenrec`, `numbat`, `quokka`, and the sealed `qivex`, the step drives the entity mass and the slot down together. `sike` and `rinn` rise. `carr` and `zorp` fall. A contrastive arm was not run. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.

@@ -10,12 +10,12 @@ use std::path::Path;
 const SEATED_HASH: &str = "2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30";
 const LOCKED_HASH: &str = "1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942";
 
-struct Probe {
-    kind: &'static str,
-    sentence: &'static str,
-    entity: &'static str,
-    context: &'static str,
-    outcome: &'static str,
+pub(crate) struct Probe {
+    pub(crate) kind: &'static str,
+    pub(crate) sentence: &'static str,
+    pub(crate) entity: &'static str,
+    pub(crate) context: &'static str,
+    pub(crate) outcome: &'static str,
 }
 
 pub fn run(dir: &Path) -> Result<()> {
@@ -83,7 +83,7 @@ pub fn run(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn signs(read: &AimRead) -> bool {
+pub(crate) fn signs(read: &AimRead) -> bool {
     if read.context_present {
         read.context_sum_after > read.context_sum_before && read.slot_after < read.slot_before && read.entity_sum_after < read.entity_sum_before
     } else {
@@ -91,7 +91,7 @@ fn signs(read: &AimRead) -> bool {
     }
 }
 
-fn probes() -> Vec<Probe> {
+pub(crate) fn probes() -> Vec<Probe> {
     vec![
         Probe { kind: "bare", sentence: "tenrec is pale", entity: "tenrec", context: "", outcome: "pale" },
         Probe { kind: "placed", sentence: "tenrec is pale at sike", entity: "tenrec", context: "sike", outcome: "pale" },
