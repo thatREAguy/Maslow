@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.215 — 2026-12-13
+
+`seeds` is locked and not yet run. It does not train. The restored step is repeated on a bare affirmative, a placed affirmative, a bare negative, and a placed negative, at seeds 199, 211, and 223. A hit is both tuples. A gold-free update is not this command. A contrastive arm is not authorized. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.214 — 2026-12-13
 
 `move` ran on the training machine. That log is the record. It did not train. Supervising `tenrec is pale` at 0.005 fixes that mean tuple and `numbat is pale`, and it breaks `fern is green at noon` by moving the context onto `is`. It does not teach `sike`. Supervising `tenrec is pale at sike` at 0.005 fixes that tuple, the bare `tenrec` tuple, and `numbat is pale`, and it does not break `fern`. `qivex` can take `zorp` as context and still misses `is`. The steps are not a training setting. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.

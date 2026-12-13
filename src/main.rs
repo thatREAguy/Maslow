@@ -1251,6 +1251,7 @@ fn main() -> anyhow::Result<()> {
         Some("aim") => maslow::aim::run(std::path::Path::new(".")),
         Some("size") => maslow::size::run(std::path::Path::new(".")),
         Some("move") => maslow::move_check::run(std::path::Path::new(".")),
+        Some("seeds") => maslow::seeds::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),

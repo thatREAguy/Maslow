@@ -115,6 +115,7 @@ pub mod hide;
 pub mod aim;
 pub mod size;
 pub mod move_check;
+pub mod seeds;
 pub mod none;
 pub mod second;
 pub mod place;
