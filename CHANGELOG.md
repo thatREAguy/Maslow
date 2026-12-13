@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.217 — 2026-12-13
 
-`once` is locked and not yet run. It does not train. One restored step of 0.005 on `quokka is not white` is scored on the seventy sentences. The four rows that step already moved are not the fresh, prior, and reserved misses. The lemma map is a programmed rule and is not the pointer. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`once` ran on the training machine. That log is the record. It did not train. One restored step on `quokka is not white` moved the pointer from 37 of 70 to 44 of 70. Fresh went from 2 of 8 to 8 of 8. `mink is pale at auk` and `grass is not blue during the day` broke. The programmed map moved from 52 of 70 to 53 of 70. The step was restored. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.216 — 2026-12-13
 
