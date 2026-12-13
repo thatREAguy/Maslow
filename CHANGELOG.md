@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.208 — 2026-12-13
+
+`clip` is locked and not yet run. It does not train. It does not add a class. Byte 0 stays a character. A duplicate surface span is blanked. Then `daylight` maps to `day`. Both are programmed rules. They are not added to the pointer line. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.207 — 2026-12-13
 
 `miss` ran on the training machine. That log is the record. It did not train. Span misses are 33 of 70. Eleven twenty gold contexts are not tokens. Four of those rows are otherwise exact: the pointer said `daylight` and the gold says `day`. The fresh misses copy the entity into the context slot. They are not the negated `at` repairs. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
