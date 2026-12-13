@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.214 — 2026-12-13
 
-`move` is locked and not yet run. It does not train. A restored step on one labeled row is read on the supervised sentence, a related sentence, an unfamiliar sentence, and two sentences that were already correct. The steps are 0.0005 and 0.005. They are not a training setting. A contrastive arm is not authorized. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`move` ran on the training machine. That log is the record. It did not train. Supervising `tenrec is pale` at 0.005 fixes that mean tuple and `numbat is pale`, and it breaks `fern is green at noon` by moving the context onto `is`. It does not teach `sike`. Supervising `tenrec is pale at sike` at 0.005 fixes that tuple, the bare `tenrec` tuple, and `numbat is pale`, and it does not break `fern`. `qivex` can take `zorp` as context and still misses `is`. The steps are not a training setting. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.213 — 2026-12-13
 
