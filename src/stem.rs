@@ -289,11 +289,57 @@ fn at_object(sentence: &str) -> Option<String> {
 }
 
 pub(crate) fn ledgers_of(model: &LocalModel, sentence: &str, clauses: &[String]) -> Result<Vec<String>> {
-    let mut ledgers = Vec::new();
+    let mut raws = Vec::new();
     for clause in clauses {
         let read = model.point_assign_color(clause, Assign::Greedy)?;
-        let ledger = format!("{}|{}|{}|{}", open_lemma(&read.entity), open_lemma(&read.context), read.relation, open_lemma(&read.outcome));
-        let repaired = repair(clause, &ledger);
+        raws.push(format!("{}|{}|{}|{}", open_lemma(&read.entity), open_lemma(&read.context), read.relation, open_lemma(&read.outcome)));
+    }
+    Ok(assemble(sentence, clauses, &raws))
+}
+
+pub(crate) struct StemTrace {
+    pub raw: String,
+    pub repaired: String,
+    pub fitted: String,
+    pub forwards: u64,
+}
+
+/// One color-pointer read, then the same repair the ledger path already uses.
+pub(crate) fn stem_trace(model: &LocalModel, sentence: &str) -> Result<StemTrace> {
+    let clauses = guard_clauses(sentence);
+    if clauses.is_empty() {
+        return Ok(StemTrace { raw: String::new(), repaired: String::new(), fitted: String::new(), forwards: 0 });
+    }
+    let before = model.forwards();
+    let mut raws = Vec::new();
+    for clause in &clauses {
+        let read = model.point_assign_color(clause, Assign::Greedy)?;
+        raws.push(format!("{}|{}|{}|{}", open_lemma(&read.entity), open_lemma(&read.context), read.relation, open_lemma(&read.outcome)));
+    }
+    let forwards = model.forwards().saturating_sub(before);
+    Ok(finish(sentence, &clauses, &raws, forwards))
+}
+
+/// The repair and the fit, with an empty ledger. The network is not called.
+pub(crate) fn stem_blank(sentence: &str) -> StemTrace {
+    let clauses = guard_clauses(sentence);
+    if clauses.is_empty() {
+        return StemTrace { raw: String::new(), repaired: String::new(), fitted: String::new(), forwards: 0 };
+    }
+    let raws = vec!["|||".to_string(); clauses.len()];
+    finish(sentence, &clauses, &raws, 0)
+}
+
+fn finish(sentence: &str, clauses: &[String], raws: &[String], forwards: u64) -> StemTrace {
+    let ledgers = assemble(sentence, clauses, raws);
+    let fitted: Vec<String> = ledgers.iter().map(|ledger| crate::fit::fit_ledger(sentence, ledger)).filter(|ledger| ledger.split('|').count() == 4).collect();
+    StemTrace { raw: raws.join(";"), repaired: ledgers.join(";"), fitted: fitted.join(";"), forwards }
+}
+
+fn assemble(sentence: &str, clauses: &[String], raws: &[String]) -> Vec<String> {
+    let mut ledgers = Vec::new();
+    for (clause, raw) in clauses.iter().zip(raws.iter()) {
+        let repaired = repair(clause, raw);
         if !ledgers.contains(&repaired) {
             ledgers.push(repaired);
         }
@@ -313,7 +359,7 @@ pub(crate) fn ledgers_of(model: &LocalModel, sentence: &str, clauses: &[String])
             }
         }
     }
-    Ok(ledgers)
+    ledgers
 }
 
 fn shown(value: &str) -> &str {

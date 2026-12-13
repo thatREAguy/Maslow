@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.205 — 2026-12-13
+
+`audit` is locked and not yet run. It does not train. Arm A is the trained span file at seed 211 step 2000. Arm B is an untrained span file at seed 701. Arm C does not call the network. Arm D is the recorded clause-stem file when its hash matches. The quad and pick mismatch stays unresolved. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.204 — 2026-12-13
 
 `mark` ran on the training machine. That log is the record. It did not train. Rules on and the stem functions were not added. The stem line is 20 of 20 on the twenty for every span file and for the 122,011-parameter file. The count does not change with the checkpoint. Rules on leaves the twenty at 5, 5, and 7. Seed 211 rules-on fresh 8 of 8 was 2 of 8 with the rule off. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.

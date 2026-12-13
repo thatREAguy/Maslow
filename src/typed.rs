@@ -3612,6 +3612,19 @@ impl LocalModel {
         Ok(Self { model })
     }
 
+    /// The same layout as `open_none`. The seed is drawn and no step is run.
+    pub fn untrained_span_none(seed: u64) -> Result<Self> {
+        let mut model = TypedTransformer::with_span_none(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+        let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.attach_byte_stack(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+        seed_fresh(&model, seed)?;
+        Ok(Self { model })
+    }
+
     /// A repeated content word is refused. This is a programmed rule. The plain read stays.
     pub fn point_split_apart(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
         self.model.point_split_apart(sentence).map_err(|error| anyhow::anyhow!("{error}"))
