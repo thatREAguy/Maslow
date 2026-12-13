@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.219 — 2026-12-13
 
-`same` is locked and not yet run. It does not train. It asks whether one restored step makes the same both-hit gains on two seeds without breaking a correct tuple. The gold tuple is still supplied. No programmed repair is applied. A candidate is not written. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`same` ran on the training machine. That log is the record. It did not train. Every step is `candidate false`. At 0.0005, 0.001, and 0.002 every seed breaks nothing, and no gained sentence is shared. At 0.005, `bintur is dark at fjeld` and `quokka is not white at carr` are both-hits on two seeds, and those seeds also break correct tuples. Nothing was written. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.218 — 2026-12-13
 
