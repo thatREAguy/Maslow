@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.206 — 2026-12-13
+
+`raw` is locked and not yet run. It does not train. The seventy suite sentences are not clause-split. The command prints the rows repair changes, and it scores `point_none` with repair off, trained against untrained. A neural field counts an empty slot that was already empty. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.205 — 2026-12-13
 
 `audit` ran on the training machine. That log is the record. It did not train. The untrained span file matches the trained file on every exact suite. The twenty is 20 of 20 raw on both, and on the recorded clause-stem file. The no-network arm is 0. Repair closes the raw misses. Fit changes nothing. One untouched raw row moves with training, from 9 of 12 to 10 of 12, and the exact score does not. This is not the `point_none` read. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
