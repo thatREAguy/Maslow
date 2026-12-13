@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.218 — 2026-12-13
 
-`rest` is locked and not yet run. It does not train. The same restored step is read on seeds 199, 211, and 223 at 0.0005 and 0.005. `quokka is not white` is not a transfer count. Four sealed sentences are outside the seventy. A break reports context, outcome, and polarity separately. Restoration is a hash of the tensors. A programmed rule is not applied. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`rest` ran on the training machine. That log is the record. It did not train. At 0.0005, seed 199 does not move and seeds 211 and 223 each gain one unprinted row. At 0.005, seed 199 gains 0 and breaks 3, seed 211 gains 8 and breaks 2, and seed 223 gains 5 and breaks 3. Polarity is not lost. The only new sealed hit is `pith is not blue at cloy` on seed 211. Every parameter hash matched. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.217 — 2026-12-13
 
