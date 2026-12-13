@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.201 — 2026-12-12
 
-`quad` is locked and not yet run. Twelve trainings. Arms A through D cross the article cap, 259 or 130, with the undiluted context-outcome pair off or on. Seeds 199, 211, and 223. Every arm takes 4,824 steps. The refusal is off. The polarity gate is off. Arm A is not firm. An untouched twelve is scored. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`quad` ran on the training machine. That log is the record. Twelve copies. Rules off. Arm D at seed 199 does not match the half file. Fresh decoder mean across three seeds is 16, 18, 12, and 13 of 24. The pair-on arms are lower. The seed range is as large as the gap. No arm mean is fresh 8 of 8. Twenty polarity mean is 15, 18, 20, and 19 of 60. None is 9 of 20. D is 8 of 8 on the eight at every seed. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.200 — 2026-12-12
 
