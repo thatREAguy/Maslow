@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.208 — 2026-12-13
 
-`clip` is locked and not yet run. It does not train. It does not add a class. Byte 0 stays a character. A duplicate surface span is blanked. Then `daylight` maps to `day`. Both are programmed rules. They are not added to the pointer line. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`clip` ran on the training machine. That log is the record. It did not train. The pointer is 37 of 70. The overlap blank is 41 of 70. The lemma map is 52 of 70. The blank fixes four bare collisions and does not recover a place. On `the night sky appears dark` it deletes the context `night`. The map moves the twenty from 1 of 20 to 12 of 20. The lines are not added. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.207 — 2026-12-13
 
