@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.213 — 2026-12-13
 
-`size` is locked and not yet run. It does not train. The twelve `aim` rows are restored after raw steps of 0, 0.00005, 0.0005, 0.005, and 0.05. A contrastive arm is not authorized. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`size` ran on the training machine. That log is the record. It did not train. A step of 0 moves nothing. At 0.00005, 0.0005, and 0.005 the bare failures raise the slot, and every placed context rises. At 0.005 `tenrec is pale` reaches 0.999271. At 0.05 those bare slots fall to 0, and `carr` and `zorp` reverse. `tahr` and `cuscus` stay at 1. A contrastive arm was not run. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.212 — 2026-12-13
 
