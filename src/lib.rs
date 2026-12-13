@@ -112,6 +112,7 @@ pub mod miss;
 pub mod clip;
 pub mod absent;
 pub mod hide;
+pub mod aim;
 pub mod none;
 pub mod second;
 pub mod place;

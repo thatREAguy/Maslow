@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.212 — 2026-12-13
+
+`aim` is locked and not yet run. It does not train. One raw step of `loss_sign` is restored. The step size is 0.05. A bare step is aligned only when the slot mass rises and the entity mass falls. A placed step is aligned only when the context mass rises and both the slot and the entity mass fall. A contrastive arm is not authorized. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.211 — 2026-12-13
 
 No loss was added. The proposed post-softmax overlap is already `pair_overlap`. `loss_sign` already scales that pair by 4, twice. Seed 211 was trained with it, and role 3 still put about 0.997 of its mass on `tenrec`. The hide gain stays a programmed rule. It is not written into the weights. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.

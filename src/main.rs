@@ -1248,6 +1248,7 @@ fn main() -> anyhow::Result<()> {
         Some("clip") => maslow::clip::run(std::path::Path::new(".")),
         Some("absent") => maslow::absent::run(std::path::Path::new(".")),
         Some("hide") => maslow::hide::run(std::path::Path::new(".")),
+        Some("aim") => maslow::aim::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),

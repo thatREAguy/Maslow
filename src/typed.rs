@@ -3669,6 +3669,40 @@ impl LocalModel {
         Ok((none, presence))
     }
 
+    /// One raw step of `loss_sign` on this labeled row. The weights are restored. Nothing is written.
+    pub fn aim_step(&mut self, sentence: &str, entity: &str, context: &str, outcome: &str) -> Result<AimRead> {
+        let before = self.model.absence(sentence).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let snap = parameter_snapshot(&self.model)?;
+        let row = SpanRow { sentence: sentence.to_string(), entity: entity.to_string(), context: context.to_string(), outcome: outcome.to_string() };
+        let sentences = [row.sentence.as_str()];
+        let spans = [form_spans(&row)];
+        let cues = [vec![form_cue(&row.sentence)]];
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let stepped = apply_raw_step(&self.model, &grads, 0.05);
+        let after = self.model.absence(sentence);
+        parameter_restore(&self.model, &snap)?;
+        stepped?;
+        let after = after.map_err(|error| anyhow::anyhow!("{error}"))?;
+        let (entity_sum_before, entity_mean_before) = word_mass(&before, entity);
+        let (entity_sum_after, entity_mean_after) = word_mass(&after, entity);
+        let (context_sum_before, context_mean_before) = word_mass(&before, context);
+        let (context_sum_after, context_mean_after) = word_mass(&after, context);
+        Ok(AimRead {
+            slot_before: before.slot_score,
+            slot_after: after.slot_score,
+            entity_sum_before,
+            entity_sum_after,
+            entity_mean_before,
+            entity_mean_after,
+            context_sum_before,
+            context_sum_after,
+            context_mean_before,
+            context_mean_after,
+            context_present: !context.is_empty(),
+        })
+    }
+
     /// The old fields, except context comes from the presence logit and the byte pointer.
     /// A non-positive logit leaves the context empty. The absent class is not consulted.
     pub fn point_gated(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
@@ -5216,6 +5250,20 @@ pub struct AbsenceRead {
     pub words: Vec<AbsenceWord>,
 }
 
+pub struct AimRead {
+    pub slot_before: f32,
+    pub slot_after: f32,
+    pub entity_sum_before: f32,
+    pub entity_sum_after: f32,
+    pub entity_mean_before: f32,
+    pub entity_mean_after: f32,
+    pub context_sum_before: f32,
+    pub context_sum_after: f32,
+    pub context_mean_before: f32,
+    pub context_mean_after: f32,
+    pub context_present: bool,
+}
+
 /// One forward. `refused` is the context after the entity-context rule. The raw point is unchanged.
 pub struct ModeRead {
     pub sum: FieldPoint,
@@ -6676,6 +6724,52 @@ fn grad_moved(model: &TypedTransformer, grads: &candle_core::backprop::GradStore
     let Some(grad) = grads.get(var.as_tensor()) else { return Ok(false) };
     let values = grad.flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
     Ok(values.iter().any(|value| value.abs() > 0.0))
+}
+
+fn word_mass(read: &AbsenceRead, word: &str) -> (f32, f32) {
+    if word.is_empty() {
+        return (0.0, 0.0);
+    }
+    read.words.iter().find(|item| item.text == word).map(|item| (item.sum, item.mean)).unwrap_or((0.0, 0.0))
+}
+
+fn parameter_snapshot(model: &TypedTransformer) -> Result<Vec<(String, Tensor)>> {
+    let data = model.varmap.data().lock().expect("varmap");
+    let mut rows = Vec::new();
+    for (name, var) in data.iter() {
+        let owned = var.as_tensor().copy().map_err(|error| anyhow::anyhow!("{error}"))?;
+        rows.push((name.clone(), owned));
+    }
+    Ok(rows)
+}
+
+fn parameter_restore(model: &TypedTransformer, snap: &[(String, Tensor)]) -> Result<()> {
+    let data = model.varmap.data().lock().expect("varmap");
+    for (name, value) in snap {
+        let var = data.get(name).ok_or_else(|| anyhow::anyhow!("the parameter {name} is missing"))?;
+        var.set(value).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    Ok(())
+}
+
+fn apply_raw_step(model: &TypedTransformer, grads: &candle_core::backprop::GradStore, lr: f64) -> Result<()> {
+    let updates = {
+        let data = model.varmap.data().lock().expect("varmap");
+        let mut updates = Vec::new();
+        for (name, var) in data.iter() {
+            if let Some(grad) = grads.get(var.as_tensor()) {
+                let stepped = var.as_tensor().sub(&grad.affine(lr, 0.0).map_err(|error| anyhow::anyhow!("{error}"))?).map_err(|error| anyhow::anyhow!("{error}"))?;
+                updates.push((name.clone(), stepped));
+            }
+        }
+        updates
+    };
+    let data = model.varmap.data().lock().expect("varmap");
+    for (name, value) in &updates {
+        let var = data.get(name).ok_or_else(|| anyhow::anyhow!("the parameter {name} is missing"))?;
+        var.set(value).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    Ok(())
 }
 
 fn top_word_scored(sentence: &str, weights: &[f32], len: usize, average: bool) -> (String, f32) {
