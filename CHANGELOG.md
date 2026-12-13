@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.203 — 2026-12-13
+
+`band` is locked and not yet run. It does not train. It rescores the pick files on 48 structural rows. The old sixteen does not choose. A floor of 3,200 is printed and does not choose. The clause-and-stem path is not this reader. Seed 223 at step 4,824 is already fresh 5 of 8, not 8 of 8. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.202 — 2026-12-13
 
 `pick` ran on the training machine. That log is the record. The dev sixteen chose the last step for seeds 199 and 211. It chose step 400 for seed 223, where the dev score was 16 of 16. That file is fresh 3 of 8 and fronted 3 of 6. The last step of the same seed is fresh 5 of 8 and fronted 6 of 6. A perfect dev score is not a perfect fresh score. The final step is not the quad arm B file. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.

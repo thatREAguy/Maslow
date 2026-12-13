@@ -18,7 +18,7 @@ const STEPS: u32 = 4824;
 const EVERY: u32 = 400;
 const SEEDS: [u64; 3] = [199, 211, 223];
 const DEV_WORDS: [&str; 6] = ["jird", "dikdik", "oncilla", "tarsier", "graben", "polje"];
-const DEV: [(&str, &str); 16] = [
+pub(crate) const DEV: [(&str, &str); 16] = [
     ("jird is pale", "jird||is|pale"),
     ("jird is pale at graben", "jird|graben|is|pale"),
     ("dikdik is gray", "dikdik||is|gray"),
