@@ -1253,6 +1253,7 @@ fn main() -> anyhow::Result<()> {
         Some("move") => maslow::move_check::run(std::path::Path::new(".")),
         Some("seeds") => maslow::seeds::run(std::path::Path::new(".")),
         Some("suite") => maslow::suite::run(std::path::Path::new(".")),
+        Some("once") => maslow::once::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),

@@ -72,13 +72,13 @@ pub fn run(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn overlap_blank(entity: &str, context: &str, relation: &str, outcome: &str) -> String {
+pub(crate) fn overlap_blank(entity: &str, context: &str, relation: &str, outcome: &str) -> String {
     let context = if !context.is_empty() && context == entity { "" } else { context };
     let outcome = if !outcome.is_empty() && outcome == entity { "" } else { outcome };
     format!("{entity}|{context}|{relation}|{outcome}")
 }
 
-fn lexical(fields: &str, sentence: &str) -> String {
+pub(crate) fn lexical(fields: &str, sentence: &str) -> String {
     let mut parts: Vec<String> = fields.split('|').map(|part| part.to_string()).collect();
     if parts.len() != 4 { return fields.to_string(); }
     if parts[1] == "daylight" { parts[1] = "day".to_string(); }
@@ -107,7 +107,7 @@ fn weight(dir: &Path, seed: u64, step: u32) -> PathBuf {
     dir.join("maslow_v01202_pick").join(format!("watch-{seed}")).join(format!("watch-{seed}-{step}.safetensors"))
 }
 
-fn banks() -> Vec<(&'static str, Vec<(&'static str, String)>)> {
+pub(crate) fn banks() -> Vec<(&'static str, Vec<(&'static str, String)>)> {
     vec![
         ("eight", ROWS.iter().map(|row| (row.sentence, format!("{}|{}|{}|{}", row.entity, row.context, row.relation, row.outcome))).collect()),
         ("fresh", FRESH.iter().map(|row| (row.sentence, gold_held(row))).collect()),

@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.217 — 2026-12-13
+
+`once` is locked and not yet run. It does not train. One restored step of 0.005 on `quokka is not white` is scored on the seventy sentences. The four rows that step already moved are not the fresh, prior, and reserved misses. The lemma map is a programmed rule and is not the pointer. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.216 — 2026-12-13
 
 `suite` ran on the training machine. That log is the record. It did not train. Seed 199 at step 3200 is 35 of 70 on the mean and 35 of 70 on the sum. Seed 211 at step 2000 is 37 of 70 on both. Seed 199 wins three bare rows. Seed 211 wins five placed rows. A slot of 1 on `tenrec` is not a higher suite. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
