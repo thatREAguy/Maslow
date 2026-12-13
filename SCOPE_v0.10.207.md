@@ -1,14 +1,38 @@
 # Maslow v0.10.207 — Miss
 
-**Status:** locked. Not yet run. This command does not train. It does not add a row. It does not write a checkpoint. The seated file is not rewritten. The locked checkpoint is not overwritten. The pick files are not rewritten. No copy is installed. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. That log is the record. This command did not train. No row was added. No checkpoint was written. The seated file was not rewritten. The locked checkpoint was not overwritten. The pick files were not rewritten. No copy is installed. This is not a 99.4% result. This is not autonomous learning.
 
-The span score on seed 211 at step 2000 is 37 of 70, not 38 of 70. Eight 8, fresh 2, prior 7, reserved 7, fronted 6, twenty 1, untouched 6.
+Seed 211, step 2000. The span pointer, mean pooling, repair not applied. Seated `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. Locked `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. Both held after the run.
 
-Eleven of the twenty gold contexts are not words in the sentence. `marked` requires a word boundary. `day` does not match inside `daylight`. `clouds` does not occur in `overcast`. A byte pointer cannot be trained to emit those strings. A nonce noun in the same frame still leaves the scorer asking for `day` and `clouds`. That is not a path from 1 of 20 to 20 of 20.
+| Suite | Span misses | Gold context not a token |
+|---|---|---|
+| Eight | 0 of 8 | 0 |
+| Fresh | 6 of 8 | 0 |
+| Prior | 1 of 8 | 0 |
+| Reserved | 1 of 8 | 0 |
+| Fronted | 0 of 6 | 0 |
+| Twenty | 19 of 20 | 11 |
+| Untouched | 6 of 12 | 0 |
+| All | 33 of 70 | 11 |
 
-The eight color-pointer repairs are `<noun> is not <color> at <place>`. Rows of that shape are already in the lesson. The swap is the same on the untrained file. Another copy of the template is not a new supervision. The span loss already points context at the context word. It does not point at "the token after `at`" as a separate rule.
+The one twenty hit is `grass is not blue during the day`. The gold context `day` is a word in that sentence.
 
-This command opens seed 211 at step 2000 and prints every span miss. It also counts the gold contexts that are not tokens. Nothing below is a score until the training machine runs it.
+Four other twenty rows are exact except the context string. The pointer said `daylight`. The gold says `day`.
+
+| Sentence | Got | Gold |
+|---|---|---|
+| `during daylight the sky is blue` | `sky\|daylight\|is\|blue` | `sky\|day\|is\|blue` |
+| `the daylight snow is white` | `snow\|daylight\|is\|white` | `snow\|day\|is\|white` |
+| `snow is not green during daylight` | `snow\|daylight\|is not\|green` | `snow\|day\|is not\|green` |
+| `daylight snow is not green` | `snow\|daylight\|is not\|green` | `snow\|day\|is not\|green` |
+
+The other seven absent-token rows are wrong in more than the context string. `clouds` still does not occur in `overcast`.
+
+The fresh misses are not the eight color-pointer repairs. Six of them copy the entity into the context slot: `tenrec|tenrec`, `numbat|numbat`, `quokka|quokka`, including the bare rows with no `at`. The two fresh hits are `cuscus is not green` and `cuscus is not green at kame`. Prior misses only `tahr is gray at cay`, which dropped `cay`. Reserved misses only `quoll is not blue at jebel`, which copied `quoll`.
+
+Where the verb is `looks`, `covers`, `makes`, or `appears`, the relation slot is often empty. The twenty hit uses `is not`.
+
+A protocol PASS is not a score.
 
 ```text
 maslow.exe miss

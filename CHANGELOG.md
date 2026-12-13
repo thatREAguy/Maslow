@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.207 — 2026-12-13
 
-`miss` is locked and not yet run. It does not train. Eleven twenty gold contexts are not words in the sentence. `day` is not a span of `daylight`. A nonce frame does not write that string. The negated `at` rows are already in the lesson. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`miss` ran on the training machine. That log is the record. It did not train. Span misses are 33 of 70. Eleven twenty gold contexts are not tokens. Four of those rows are otherwise exact: the pointer said `daylight` and the gold says `day`. The fresh misses copy the entity into the context slot. They are not the negated `at` repairs. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.206 — 2026-12-13
 
