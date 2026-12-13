@@ -118,6 +118,7 @@ pub mod move_check;
 pub mod seeds;
 pub mod suite;
 pub mod once;
+pub mod rest;
 pub mod none;
 pub mod second;
 pub mod place;

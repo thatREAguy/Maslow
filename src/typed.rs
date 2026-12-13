@@ -3741,6 +3741,22 @@ impl LocalModel {
         Ok(before.into_iter().zip(after).collect())
     }
 
+    /// Every parameter, in name order. A match after a restored step is the tensor check.
+    pub fn parameter_digest(&self) -> Result<String> {
+        let mut rows = parameter_snapshot(&self.model)?;
+        rows.sort_by(|left, right| left.0.cmp(&right.0));
+        let mut bytes = Vec::new();
+        for (name, tensor) in rows {
+            bytes.extend(name.as_bytes());
+            bytes.push(0);
+            let values = tensor.flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+            for value in values {
+                bytes.extend(value.to_le_bytes());
+            }
+        }
+        Ok(crate::foundation::sha256_hex(&bytes))
+    }
+
     /// The old fields, except context comes from the presence logit and the byte pointer.
     /// A non-positive logit leaves the context empty. The absent class is not consulted.
     pub fn point_gated(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {

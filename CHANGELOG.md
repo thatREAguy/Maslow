@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.218 — 2026-12-13
+
+`rest` is locked and not yet run. It does not train. The same restored step is read on seeds 199, 211, and 223 at 0.0005 and 0.005. `quokka is not white` is not a transfer count. Four sealed sentences are outside the seventy. A break reports context, outcome, and polarity separately. Restoration is a hash of the tensors. A programmed rule is not applied. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.217 — 2026-12-13
 
 `once` ran on the training machine. That log is the record. It did not train. One restored step on `quokka is not white` moved the pointer from 37 of 70 to 44 of 70. Fresh went from 2 of 8 to 8 of 8. `mink is pale at auk` and `grass is not blue during the day` broke. The programmed map moved from 52 of 70 to 53 of 70. The step was restored. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
