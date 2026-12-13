@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.206 — 2026-12-13
 
-`raw` is locked and not yet run. It does not train. The seventy suite sentences are not clause-split. The command prints the rows repair changes, and it scores `point_none` with repair off, trained against untrained. A neural field counts an empty slot that was already empty. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`raw` ran on the training machine. That log is the record. It did not train. The seventy sentences are not split. The same eight negated `at` rows are swapped on the trained file and the untrained file. The span pointer scores 0 of 70 untrained and 1 of 20 on the twenty when trained. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.205 — 2026-12-13
 
