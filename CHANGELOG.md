@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.210 — 2026-12-13
+
+`hide` is locked and not yet run. It does not train. The sum of `cay` was 0.2018 and the slot was 0.7974, so a sum or a byte max does not select `cay`. Hiding the entity string is scored apart from the reader. Role 1 and role 3 already have a pair penalty at scale 4. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.209 — 2026-12-13
 
 `absent` ran on the training machine. That log is the record. It did not train. The slot was eligible on all 70. A bare-row gradient reached `none` and `presence.weight`. The presence head is still not read. True absence is 17. Failed abstain is 4: `tenrec`, `numbat`, `quokka`, and `quagga`, with the context mass on the entity. Extracted is 27. Missed word is 18, and 10 of those gold contexts are not tokens. False absence is 4, including `tahr is gray at cay`, where the slot 0.7974 beat `cay`. Sum and mean disagree on 1 row. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.

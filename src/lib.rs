@@ -111,6 +111,7 @@ pub mod raw;
 pub mod miss;
 pub mod clip;
 pub mod absent;
+pub mod hide;
 pub mod none;
 pub mod second;
 pub mod place;
