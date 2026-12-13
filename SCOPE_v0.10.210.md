@@ -1,14 +1,37 @@
 # Maslow v0.10.210 — Hide
 
-**Status:** locked. Not yet run. This command does not train. It does not change the reader. It does not write a checkpoint. The seated file is not rewritten. The locked checkpoint is not overwritten. The pick files are not rewritten. No copy is installed. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. That log is the record. This command did not train. The reader was not changed. No checkpoint was written. The seated file was not rewritten. The locked checkpoint was not overwritten. The pick files were not rewritten. No copy is installed. This is not a 99.4% result. This is not autonomous learning.
 
-`tahr is gray at cay` does not fall to the mean. `cay` summed to 0.2018. The slot was 0.7974. The role weights are a softmax, so the mass on a word is that sum, and a byte max cannot exceed it. 0.2018 does not beat 0.7974. Comparing the sum, or the max, to the slot does not select `cay`. `bog` and `zee` were already selected under the mean.
+Seed 211, step 2000, 124,381 parameters. Seated `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. Locked `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. Both held after the run.
 
-Role 1 and role 3 already have a pair penalty at scale 4 in `loss_sign`. That penalty did not keep the context mass off `tenrec`. This command does not add another one.
+These counts are the context string only. They are not the four-field tuple.
 
-Hiding the entity string before the context choice is a programmed rule. It is scored on its own line. It is not written into `point_none`. A row the mean already got right, and this rule then misses, is counted as a break. `the night sky appears dark` has the gold context on the same word as the entity.
+| Rule | Context matches |
+|---|---|
+| Mean against the slot | 44 of 70 |
+| Sum against the slot | 45 of 70 |
+| Mean after hiding the entity string | 52 of 70 |
 
-The three context lines are mean against the slot, sum against the slot, and mean after the entity string is hidden. They are not added. Seed 211 at step 2000. Nothing below is a score until the training machine runs it.
+The sum changes one row. `the fjeld tapir looks pale`: `fjeld` sums to 0.5571 and the slot is 0.4415, so the sum selects `fjeld`. The mean does not. `tahr is gray at cay` was not printed. Mean, sum, and the mask all leave that context empty. `cay` does not beat the slot.
+
+Hiding the entity string is a programmed rule. It matches nine contexts the mean missed, and it breaks one the mean had right.
+
+| Sentence | Mean | After the hide | Gold context |
+|---|---|---|---|
+| `tenrec is pale` | tenrec | empty | empty |
+| `tenrec is pale at sike` | tenrec | sike, sum 0.0029 | sike |
+| `numbat is gray` | numbat | empty | empty |
+| `numbat is gray at rinn` | numbat | rinn, sum 0.2904 | rinn |
+| `quokka is not white` | quokka | empty | empty |
+| `quokka is not white at carr` | quokka | carr, sum 0.0004 | carr |
+| `quoll is not blue at jebel` | quoll | jebel, sum 0.0016 | jebel |
+| `quagga is gray` | quagga | empty | empty |
+| `karst makes the paca green` | paca | karst, sum 0.0235 | karst |
+| `the night sky appears dark` | night | appears | night |
+
+The break is the whole context mass. `night` sums to 1.0000, and it is also the entity, so hiding it leaves `appears`. `sike`, `carr`, and `jebel` are selected only because their leftover mass is above a slot of 0. `quagga is not blue at karst` hides `quagga` and selects `blue`, not `karst`.
+
+A protocol PASS is not a score. A hidden span is not the reader.
 
 ```text
 maslow.exe hide

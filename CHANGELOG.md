@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.210 — 2026-12-13
 
-`hide` is locked and not yet run. It does not train. The sum of `cay` was 0.2018 and the slot was 0.7974, so a sum or a byte max does not select `cay`. Hiding the entity string is scored apart from the reader. Role 1 and role 3 already have a pair penalty at scale 4. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`hide` ran on the training machine. That log is the record. It did not train. The reader was not changed. Context matches, not the four-field tuple: mean 44 of 70, sum 45 of 70, entity hidden 52 of 70. The sum changes one row, `the fjeld tapir looks pale`. It does not select `cay`. Hiding the entity string breaks `the night sky appears dark`, where `night` sums to 1.0000. `sike`, `carr`, and `jebel` are leftover mass above a slot of 0. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.209 — 2026-12-13
 
