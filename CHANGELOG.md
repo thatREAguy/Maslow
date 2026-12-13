@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.216 — 2026-12-13
+
+`suite` is locked and not yet run. It does not train. `placed-neg` at 0.005 is not `other both 3 of 3` on seed 211 or seed 223. The seventy `raw` sentences are read on seed 199 at step 3200 and seed 211 at step 2000. Repair is not applied. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.215 — 2026-12-13
 
 `seeds` ran on the training machine. That log is the record. It did not train. The placed affirmative is a new direct hit at 0.005 on seeds 199, 211, and 223. The other direct hits are either already present or limited to one or two seeds. Transfer is not the same pattern on two seeds. Seed 199 already matched both unfamiliar tuples before the step. Seed 223, supervising the placed affirmative at 0.005, turns four `is not` relations into `is`. A gold-free update was not run. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
