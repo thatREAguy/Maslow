@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.202 — 2026-12-13
 
-`pick` is locked and not yet run. Arm B only. Three seeds. A checkpoint is written every 400 steps. The dev sixteen chooses the step. The suites are scored after that choice. The clause-and-stem path is not this reader. A suite does not choose the seed. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`pick` ran on the training machine. That log is the record. The dev sixteen chose the last step for seeds 199 and 211. It chose step 400 for seed 223, where the dev score was 16 of 16. That file is fresh 3 of 8 and fronted 3 of 6. The last step of the same seed is fresh 5 of 8 and fronted 6 of 6. A perfect dev score is not a perfect fresh score. The final step is not the quad arm B file. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.201 — 2026-12-12
 
