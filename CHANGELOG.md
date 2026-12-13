@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.216 — 2026-12-13
 
-`suite` is locked and not yet run. It does not train. `placed-neg` at 0.005 is not `other both 3 of 3` on seed 211 or seed 223. The seventy `raw` sentences are read on seed 199 at step 3200 and seed 211 at step 2000. Repair is not applied. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`suite` ran on the training machine. That log is the record. It did not train. Seed 199 at step 3200 is 35 of 70 on the mean and 35 of 70 on the sum. Seed 211 at step 2000 is 37 of 70 on both. Seed 199 wins three bare rows. Seed 211 wins five placed rows. A slot of 1 on `tenrec` is not a higher suite. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.215 — 2026-12-13
 
