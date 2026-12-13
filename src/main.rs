@@ -1241,6 +1241,7 @@ fn main() -> anyhow::Result<()> {
         Some("pick-read") => maslow::pick::read(std::path::Path::new(".")),
         Some("pick-reload") => maslow::pick::reload(std::path::Path::new(".")),
         Some("band") => maslow::band::run(std::path::Path::new(".")),
+        Some("mark") => maslow::mark::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),

@@ -105,6 +105,7 @@ pub mod modes;
 pub mod quad;
 pub mod pick;
 pub mod band;
+pub mod mark;
 pub mod none;
 pub mod second;
 pub mod place;
