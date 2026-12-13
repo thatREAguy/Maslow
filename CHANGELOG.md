@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.220 — 2026-12-13
+
+The milestone is locked. This is not a run. `same` passed its protocol and failed the candidate gate. That finding stands. PEAK stays seated. Historical benchmarks are not rewritten. The next milestone is shared learning that does not sacrifice a previously correct tuple. Evidence-derived acquisition without a supplied gold tuple comes after that. Autonomous learning remains pending. Production scaling remains pending. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.219 — 2026-12-13
 
 `same` ran on the training machine. That log is the record. It did not train. Every step is `candidate false`. At 0.0005, 0.001, and 0.002 every seed breaks nothing, and no gained sentence is shared. At 0.005, `bintur is dark at fjeld` and `quokka is not white at carr` are both-hits on two seeds, and those seeds also break correct tuples. Nothing was written. This is not a 99.4% result. This is not autonomous learning.

@@ -4,6 +4,10 @@ The current target is steps 1 through 4. Scale and INT4 are later. They are not 
 
 Programming a rule into Maslow is not Maslow learning a rule.
 
+## Next milestone — 2026-12-13
+
+`same` v0.10.219 passed its protocol and failed the candidate gate. That negative finding stands. PEAK stays seated. The installed file is not replaced. Historical benchmarks are not rewritten. The next milestone is shared learning that does not sacrifice a previously correct tuple. Evidence-derived acquisition without a supplied gold tuple comes after that, and not before. Autonomous learning remains pending. Production scaling remains pending. See `SCOPE_v0.10.220.md`.
+
 ## Where the frozen reader stands
 
 The contradiction and corroboration protocols are closed. They are one evidence lifecycle on readings the frozen file had already produced. They are not step 4.
