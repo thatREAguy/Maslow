@@ -1244,6 +1244,7 @@ fn main() -> anyhow::Result<()> {
         Some("mark") => maslow::mark::run(std::path::Path::new(".")),
         Some("audit") => maslow::audit::run(std::path::Path::new(".")),
         Some("raw") => maslow::raw::run(std::path::Path::new(".")),
+        Some("miss") => maslow::miss::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),

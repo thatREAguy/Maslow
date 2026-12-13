@@ -108,6 +108,7 @@ pub mod band;
 pub mod mark;
 pub mod audit;
 pub mod raw;
+pub mod miss;
 pub mod none;
 pub mod second;
 pub mod place;
