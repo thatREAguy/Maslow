@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.215 — 2026-12-13
 
-`seeds` is locked and not yet run. It does not train. The restored step is repeated on a bare affirmative, a placed affirmative, a bare negative, and a placed negative, at seeds 199, 211, and 223. A hit is both tuples. A gold-free update is not this command. A contrastive arm is not authorized. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`seeds` ran on the training machine. That log is the record. It did not train. The placed affirmative is a new direct hit at 0.005 on seeds 199, 211, and 223. The other direct hits are either already present or limited to one or two seeds. Transfer is not the same pattern on two seeds. Seed 199 already matched both unfamiliar tuples before the step. Seed 223, supervising the placed affirmative at 0.005, turns four `is not` relations into `is`. A gold-free update was not run. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.214 — 2026-12-13
 
