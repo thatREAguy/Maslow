@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.205 — 2026-12-13
 
-`audit` is locked and not yet run. It does not train. Arm A is the trained span file at seed 211 step 2000. Arm B is an untrained span file at seed 701. Arm C does not call the network. Arm D is the recorded clause-stem file when its hash matches. The quad and pick mismatch stays unresolved. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`audit` ran on the training machine. That log is the record. It did not train. The untrained span file matches the trained file on every exact suite. The twenty is 20 of 20 raw on both, and on the recorded clause-stem file. The no-network arm is 0. Repair closes the raw misses. Fit changes nothing. One untouched raw row moves with training, from 9 of 12 to 10 of 12, and the exact score does not. This is not the `point_none` read. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.204 — 2026-12-13
 
