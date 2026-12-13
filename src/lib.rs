@@ -119,6 +119,7 @@ pub mod seeds;
 pub mod suite;
 pub mod once;
 pub mod rest;
+pub mod same;
 pub mod none;
 pub mod second;
 pub mod place;
