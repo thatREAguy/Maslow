@@ -52,6 +52,7 @@ pub use typed::write_untrained_local;
 pub use typed::write_untrained_long;
 pub use typed::checkpoint_layout;
 pub use typed::LocalModel;
+pub use typed::AbsenceRead;
 pub use typed::LocalReading;
 pub use typed::field_confidence;
 pub use typed::train_side;

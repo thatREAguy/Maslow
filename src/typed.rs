@@ -3651,6 +3651,24 @@ impl LocalModel {
         self.model.point_none(sentence).map_err(|error| anyhow::anyhow!("{error}"))
     }
 
+    /// Role 3 against the learned slot. No blanking and no lemma.
+    pub fn absence(&self, sentence: &str) -> Result<AbsenceRead> {
+        self.model.absence(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    /// One bare row. Backward only. The file is not written.
+    pub fn bare_slot_gradient(&mut self) -> Result<(bool, bool)> {
+        let row = SpanRow { sentence: "bracken is blue".to_string(), entity: "bracken".to_string(), context: String::new(), outcome: "blue".to_string() };
+        let sentences = [row.sentence.as_str()];
+        let spans = [form_spans(&row)];
+        let cues = [vec![form_cue(&row.sentence)]];
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let none = grad_moved(&self.model, &grads, "none")?;
+        let presence = grad_moved(&self.model, &grads, "presence.weight")?;
+        Ok((none, presence))
+    }
+
     /// The old fields, except context comes from the presence logit and the byte pointer.
     /// A non-positive logit leaves the context empty. The absent class is not consulted.
     pub fn point_gated(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
@@ -5181,6 +5199,23 @@ pub struct FieldPoint {
     pub operation: String,
 }
 
+pub struct AbsenceWord {
+    pub text: String,
+    pub sum: f32,
+    pub mean: f32,
+}
+
+pub struct AbsenceRead {
+    pub eligible: bool,
+    pub slot_at: usize,
+    pub row_len: usize,
+    pub slot_score: f32,
+    pub entity: String,
+    pub entity_sum: f32,
+    pub entity_mean: f32,
+    pub words: Vec<AbsenceWord>,
+}
+
 /// One forward. `refused` is the context after the entity-context rule. The raw point is unchanged.
 pub struct ModeRead {
     pub sum: FieldPoint,
@@ -5377,6 +5412,27 @@ impl TypedTransformer {
             FieldPoint { entity, context, relation, outcome, operation }
         };
         Ok((pack(false), pack(true)))
+    }
+
+    fn absence(&self, sentence: &str) -> candle_core::Result<AbsenceRead> {
+        let (hidden, lengths, none_at) = self.backbone_none(&[sentence])?;
+        let len = lengths[0];
+        let slot_at = none_at[0];
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &[slot_at + 1], false)?.squeeze(0)?.to_vec2::<f32>()?;
+        let context_row = weights.get(3).cloned().unwrap_or_default();
+        let entity_row = weights.get(1).cloned().unwrap_or_default();
+        let (entity, entity_sum, entity_mean) = word_scores(sentence, &entity_row, len);
+        Ok(AbsenceRead {
+            eligible: slot_at < context_row.len(),
+            slot_at,
+            row_len: context_row.len(),
+            slot_score: context_row.get(slot_at).copied().unwrap_or(0.0),
+            entity,
+            entity_sum,
+            entity_mean,
+            words: all_word_scores(sentence, &context_row, len),
+        })
     }
 
     fn point_none_held(&self, sentence: &str) -> candle_core::Result<(FieldPoint, FieldPoint)> {
@@ -6587,6 +6643,39 @@ fn refuse_entity_context(sentence: &str, context_row: &[f32], len: usize, slot_s
     } else {
         String::new()
     }
+}
+
+fn word_scores(sentence: &str, weights: &[f32], len: usize) -> (String, f32, f32) {
+    let words = all_word_scores(sentence, weights, len);
+    match words.into_iter().max_by(|left, right| left.mean.partial_cmp(&right.mean).unwrap_or(std::cmp::Ordering::Equal)) {
+        Some(word) => (word.text, word.sum, word.mean),
+        None => (String::new(), 0.0, 0.0),
+    }
+}
+
+fn all_word_scores(sentence: &str, weights: &[f32], len: usize) -> Vec<AbsenceWord> {
+    let bytes = sentence.as_bytes();
+    let mut words = Vec::new();
+    let mut start = 0usize;
+    while start < len {
+        while start < len && bytes[start] == b' ' { start += 1; }
+        if start >= len { break; }
+        let mut end = start;
+        while end < len && bytes[end] != b' ' { end += 1; }
+        let mass = weights.get(start..end).unwrap_or(&[]).iter().sum::<f32>();
+        let mean = if end > start { mass / (end - start) as f32 } else { 0.0 };
+        words.push(AbsenceWord { text: sentence[start..end].to_string(), sum: mass, mean });
+        start = end;
+    }
+    words
+}
+
+fn grad_moved(model: &TypedTransformer, grads: &candle_core::backprop::GradStore, name: &str) -> Result<bool> {
+    let data = model.varmap.data().lock().expect("varmap");
+    let var = data.get(name).ok_or_else(|| anyhow::anyhow!("the parameter {name} is missing"))?;
+    let Some(grad) = grads.get(var.as_tensor()) else { return Ok(false) };
+    let values = grad.flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(values.iter().any(|value| value.abs() > 0.0))
 }
 
 fn top_word_scored(sentence: &str, weights: &[f32], len: usize, average: bool) -> (String, f32) {

@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.209 — 2026-12-13
+
+`absent` is locked and not yet run. It does not train. It does not add a class. It scores the learned slot against the words on seed 211 step 2000. One bare backward reports whether the gradient reaches `none` and `presence.weight`. The presence head is not read by `point_none`. A lemma is not counted. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.208 — 2026-12-13
 
 `clip` ran on the training machine. That log is the record. It did not train. The pointer is 37 of 70. The overlap blank is 41 of 70. The lemma map is 52 of 70. The blank fixes four bare collisions and does not recover a place. On `the night sky appears dark` it deletes the context `night`. The map moves the twenty from 1 of 20 to 12 of 20. The lines are not added. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
