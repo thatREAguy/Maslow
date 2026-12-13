@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.212 — 2026-12-13
 
-`aim` is locked and not yet run. It does not train. One raw step of `loss_sign` is restored. The step size is 0.05. A bare step is aligned only when the slot mass rises and the entity mass falls. A placed step is aligned only when the context mass rises and both the slot and the entity mass fall. A contrastive arm is not authorized. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`aim` ran on the training machine. That log is the record. It did not train. One raw step of `loss_sign`, size 0.05, was restored. Aligned signs are 2 of 12. `tahr is gray at cay` moves: the slot falls and `cay` rises. `cuscus is not green at kame` does not move at four decimals. On `tenrec`, `numbat`, `quokka`, and the sealed `qivex`, the step drives the entity mass and the slot down together. `sike` and `rinn` rise. `carr` and `zorp` fall. A contrastive arm was not run. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.211 — 2026-12-13
 
