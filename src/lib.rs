@@ -103,6 +103,7 @@ pub mod sign;
 pub mod half;
 pub mod modes;
 pub mod quad;
+pub mod pick;
 pub mod none;
 pub mod second;
 pub mod place;

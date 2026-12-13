@@ -4930,6 +4930,70 @@ pub fn train_span_quad(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], st
     Ok(GramNote { parameters, rows: diverse.len() + anchors.len(), steps, epochs: 0, batch: 16 })
 }
 
+/// The quad step loop. Writes a file every `every` steps, and at the last step. The pair stays off when `pair34` is false.
+pub fn train_span_watch(dir: &Path, diverse: &[SpanRow], anchors: &[SpanRow], steps: u32, seed: u64, pair34: bool, every: u32) -> Result<GramNote> {
+    if diverse.len() < 32 || anchors.len() < 2 || steps == 0 || every == 0 {
+        anyhow::bail!("the watch lesson needs anchors in the batch");
+    }
+    if diverse.iter().chain(anchors.iter()).any(|row| row.sentence.len() >= OPEN_WINDOW) {
+        anyhow::bail!("a sentence leaves no room for the slot");
+    }
+    std::fs::create_dir_all(dir)?;
+    let mut model = TypedTransformer::with_span_none(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let vb = VarBuilder::from_varmap(&model.varmap, DType::F32, &Device::Cpu);
+    let _ = vb.get_with_hints((64, 1), "presence.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "presence.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints((64, 1), "polarity.weight", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let _ = vb.get_with_hints(1, "polarity.bias", Init::Const(0.0)).map_err(|error| anyhow::anyhow!("{error}"))?;
+    model.attach_byte_stack(&Device::Cpu).map_err(|error| anyhow::anyhow!("{error}"))?;
+    seed_fresh(&model, seed)?;
+    let parameters = model.parameter_count();
+    if parameters != SPAN_NONE_PARAMETERS {
+        anyhow::bail!("the watch copy has {parameters} parameters, not {SPAN_NONE_PARAMETERS}");
+    }
+    let mut opt = model.optimizer(LEARNING_RATE).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut order: Vec<usize> = (0..diverse.len()).collect();
+    let mut step = 0usize;
+    let mut cursor = order.len();
+    let mut anchor_cursor = 0usize;
+    let budget = steps as usize;
+    let every = every as usize;
+    while step < budget {
+        if cursor >= order.len() {
+            order.shuffle(&mut rng);
+            cursor = 0;
+        }
+        let rate = LEARNING_RATE * 0.5 * (1.0 + (std::f64::consts::PI * step as f64 / (budget - 1).max(1) as f64).cos());
+        opt.set_learning_rate(rate);
+        let mut owned: Vec<&SpanRow> = Vec::with_capacity(16);
+        for _ in 0..2 {
+            owned.push(&anchors[anchor_cursor % anchors.len()]);
+            anchor_cursor += 1;
+        }
+        for _ in 0..14 {
+            owned.push(&diverse[order[cursor % order.len()]]);
+            cursor += 1;
+        }
+        let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
+        let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
+        let loss = if pair34 {
+            model.loss_half(&sentences, &spans, &cues)
+        } else {
+            model.loss_sign(&sentences, &spans, &cues)
+        }.map_err(|error| anyhow::anyhow!("{error}"))?;
+        model.backward(&loss, &mut opt).map_err(|error| anyhow::anyhow!("{error}"))?;
+        step += 1;
+        if step % every == 0 || step == budget {
+            let path = dir.join(format!("watch-{seed}-{step}.safetensors"));
+            model.save_weights(&path).map_err(|error| anyhow::anyhow!("{error}"))?;
+        }
+    }
+    drop(opt);
+    Ok(GramNote { parameters, rows: diverse.len() + anchors.len(), steps, epochs: 0, batch: 16 })
+}
+
 fn seed_fresh(model: &TypedTransformer, seed: u64) -> Result<()> {
     let mut rng = StdRng::seed_from_u64(seed);
     let data = model.varmap.data().lock().expect("varmap");

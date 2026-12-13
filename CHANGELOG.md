@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.202 — 2026-12-13
+
+`pick` is locked and not yet run. Arm B only. Three seeds. A checkpoint is written every 400 steps. The dev sixteen chooses the step. The suites are scored after that choice. The clause-and-stem path is not this reader. A suite does not choose the seed. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.201 — 2026-12-12
 
 `quad` ran on the training machine. That log is the record. Twelve copies. Rules off. Arm D at seed 199 does not match the half file. Fresh decoder mean across three seeds is 16, 18, 12, and 13 of 24. The pair-on arms are lower. The seed range is as large as the gap. No arm mean is fresh 8 of 8. Twenty polarity mean is 15, 18, 20, and 19 of 60. None is 9 of 20. D is 8 of 8 on the eight at every seed. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.

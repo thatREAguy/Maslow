@@ -22,7 +22,7 @@ const SEEDS: [u64; 3] = [199, 211, 223];
 const HALF_WEIGHTS: &str = "3eb6b9c504d6d8b98a17da78bde312a021603fbb1dc377166a52cc8293854cc8";
 const CLOSED: [&str; 5] = ["daylight", "day", "night", "clouds", "overcast"];
 const NEW_WORDS: [&str; 7] = ["tapir", "quagga", "paca", "bintur", "fjeld", "karst", "selva"];
-const UNTOUCHED: [(&str, &str); 12] = [
+pub(crate) const UNTOUCHED: [(&str, &str); 12] = [
     ("tapir is pale", "tapir||is|pale"),
     ("tapir is pale at fjeld", "tapir|fjeld|is|pale"),
     ("quagga is gray", "quagga||is|gray"),
@@ -194,7 +194,7 @@ pub fn reload(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn lesson(cap: usize) -> Result<(Vec<SpanRow>, Vec<SpanRow>)> {
+pub(crate) fn lesson(cap: usize) -> Result<(Vec<SpanRow>, Vec<SpanRow>)> {
     let (mut diverse, mut anchors) = parts()?;
     let _ = drop_daylight(&mut diverse) + drop_daylight(&mut anchors);
     let nouns = push_nouns(&mut diverse)?;
