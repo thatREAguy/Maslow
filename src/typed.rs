@@ -3708,6 +3708,39 @@ impl LocalModel {
         })
     }
 
+    /// One raw step on the labeled row, then a read of other sentences. The weights are restored.
+    pub fn step_on(&mut self, sentence: &str, entity: &str, context: &str, outcome: &str, lr: f64, evals: &[&str]) -> Result<Vec<(MoveView, MoveView)>> {
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let row = SpanRow { sentence: sentence.to_string(), entity: entity.to_string(), context: context.to_string(), outcome: outcome.to_string() };
+        let sentences = [row.sentence.as_str()];
+        let spans = [form_spans(&row)];
+        let cues = [vec![form_cue(&row.sentence)]];
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let stepped = apply_raw_step(&self.model, &grads, lr);
+        let mut after = Vec::with_capacity(evals.len());
+        let mut after_error = None;
+        for eval in evals {
+            match self.model.move_view(eval) {
+                Ok(view) => after.push(view),
+                Err(error) => {
+                    after_error = Some(error);
+                    break;
+                }
+            }
+        }
+        parameter_restore(&self.model, &snap)?;
+        stepped?;
+        if let Some(error) = after_error {
+            return Err(anyhow::anyhow!("{error}"));
+        }
+        Ok(before.into_iter().zip(after).collect())
+    }
+
     /// The old fields, except context comes from the presence logit and the byte pointer.
     /// A non-positive logit leaves the context empty. The absent class is not consulted.
     pub fn point_gated(&self, sentence: &str) -> Result<(FieldPoint, FieldPoint)> {
@@ -5269,6 +5302,13 @@ pub struct AimRead {
     pub context_present: bool,
 }
 
+pub struct MoveView {
+    pub slot: f32,
+    pub mass: Vec<(String, f32)>,
+    pub sum_line: String,
+    pub mean_line: String,
+}
+
 /// One forward. `refused` is the context after the entity-context rule. The raw point is unchanged.
 pub struct ModeRead {
     pub sum: FieldPoint,
@@ -5485,6 +5525,18 @@ impl TypedTransformer {
             entity_sum,
             entity_mean,
             words: all_word_scores(sentence, &context_row, len),
+        })
+    }
+
+    fn move_view(&self, sentence: &str) -> candle_core::Result<MoveView> {
+        let read = self.absence(sentence)?;
+        let (sum, mean) = self.point_none(sentence)?;
+        let line = |point: FieldPoint| format!("{}|{}|{}|{}", point.entity, point.context, point.relation, point.outcome);
+        Ok(MoveView {
+            slot: read.slot_score,
+            mass: read.words.into_iter().map(|word| (word.text, word.sum)).collect(),
+            sum_line: line(sum),
+            mean_line: line(mean),
         })
     }
 

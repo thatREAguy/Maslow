@@ -54,6 +54,7 @@ pub use typed::checkpoint_layout;
 pub use typed::LocalModel;
 pub use typed::AbsenceRead;
 pub use typed::AimRead;
+pub use typed::MoveView;
 pub use typed::LocalReading;
 pub use typed::field_confidence;
 pub use typed::train_side;
