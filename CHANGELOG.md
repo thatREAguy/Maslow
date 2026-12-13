@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.204 — 2026-12-13
 
-`mark` is locked and not yet run. It does not train. It scores the three files `band` already chose. Rules on is one line. The clause-and-stem functions are another line. The two are not added. There is no file at step 200. A lower structural score is not a worse suite. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`mark` ran on the training machine. That log is the record. It did not train. Rules on and the stem functions were not added. The stem line is 20 of 20 on the twenty for every span file and for the 122,011-parameter file. The count does not change with the checkpoint. Rules on leaves the twenty at 5, 5, and 7. Seed 211 rules-on fresh 8 of 8 was 2 of 8 with the rule off. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.203 — 2026-12-13
 
