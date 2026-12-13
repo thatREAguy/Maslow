@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.203 — 2026-12-13
 
-`band` is locked and not yet run. It does not train. It rescores the pick files on 48 structural rows. The old sixteen does not choose. A floor of 3,200 is printed and does not choose. The clause-and-stem path is not this reader. Seed 223 at step 4,824 is already fresh 5 of 8, not 8 of 8. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`band` ran on the training machine. That log is the record. It did not train. The 48-row split chose step 3200, step 2000, and step 1600. Seed 223 at that peak is fresh 3 of 8 and fronted 3 of 6. The same seed at step 4,824 is fresh 5 of 8 and fronted 6 of 6. The split's fronted rows are 12 of 16 at both files. Nothing was installed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.202 — 2026-12-13
 
