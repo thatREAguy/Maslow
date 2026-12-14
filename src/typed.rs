@@ -3839,7 +3839,71 @@ impl LocalModel {
         self.read_step(evidence, lr, evals, false)
     }
 
+    /// The gradient of the agreed-read loss. No step is applied.
+    pub fn evidence_grad(&mut self, evidence: &[&str]) -> Result<(f32, Vec<Vec<f32>>, Vec<f32>)> {
+        let (_tuple, rows) = self.agreed_rows(evidence)?;
+        let sentences: Vec<&str> = rows.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = rows.iter().map(form_spans).collect();
+        let cues: Vec<Vec<(usize, usize)>> = rows.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let role_q = self.model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?;
+        let roles = grads.get(role_q).ok_or_else(|| anyhow::anyhow!("the role gradient is missing"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let pole = {
+            let data = self.model.varmap.data().lock().expect("varmap");
+            let weight = data.get("polarity.weight").ok_or_else(|| anyhow::anyhow!("the polarity weight is missing"))?;
+            match grads.get(weight.as_tensor()) {
+                Some(grad) => grad.flatten_all().and_then(|grad| grad.to_vec1::<f32>()).map_err(|error| anyhow::anyhow!("{error}"))?,
+                None => Vec::new(),
+            }
+        };
+        Ok((value, roles, pole))
+    }
+
+    /// Mean-score winner, runner, and their scores for roles 1 through 4. No step is applied.
+    pub fn role_gap(&self, sentence: &str) -> Result<Vec<(String, f32, String, f32)>> {
+        self.model.role_gap(sentence).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
     fn read_step(&mut self, evidence: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
+        let (tuple, rows) = self.agreed_rows(evidence)?;
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let sentences: Vec<&str> = rows.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = rows.iter().map(form_spans).collect();
+        let cues: Vec<Vec<(usize, usize)>> = rows.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let stepped = apply_raw_step(&self.model, &grads, lr);
+        let mut after = Vec::with_capacity(evals.len());
+        let mut after_error = None;
+        if stepped.is_ok() {
+            for eval in evals {
+                match self.model.move_view(eval) {
+                    Ok(view) => after.push(view),
+                    Err(error) => {
+                        after_error = Some(error);
+                        break;
+                    }
+                }
+            }
+        }
+        if restore || stepped.is_err() || after_error.is_some() {
+            parameter_restore(&self.model, &snap)?;
+        }
+        stepped?;
+        if let Some(error) = after_error {
+            return Err(anyhow::anyhow!("{error}"));
+        }
+        Ok((value, tuple, before.into_iter().zip(after).collect()))
+    }
+
+    fn agreed_rows(&self, evidence: &[&str]) -> Result<(String, Vec<SpanRow>)> {
         if evidence.len() < 2 {
             return Err(anyhow::anyhow!("an agreement needs two sentences"));
         }
@@ -3874,39 +3938,7 @@ impl LocalModel {
             }
             rows.push(row);
         }
-        let mut before = Vec::with_capacity(evals.len());
-        for eval in evals {
-            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
-        }
-        let snap = parameter_snapshot(&self.model)?;
-        let sentences: Vec<&str> = rows.iter().map(|row| row.sentence.as_str()).collect();
-        let spans: Vec<[(usize, usize); 3]> = rows.iter().map(form_spans).collect();
-        let cues: Vec<Vec<(usize, usize)>> = rows.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
-        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
-        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
-        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
-        let stepped = apply_raw_step(&self.model, &grads, lr);
-        let mut after = Vec::with_capacity(evals.len());
-        let mut after_error = None;
-        if stepped.is_ok() {
-            for eval in evals {
-                match self.model.move_view(eval) {
-                    Ok(view) => after.push(view),
-                    Err(error) => {
-                        after_error = Some(error);
-                        break;
-                    }
-                }
-            }
-        }
-        if restore || stepped.is_err() || after_error.is_some() {
-            parameter_restore(&self.model, &snap)?;
-        }
-        stepped?;
-        if let Some(error) = after_error {
-            return Err(anyhow::anyhow!("{error}"));
-        }
-        Ok((value, tuple, before.into_iter().zip(after).collect()))
+        Ok((tuple, rows))
     }
 
     pub fn write_weights(&self, path: &Path) -> Result<()> {
@@ -5848,6 +5880,20 @@ impl TypedTransformer {
         })
     }
 
+    fn role_gap(&self, sentence: &str) -> candle_core::Result<Vec<(String, f32, String, f32)>> {
+        let (hidden, lengths, none_at) = self.backbone_none(&[sentence])?;
+        let len = lengths[0];
+        let slot = none_at[0];
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &[slot + 1], false)?.squeeze(0)?.to_vec2::<f32>()?;
+        let mut gaps = Vec::new();
+        for role in 1..5 {
+            let row = weights.get(role).map(Vec::as_slice).unwrap_or(&[]);
+            gaps.push(two_best(sentence, row, len));
+        }
+        Ok(gaps)
+    }
+
     fn point_none_held(&self, sentence: &str) -> candle_core::Result<(FieldPoint, FieldPoint)> {
         let read = self.point_none_modes(sentence)?;
         let mut mean = read.mean;
@@ -7184,6 +7230,40 @@ fn apply_raw_step(model: &TypedTransformer, grads: &candle_core::backprop::GradS
         var.set(value).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     Ok(())
+}
+
+fn two_best(sentence: &str, weights: &[f32], len: usize) -> (String, f32, String, f32) {
+    let mut best = (String::new(), f32::NEG_INFINITY);
+    let mut next = (String::new(), f32::NEG_INFINITY);
+    let bytes = sentence.as_bytes();
+    let mut start = 0usize;
+    while start < len {
+        while start < len && bytes[start] == b' ' {
+            start += 1;
+        }
+        if start >= len {
+            break;
+        }
+        let mut end = start;
+        while end < len && bytes[end] != b' ' {
+            end += 1;
+        }
+        let mass = weights.get(start..end).unwrap_or(&[]).iter().sum::<f32>();
+        let score = if end > start { mass / (end - start) as f32 } else { mass };
+        let word = sentence[start..end].to_string();
+        if score > best.1 {
+            next = best;
+            best = (word, score);
+        } else if score > next.1 {
+            next = (word, score);
+        }
+        start = end;
+    }
+    if best.0.is_empty() {
+        (String::new(), 0.0, String::new(), 0.0)
+    } else {
+        (best.0, best.1, next.0, next.1)
+    }
 }
 
 fn top_word_scored(sentence: &str, weights: &[f32], len: usize, average: bool) -> (String, f32) {

@@ -1267,6 +1267,7 @@ fn main() -> anyhow::Result<()> {
         Some("census") => maslow::census::run(std::path::Path::new(".")),
         Some("agree") => maslow::agree::run(std::path::Path::new(".")),
         Some("remain") => maslow::remain::run(std::path::Path::new(".")),
+        Some("why") => maslow::why::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),
