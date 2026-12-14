@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.229 — 2026-12-14
 
-`admit` is locked and not yet run. It does not train. A pair is two given sentences that already agree. Derived and self-generated evidence are excluded. The missed contradiction is not repaired. PEAK stays seated. Phase 2 is not closed. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`admit` ran on the training machine. That log is the record. It did not train. One shared pair is `okapi|puna|is|gray`. The other admissions are collapsed reads. The missed contradiction was not repaired. PEAK stays seated. Phase 2 is not closed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.228 — 2026-12-14
 
