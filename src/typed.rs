@@ -3797,6 +3797,48 @@ impl LocalModel {
         Ok(before.into_iter().zip(after).collect())
     }
 
+    /// The phase 1 step left in place. The caller writes it. A later score error restores.
+    pub fn keep_step(&mut self, sentence: &str, entity: &str, context: &str, outcome: &str, lr: f64, evals: &[&str]) -> Result<Vec<(MoveView, MoveView)>> {
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let row = SpanRow { sentence: sentence.to_string(), entity: entity.to_string(), context: context.to_string(), outcome: outcome.to_string() };
+        let sentences = [row.sentence.as_str()];
+        let spans = [form_spans(&row)];
+        let cues = [vec![form_cue(&row.sentence)]];
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        if let Err(error) = apply_raw_step(&self.model, &grads, lr) {
+            parameter_restore(&self.model, &snap)?;
+            return Err(error);
+        }
+        let mut after = Vec::with_capacity(evals.len());
+        for eval in evals {
+            match self.model.move_view(eval) {
+                Ok(view) => after.push(view),
+                Err(error) => {
+                    parameter_restore(&self.model, &snap)?;
+                    return Err(anyhow::anyhow!("{error}"));
+                }
+            }
+        }
+        Ok(before.into_iter().zip(after).collect())
+    }
+
+    pub fn write_weights(&self, path: &Path) -> Result<()> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        self.model.save_weights(path).map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    pub fn read_tuple(&self, sentence: &str) -> Result<(String, String)> {
+        let view = self.model.move_view(sentence).map_err(|error| anyhow::anyhow!("{error}"))?;
+        Ok((view.mean_line, view.sum_line))
+    }
+
     /// One restored step of an existing `loss_sign` term. The candidate gate is not here.
     pub fn step_piece(&mut self, sentence: &str, entity: &str, context: &str, outcome: &str, lr: f64, evals: &[&str], piece: &str) -> Result<(f32, Vec<(MoveView, MoveView)>, Vec<String>)> {
         let mut before = Vec::with_capacity(evals.len());

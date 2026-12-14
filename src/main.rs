@@ -1260,6 +1260,7 @@ fn main() -> anyhow::Result<()> {
         Some("term") => maslow::term::run(std::path::Path::new(".")),
         Some("minus") => maslow::minus::run(std::path::Path::new(".")),
         Some("ray") => maslow::ray::run(std::path::Path::new(".")),
+        Some("evidence") => maslow::evidence::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),
