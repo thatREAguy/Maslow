@@ -3831,6 +3831,15 @@ impl LocalModel {
     /// The caller does not pass entity, context, relation, or outcome.
     /// The weights are restored before this returns.
     pub fn step_read(&mut self, evidence: &[&str], lr: f64, evals: &[&str]) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
+        self.read_step(evidence, lr, evals, true)
+    }
+
+    /// The same step as `step_read`. The weights are left in place. The caller writes them.
+    pub fn keep_read(&mut self, evidence: &[&str], lr: f64, evals: &[&str]) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
+        self.read_step(evidence, lr, evals, false)
+    }
+
+    fn read_step(&mut self, evidence: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
         if evidence.len() < 2 {
             return Err(anyhow::anyhow!("an agreement needs two sentences"));
         }
@@ -3890,7 +3899,9 @@ impl LocalModel {
                 }
             }
         }
-        parameter_restore(&self.model, &snap)?;
+        if restore || stepped.is_err() || after_error.is_some() {
+            parameter_restore(&self.model, &snap)?;
+        }
         stepped?;
         if let Some(error) = after_error {
             return Err(anyhow::anyhow!("{error}"));
