@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.226 — 2026-12-14
 
-`ray` is locked and not yet run. It does not train. Seeds 211 and 223, source `quokka is not white`, and the existing `loss_sign` are unchanged. The steps from 0.002 through 0.005 are not a training setting. The gate is not removed. Seed 199 is not stepped. A candidate is not written. PEAK stays seated. Phase 1 is not closed. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`ray` ran on the training machine. That log is the record. It did not train. At 0.0025 and 0.003, seeds 211 and 223 both gain `bintur is dark at fjeld` and break nothing. The first break is seed 223 at 0.0035. The five phase 1 tests are met on those two steps. Nothing was written. PEAK stays seated. Phase 2 has not started. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.225 — 2026-12-14
 
