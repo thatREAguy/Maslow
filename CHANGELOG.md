@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.224 — 2026-12-14
 
-`term` continues. The v0.10.223 read stopped before a loss piece was stepped. Eight scored sentences are in the lesson, including `thorn is not blue at noon`, `basalt is not black`, and `lichen is not yellow`. Those rows are counted and not dropped. No new piece is added. PEAK stays seated. Phase 1 is not closed. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`term` ran on the training machine. That log is the record. It did not train. On `numbat is gray at rinn` the full step and the gate piece each change `is not` to `is` on 19 mean rows, 3 in the lesson and 16 held out. The polarity piece flips none. The negative source flips none. Nothing was written. PEAK stays seated. Phase 1 is not closed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.223 — 2026-12-14
 
