@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.226 — 2026-12-14
+
+`ray` is locked and not yet run. It does not train. Seeds 211 and 223, source `quokka is not white`, and the existing `loss_sign` are unchanged. The steps from 0.002 through 0.005 are not a training setting. The gate is not removed. Seed 199 is not stepped. A candidate is not written. PEAK stays seated. Phase 1 is not closed. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.225 — 2026-12-14
 
 `minus` ran on the training machine. That log is the record. It did not train. The full step and the gate piece each flip 19 mean relations and break 12 both-hits. The rest of the sum flips none and breaks none. The polarity logit moves toward negation while the operation word leaves `not`. The gate is not removed. PEAK stays seated. Phase 1 is not closed. This is not a 99.4% result. This is not autonomous learning.

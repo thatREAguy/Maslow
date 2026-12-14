@@ -123,6 +123,7 @@ pub mod same;
 pub mod phase1;
 pub mod term;
 pub mod minus;
+pub mod ray;
 pub mod none;
 pub mod second;
 pub mod place;

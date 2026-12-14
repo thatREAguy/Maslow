@@ -1259,6 +1259,7 @@ fn main() -> anyhow::Result<()> {
         Some("phase1") => maslow::phase1::run(std::path::Path::new(".")),
         Some("term") => maslow::term::run(std::path::Path::new(".")),
         Some("minus") => maslow::minus::run(std::path::Path::new(".")),
+        Some("ray") => maslow::ray::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),
