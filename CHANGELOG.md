@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.234 — 2026-12-14
 
-`remain` is locked and not yet run. It repeats the agreed-read step at four restored magnitudes. A file is written only if both seeds gain the same new both-hit, break none, the source read stays, a contradiction is not trained, and an untrained copy does not match. Phase 2 is not closed by the lock. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`remain` v0.10.234 ran on the training machine. That log is the record. Four restored magnitudes. Seed 211 gained 0 at each. Seed 223 gained `quokka is not white` and `quokka is not white at carr` at `0.01` and `0.02`, and broke 0. No gain was shared. Nothing was written. Phase 2 is not closed. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.233 — 2026-12-14
 
