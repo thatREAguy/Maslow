@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.233 — 2026-12-14
 
-`agree` is locked and not yet run. `step_read` takes one restored `loss_sign` step from an agreed read. Gold is not an argument. Nothing is written. Phase 2 is not closed. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`agree` v0.10.233 ran on the training machine. That log is the record. One restored `loss_sign` step used the shared read `okapi|puna|is|gray`. Gold was not an argument. The loss was not zero. Gained 0. Broken 0. The weights were restored. Phase 2 is not closed. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.232 — 2026-12-14
 
