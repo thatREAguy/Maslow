@@ -6,7 +6,7 @@ Programming a rule into Maslow is not Maslow learning a rule.
 
 ## Next milestone — 2026-12-13
 
-`same` v0.10.219 passed its protocol and failed the candidate gate. That negative finding stands. PEAK stays seated. The installed file is not replaced. Historical benchmarks are not rewritten. The three phases are locked in `SCOPE_v0.10.221.md`. Phase 1 is shared learning that does not sacrifice a previously correct tuple. Phase 2 is evidence-derived acquisition without a supplied gold tuple, and it does not start until phase 1 is closed. Phase 3 is autonomous learning, and it does not start until phase 2 is closed. Production scaling remains pending. Scale and INT4 are not this plan. See `SCOPE_v0.10.220.md` and `SCOPE_v0.10.221.md`.
+`same` v0.10.219 passed its protocol and failed the candidate gate. That negative finding stands. PEAK stays seated. The installed file is not replaced. Historical benchmarks are not rewritten. The three phases are locked in `SCOPE_v0.10.221.md`. Phase 1 is shared learning that does not sacrifice a previously correct tuple. `phase1` v0.10.222 is the first probe and is not yet run. It does not close phase 1. Phase 2 is evidence-derived acquisition without a supplied gold tuple, and it does not start until phase 1 is closed. Phase 3 is autonomous learning, and it does not start until phase 2 is closed. Production scaling remains pending. Scale and INT4 are not this plan. See `SCOPE_v0.10.220.md`, `SCOPE_v0.10.221.md`, and `SCOPE_v0.10.222.md`.
 
 ## Where the frozen reader stands
 
