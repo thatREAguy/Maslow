@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.231 — 2026-12-14
 
-`panel` v0.10.230 stopped because `silt is not white` is in the lesson. That sentence is a preserved control. v0.10.231 marks a lesson sentence and does not stop the read. The admission rule is not changed. PEAK stays seated. Phase 2 is not closed. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`panel` v0.10.231 ran on the training machine. That log is the record. It did not train. The okapi pair is grouped on both seeds. Four place-drop controls reproduce on seed 211 only. The `white` collapse reproduces on seed 223 only. Shared false admissions are 0. `silt is not white` is in the lesson. The missed contradiction was not repaired. PEAK stays seated. Phase 2 is not closed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.230 — 2026-12-14
 
