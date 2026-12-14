@@ -1262,6 +1262,7 @@ fn main() -> anyhow::Result<()> {
         Some("ray") => maslow::ray::run(std::path::Path::new(".")),
         Some("evidence") => maslow::evidence::run(std::path::Path::new(".")),
         Some("origin") => maslow::origin::run(std::path::Path::new(".")),
+        Some("admit") => maslow::admit::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),
