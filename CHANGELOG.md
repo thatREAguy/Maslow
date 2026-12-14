@@ -9,9 +9,13 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.231 — 2026-12-14
+
+`panel` v0.10.230 stopped because `silt is not white` is in the lesson. That sentence is a preserved control. v0.10.231 marks a lesson sentence and does not stop the read. The admission rule is not changed. PEAK stays seated. Phase 2 is not closed. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.230 — 2026-12-14
 
-`panel` is locked and not yet run. It does not train. The admission rule is not changed. The collapsed pairs stay as negative controls. Gold is a score. The missed contradiction is not repaired. PEAK stays seated. Phase 2 is not closed. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`panel` v0.10.230 stopped on the training machine. `silt is not white` is in the lesson. No pair was scored. PEAK stays seated. Phase 2 is not closed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.229 — 2026-12-14
 

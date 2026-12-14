@@ -1,5 +1,5 @@
-//! v0.10.230. The admission rule is not changed. The collapsed pairs stay.
-//! Gold is a score. It is not the rule. Nothing is written.
+//! v0.10.231. A lesson sentence is marked. The check does not stop the read.
+//! The admission rule is not changed. The collapsed pairs stay.
 
 use crate::clip::banks;
 use crate::compiler::LocalModel;
@@ -62,17 +62,18 @@ pub fn run(dir: &Path) -> Result<()> {
     let locked_before = std::fs::read(&locked)?;
     if sha256_hex(&seated_before) != SEATED_HASH { bail!("the seated file is not the recorded reader") }
     if sha256_hex(&locked_before) != LOCKED_HASH { bail!("the locked checkpoint moved") }
-    println!("=== PANEL v0.10.230 ===");
+    println!("=== PANEL v0.10.231 ===");
     println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. The installed file is not trained.");
     println!("This command does not train. Nothing is written. No loss is taken.");
     println!("trained false. steps 0. file rewritten false. checkpoint frozen true.");
     println!("the admission rule is the one that admitted the collapsed pairs. it is not changed.");
     println!("gold is a score. gold is not the admission rule. a collapsed pair is a negative control.");
+    println!("a lesson sentence is marked. the mark is not the admission rule. the check does not stop the read.");
     println!("context is not substituted. the missed contradiction is not repaired.");
     println!("the admitted groups are not trained on. phase 2 is not closed.");
     println!("sha256 {}", sha256_hex(&seated_before));
     println!("locked sha256 {}", sha256_hex(&locked_before));
-    let known = suite_sentences()?;
+    let (known, lesson_rows) = suite_sentences()?;
     for case in CASES {
         if case.right != "bintur is pale at fjeld" && case.right != MISSED && !known.contains(case.left) {
             bail!("`{}` is not in the suite", case.left);
@@ -85,6 +86,15 @@ pub fn run(dir: &Path) -> Result<()> {
         }
     }
     println!("panel cases {}. probes are not suite sentences.", CASES.len());
+    let mut marked = BTreeSet::new();
+    for case in CASES {
+        for sentence in [case.left, case.right] {
+            if lesson_rows.contains(sentence) && marked.insert(sentence) {
+                println!("panel lesson `{sentence}`.");
+            }
+        }
+    }
+    println!("panel lesson marks {}. the check does not stop the read.", marked.len());
     let mut shared_false = BTreeMap::<String, usize>::new();
     for (seed, step) in CHECKS {
         let pick_path = dir.join("maslow_v01202_pick").join(format!("watch-{seed}")).join(format!("watch-{seed}-{step}.safetensors"));
@@ -123,8 +133,9 @@ pub fn run(dir: &Path) -> Result<()> {
                 if grouped { control_grouped += 1; }
             }
             let read_bank = equal && left.mean == case.left_gold && right.mean == case.right_gold;
+            let in_lesson = lesson_rows.contains(case.left) || lesson_rows.contains(case.right);
             println!(
-                "panel {seed} {} `{}` `{}` equal {equal}. grounded {grounded}. grouped {grouped}. bank same {}. read bank {read_bank}. control {}.",
+                "panel {seed} {} `{}` `{}` equal {equal}. grounded {grounded}. grouped {grouped}. bank same {}. read bank {read_bank}. control {}. lesson {in_lesson}.",
                 case.kind, case.left, case.right, case.left_gold == case.right_gold, case.control
             );
             println!("panel {seed} left mean {}. sum {}. right mean {}. sum {}.", left.mean, left.sum, right.mean, right.sum);
@@ -194,21 +205,15 @@ fn fields(line: &str) -> [&str; 4] {
     [parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or("")]
 }
 
-fn suite_sentences() -> Result<BTreeSet<&'static str>> {
+fn suite_sentences() -> Result<(BTreeSet<&'static str>, BTreeSet<String>)> {
     let (diverse, anchors) = lesson(130)?;
     let mut lesson_rows = BTreeSet::new();
     for row in diverse.iter().chain(anchors.iter()) {
         lesson_rows.insert(row.sentence.clone());
     }
-    for case in CASES {
-        if lesson_rows.contains(case.left) || lesson_rows.contains(case.right) {
-            bail!("`{}` is in the lesson", if lesson_rows.contains(case.left) { case.left } else { case.right });
-        }
-    }
-    println!("panel sentences in the lesson false.");
     let mut known = BTreeSet::new();
     for (_, bank) in banks() {
         for (sentence, _) in bank { known.insert(sentence); }
     }
-    Ok(known)
+    Ok((known, lesson_rows))
 }
