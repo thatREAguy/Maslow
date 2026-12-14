@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.232 — 2026-12-14
 
-`census` is locked and not yet run. It counts every group the unchanged admission rule forms. It does not train. The phase 1 closer stands as met by `ray` and not seated. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`census` v0.10.232 ran on the training machine. That log is the record. It did not train. One shared group matches the bank: `okapi|puna|is|gray`. Seed 211 also groups four place-drops and one surface pair, `snow|daylight|is not|green`. Seed 223 also groups `silt`, `zebu`, and `tapir` as `white||is not|white`. No false group is shared. The missed contradiction was not repaired. PEAK stays seated. Phase 2 is not closed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.231 — 2026-12-14
 
