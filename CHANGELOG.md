@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.228 — 2026-12-14
+
+`origin` is locked and not yet run. It does not train. The stored read is not independent evidence. A repeated sentence is excluded. A conflict is not written. PEAK stays seated. Phase 2 is not closed. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.227 — 2026-12-14
 
 `evidence` ran on the training machine. That log is the record. The phase 1 step of 0.0025 for seeds 211 and 223 was written unseated and reloaded to `bintur|fjeld|is|dark`. Broken is 0. No other sentence agrees or conflicts with that read. No second loss was taken. PEAK stays seated. Phase 2 is not closed. This is not a 99.4% result. This is not autonomous learning.
