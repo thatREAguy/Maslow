@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.222 — 2026-12-14
 
-`phase1` is locked and not yet run. It does not train. Three other labeled sources are restored at 0.001 and 0.002 on the three existing checkpoints. The quokka source and step 0.005 are not repeated. A candidate is not written. PEAK stays seated. Phase 1 is not closed by this lock. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`phase1` ran on the training machine. That log is the record. It did not train. Six probes ran. Every one printed `candidate false`. No gained sentence was shared by two seeds. Seed 223 at step 0.002 on `numbat is gray at rinn` changed `is not` to `is` on eleven rows. Nothing was written. PEAK stays seated. Phase 1 is not closed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.221 — 2026-12-13
 
