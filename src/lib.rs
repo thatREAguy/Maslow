@@ -121,6 +121,7 @@ pub mod once;
 pub mod rest;
 pub mod same;
 pub mod phase1;
+pub mod term;
 pub mod none;
 pub mod second;
 pub mod place;

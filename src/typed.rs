@@ -1020,6 +1020,55 @@ impl TypedTransformer {
         Ok((firm + value)?)
     }
 
+    /// One existing term from `loss_sign`. This is not a new objective.
+    fn loss_piece(&self, piece: &str, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        if piece == "full" {
+            return self.loss_sign(sentences, spans, cues);
+        }
+        if piece == "pole" {
+            let (ids, lengths) = batch_token_ids(sentences, self.max_seq)?;
+            let hidden = self.backbone(&ids)?;
+            return polarity_bce(self, &hidden, &lengths, sentences);
+        }
+        if piece == "gate" {
+            return self.loss_gate(sentences, spans, cues, true);
+        }
+        let (hidden, lengths, none_at) = self.backbone_none(sentences)?;
+        let mask: Vec<usize> = none_at.iter().map(|index| index + 1).collect();
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &mask, false)?;
+        match piece {
+            "overlap" => content_overlap(&weights, &[1, 2, 3, 4])?.affine(4.0, 0.0),
+            "verb" => {
+                let verbs: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![predicate_span(sentence)]).collect();
+                pointer_role(&weights, 2, &verbs)
+            }
+            "subject" => {
+                let subjects: Vec<Vec<(usize, usize)>> = spans.iter().map(|span| vec![span[0]]).collect();
+                pointer_role(&weights, 1, &subjects)?.affine(2.0, 0.0)
+            }
+            "place" => {
+                let filled: Vec<Vec<(usize, usize)>> = spans.iter().map(|span| {
+                    let place = span[1];
+                    if place.1 > place.0 { vec![place] } else { Vec::new() }
+                }).collect();
+                pointer_role(&weights, 3, &filled)
+            }
+            "empty" => {
+                let empties: Vec<Vec<(usize, usize)>> = spans.iter().zip(none_at.iter()).map(|(span, slot_at)| {
+                    let place = span[1];
+                    if place.1 > place.0 { Vec::new() } else { vec![(*slot_at, slot_at + 1)] }
+                }).collect();
+                pointer_role(&weights, 3, &empties)?.affine(2.0, 0.0)
+            }
+            "pair12" => pair_overlap(&weights, 1, 2)?.affine(4.0, 0.0),
+            "pair13" => pair_overlap(&weights, 1, 3)?.affine(4.0, 0.0),
+            "pair14" => pair_overlap(&weights, 1, 4)?.affine(4.0, 0.0),
+            "margin" => presence_margin(self, &hidden, &lengths, spans),
+            _ => candle_core::bail!("the loss piece is not in the existing sum"),
+        }
+    }
+
     /// The sign loss, plus the context-outcome pair at full scale.
     /// That pair is already inside the six-pair average. This does not divide it.
     fn loss_half(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
@@ -3739,6 +3788,41 @@ impl LocalModel {
             return Err(anyhow::anyhow!("{error}"));
         }
         Ok(before.into_iter().zip(after).collect())
+    }
+
+    /// One restored step of an existing `loss_sign` term. The candidate gate is not here.
+    pub fn step_piece(&mut self, sentence: &str, entity: &str, context: &str, outcome: &str, lr: f64, evals: &[&str], piece: &str) -> Result<(f32, Vec<(MoveView, MoveView)>, Vec<String>)> {
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let row = SpanRow { sentence: sentence.to_string(), entity: entity.to_string(), context: context.to_string(), outcome: outcome.to_string() };
+        let sentences = [row.sentence.as_str()];
+        let spans = [form_spans(&row)];
+        let cues = [vec![form_cue(&row.sentence)]];
+        let loss = self.model.loss_piece(piece, &sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let coupling = if piece == "full" { coupling_lines(&self.model, &grads)? } else { Vec::new() };
+        let stepped = apply_raw_step(&self.model, &grads, lr);
+        let mut after = Vec::with_capacity(evals.len());
+        let mut after_error = None;
+        for eval in evals {
+            match self.model.move_view(eval) {
+                Ok(view) => after.push(view),
+                Err(error) => {
+                    after_error = Some(error);
+                    break;
+                }
+            }
+        }
+        parameter_restore(&self.model, &snap)?;
+        stepped?;
+        if let Some(error) = after_error {
+            return Err(anyhow::anyhow!("{error}"));
+        }
+        Ok((value, before.into_iter().zip(after).collect(), coupling))
     }
 
     /// Every parameter, in name order. A match after a restored step is the tensor check.
@@ -6823,6 +6907,55 @@ fn parameter_restore(model: &TypedTransformer, snap: &[(String, Tensor)]) -> Res
         var.set(value).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     Ok(())
+}
+
+fn coupling_lines(model: &TypedTransformer, grads: &candle_core::backprop::GradStore) -> Result<Vec<String>> {
+    let mut lines = Vec::new();
+    let role = {
+        let role_q = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?;
+        grads.get(role_q).map(|grad| grad.to_vec2::<f32>()).transpose().map_err(|error| anyhow::anyhow!("{error}"))?
+    };
+    if let Some(rows) = role {
+        if rows.len() >= 5 {
+            for index in 1..5 {
+                lines.push(format!("role {index} grad {:.6}", l2(&rows[index])));
+            }
+            for (left, right) in [(1, 2), (1, 3), (1, 4), (2, 3), (2, 4), (3, 4)] {
+                lines.push(format!("role {left} {right} cosine {:.6}", cosine(&rows[left], &rows[right])));
+            }
+        }
+    } else {
+        lines.push("role grad missing".to_string());
+    }
+    let pole = {
+        let data = model.varmap.data().lock().expect("varmap");
+        let weight = data.get("polarity.weight").ok_or_else(|| anyhow::anyhow!("the polarity weight is missing"))?;
+        grads.get(weight.as_tensor()).map(|grad| grad.flatten_all().and_then(|grad| grad.to_vec1::<f32>())).transpose().map_err(|error| anyhow::anyhow!("{error}"))?
+    };
+    match pole {
+        Some(values) => lines.push(format!("polarity grad {:.6}", l2(&values))),
+        None => lines.push("polarity grad missing".to_string()),
+    }
+    Ok(lines)
+}
+
+fn l2(values: &[f32]) -> f32 {
+    values.iter().map(|value| value * value).sum::<f32>().sqrt()
+}
+
+fn cosine(left: &[f32], right: &[f32]) -> f32 {
+    let mut dot = 0.0f32;
+    let mut left_norm = 0.0f32;
+    let mut right_norm = 0.0f32;
+    for (left, right) in left.iter().zip(right) {
+        dot += left * right;
+        left_norm += left * left;
+        right_norm += right * right;
+    }
+    if left_norm == 0.0 || right_norm == 0.0 {
+        return 0.0;
+    }
+    dot / left_norm.sqrt() / right_norm.sqrt()
 }
 
 fn apply_raw_step(model: &TypedTransformer, grads: &candle_core::backprop::GradStore, lr: f64) -> Result<()> {

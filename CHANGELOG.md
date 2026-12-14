@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.223 — 2026-12-14
+
+`term` is locked and not yet run. It does not train. It splits the existing `loss_sign` on seed 223 at step 0.002 and counts which piece changes `is not` to `is`. No piece is new. No parameter is added. The candidate gate is unchanged. PEAK stays seated. Phase 1 is not closed. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.222 — 2026-12-14
 
 `phase1` ran on the training machine. That log is the record. It did not train. Six probes ran. Every one printed `candidate false`. No gained sentence was shared by two seeds. Seed 223 at step 0.002 on `numbat is gray at rinn` changed `is not` to `is` on eleven rows. Nothing was written. PEAK stays seated. Phase 1 is not closed. This is not a 99.4% result. This is not autonomous learning.
