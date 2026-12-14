@@ -2,6 +2,8 @@
 
 **Status:** locked. This is not a run. No command is added. Nothing is trained. Nothing is written. PEAK stays seated. The installed file stays the 70,235-parameter reader, hash `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. The locked checkpoint is not overwritten. The 124,381-parameter pick files stay unseated. Historical benchmarks are not rewritten. `same` v0.10.219 remains `candidate false`. This is not a 99.4% result. This is not autonomous learning. Scale and INT4 are not this plan.
 
+`ray` v0.10.226 later met the phase 1 closer below for `bintur is dark at fjeld` at steps 0.0025 and 0.003 on seeds 211 and 223. Nothing was seated. Phase 2 then started on that unseated copy. Phase 2 is not closed. Phase 3 has not started. The closer below is not changed.
+
 A protocol PASS does not close a phase. A programmed repair does not count as a hit. A hit is the mean tuple and the sum tuple. The supervised source is not a transfer count. A restored step is not acquired memory.
 
 ## Standing negative result
@@ -27,7 +29,7 @@ The work that is still open is other labeled sources and the existing checkpoint
 4. Every tuple that was already a both-hit stays a both-hit. Entity, context, outcome, and polarity lost are 0.
 5. The parameter hash of the seated file is unchanged.
 
-Until then, `written false` and phase 2 does not start. If a later log meets 1 through 5, the weights may be copied to a new unseated file. That copy is not seated over PEAK.
+Until a log meets 1 through 5, `written false` and phase 2 does not start. `ray` v0.10.226 met 1 through 5 for `bintur is dark at fjeld`. `evidence` v0.10.227 copied those weights to an unseated file. That copy is not seated over PEAK. Phase 2 is not closed.
 
 ## Phase 2 — Evidence-derived acquisition
 

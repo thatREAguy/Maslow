@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.232 — 2026-12-14
+
+`census` is locked and not yet run. It counts every group the unchanged admission rule forms. It does not train. The phase 1 closer stands as met by `ray` and not seated. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.231 — 2026-12-14
 
 `panel` v0.10.231 ran on the training machine. That log is the record. It did not train. The okapi pair is grouped on both seeds. Four place-drop controls reproduce on seed 211 only. The `white` collapse reproduces on seed 223 only. Shared false admissions are 0. `silt is not white` is in the lesson. The missed contradiction was not repaired. PEAK stays seated. Phase 2 is not closed. This is not a 99.4% result. This is not autonomous learning.

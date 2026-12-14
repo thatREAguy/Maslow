@@ -128,6 +128,7 @@ pub mod evidence;
 pub mod origin;
 pub mod admit;
 pub mod panel;
+pub mod census;
 pub mod none;
 pub mod second;
 pub mod place;
