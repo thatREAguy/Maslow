@@ -3866,6 +3866,95 @@ impl LocalModel {
         self.model.role_gap(sentence).map_err(|error| anyhow::anyhow!("{error}"))
     }
 
+    /// One existing piece of `loss_sign`. No step is applied. This is not a new objective.
+    pub fn piece_grad(&mut self, evidence: &[&str], piece: &str) -> Result<(f32, [f32; 4], f32, bool)> {
+        let (_tuple, roles, pole, value) = self.piece_backward(evidence, piece)?;
+        Ok((value, role_l2(&roles), l2(&pole), roles.len() >= 5))
+    }
+
+    /// The same piece, applied at `lr` and restored. The shift is the parameter change, not a new loss.
+    pub fn piece_shift(&mut self, evidence: &[&str], piece: &str, lr: f64) -> Result<(f32, [f32; 4], f32)> {
+        let snap = parameter_snapshot(&self.model)?;
+        let before_roles = query_rows(&self.model)?;
+        let before_pole = pole_values(&self.model)?;
+        let (tuple, rows) = self.own_rows(evidence)?;
+        let _ = tuple;
+        let sentences: Vec<&str> = rows.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = rows.iter().map(form_spans).collect();
+        let cues: Vec<Vec<(usize, usize)>> = rows.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+        let loss = self.model.loss_piece(piece, &sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let stepped = apply_raw_step(&self.model, &grads, lr);
+        let after_roles = if stepped.is_ok() { Some(query_rows(&self.model)?) } else { None };
+        let after_pole = if stepped.is_ok() { Some(pole_values(&self.model)?) } else { None };
+        parameter_restore(&self.model, &snap)?;
+        stepped?;
+        let after_roles = after_roles.ok_or_else(|| anyhow::anyhow!("the role rows moved out of reach"))?;
+        let after_pole = after_pole.ok_or_else(|| anyhow::anyhow!("the polarity weight moved out of reach"))?;
+        Ok((value, role_delta(&before_roles, &after_roles)?, delta_l2(&before_pole, &after_pole)))
+    }
+
+    /// One restored `loss_sign` step from the sentence's own complete read. One sentence is allowed.
+    pub fn step_own(&mut self, evidence: &[&str], lr: f64, evals: &[&str]) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
+        let (tuple, rows) = self.own_rows(evidence)?;
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let sentences: Vec<&str> = rows.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = rows.iter().map(form_spans).collect();
+        let cues: Vec<Vec<(usize, usize)>> = rows.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let stepped = apply_raw_step(&self.model, &grads, lr);
+        let mut after = Vec::with_capacity(evals.len());
+        let mut after_error = None;
+        if stepped.is_ok() {
+            for eval in evals {
+                match self.model.move_view(eval) {
+                    Ok(view) => after.push(view),
+                    Err(error) => {
+                        after_error = Some(error);
+                        break;
+                    }
+                }
+            }
+        }
+        parameter_restore(&self.model, &snap)?;
+        stepped?;
+        if let Some(error) = after_error {
+            return Err(anyhow::anyhow!("{error}"));
+        }
+        Ok((value, tuple, before.into_iter().zip(after).collect()))
+    }
+
+    fn piece_backward(&mut self, evidence: &[&str], piece: &str) -> Result<(String, Vec<Vec<f32>>, Vec<f32>, f32)> {
+        let (tuple, rows) = self.own_rows(evidence)?;
+        let sentences: Vec<&str> = rows.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = rows.iter().map(form_spans).collect();
+        let cues: Vec<Vec<(usize, usize)>> = rows.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+        let loss = self.model.loss_piece(piece, &sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let role_q = self.model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?;
+        let roles = match grads.get(role_q) {
+            Some(grad) => grad.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?,
+            None => Vec::new(),
+        };
+        let pole = {
+            let data = self.model.varmap.data().lock().expect("varmap");
+            let weight = data.get("polarity.weight").ok_or_else(|| anyhow::anyhow!("the polarity weight is missing"))?;
+            match grads.get(weight.as_tensor()) {
+                Some(grad) => grad.flatten_all().and_then(|grad| grad.to_vec1::<f32>()).map_err(|error| anyhow::anyhow!("{error}"))?,
+                None => Vec::new(),
+            }
+        };
+        Ok((tuple, roles, pole, value))
+    }
+
     fn read_step(&mut self, evidence: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
         let (tuple, rows) = self.agreed_rows(evidence)?;
         let mut before = Vec::with_capacity(evals.len());
@@ -3906,6 +3995,13 @@ impl LocalModel {
     fn agreed_rows(&self, evidence: &[&str]) -> Result<(String, Vec<SpanRow>)> {
         if evidence.len() < 2 {
             return Err(anyhow::anyhow!("an agreement needs two sentences"));
+        }
+        self.own_rows(evidence)
+    }
+
+    fn own_rows(&self, evidence: &[&str]) -> Result<(String, Vec<SpanRow>)> {
+        if evidence.is_empty() {
+            return Err(anyhow::anyhow!("a source needs a sentence"));
         }
         let mut agreed = Vec::with_capacity(evidence.len());
         for sentence in evidence {
@@ -7191,6 +7287,43 @@ fn coupling_lines(model: &TypedTransformer, grads: &candle_core::backprop::GradS
         None => lines.push("polarity grad missing".to_string()),
     }
     Ok(lines)
+}
+
+fn query_rows(model: &TypedTransformer) -> Result<Vec<Vec<f32>>> {
+    let role_q = model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?;
+    role_q.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))
+}
+
+fn pole_values(model: &TypedTransformer) -> Result<Vec<f32>> {
+    let data = model.varmap.data().lock().expect("varmap");
+    let weight = data.get("polarity.weight").ok_or_else(|| anyhow::anyhow!("the polarity weight is missing"))?;
+    weight.flatten_all().and_then(|weight| weight.to_vec1::<f32>()).map_err(|error| anyhow::anyhow!("{error}"))
+}
+
+fn role_l2(rows: &[Vec<f32>]) -> [f32; 4] {
+    let mut out = [0.0; 4];
+    for index in 0..4 {
+        out[index] = rows.get(index + 1).map(|row| l2(row)).unwrap_or(0.0);
+    }
+    out
+}
+
+fn role_delta(before: &[Vec<f32>], after: &[Vec<f32>]) -> Result<[f32; 4]> {
+    if before.len() < 5 || after.len() < 5 {
+        return Err(anyhow::anyhow!("the role rows are short"));
+    }
+    let mut out = [0.0; 4];
+    for index in 0..4 {
+        out[index] = delta_l2(&before[index + 1], &after[index + 1]);
+    }
+    Ok(out)
+}
+
+fn delta_l2(before: &[f32], after: &[f32]) -> f32 {
+    before.iter().zip(after).map(|(left, right)| {
+        let gap = left - right;
+        gap * gap
+    }).sum::<f32>().sqrt()
 }
 
 fn l2(values: &[f32]) -> f32 {
