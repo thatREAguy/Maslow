@@ -3827,6 +3827,77 @@ impl LocalModel {
         Ok(before.into_iter().zip(after).collect())
     }
 
+    /// One existing `loss_sign` step. The spans are the agreed read.
+    /// The caller does not pass entity, context, relation, or outcome.
+    /// The weights are restored before this returns.
+    pub fn step_read(&mut self, evidence: &[&str], lr: f64, evals: &[&str]) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
+        if evidence.len() < 2 {
+            return Err(anyhow::anyhow!("an agreement needs two sentences"));
+        }
+        let mut agreed = Vec::with_capacity(evidence.len());
+        for sentence in evidence {
+            let (mean, sum) = self.read_tuple(sentence)?;
+            if mean != sum {
+                return Err(anyhow::anyhow!("the read is not complete"));
+            }
+            if !read_grounded(sentence, &mean) {
+                return Err(anyhow::anyhow!("the read is not grounded"));
+            }
+            agreed.push(mean);
+        }
+        let tuple = agreed[0].clone();
+        if agreed.iter().any(|read| read != &tuple) {
+            return Err(anyhow::anyhow!("the reads do not agree"));
+        }
+        let [entity, context, relation, outcome] = read_fields(&tuple);
+        if relation != "is" && relation != "is not" {
+            return Err(anyhow::anyhow!("the read has no relation"));
+        }
+        let mut rows = Vec::with_capacity(evidence.len());
+        for sentence in evidence {
+            let row = SpanRow { sentence: (*sentence).to_string(), entity: entity.to_string(), context: context.to_string(), outcome: outcome.to_string() };
+            let spans = form_spans(&row);
+            if spans[0].1 <= spans[0].0 || spans[2].1 <= spans[2].0 {
+                return Err(anyhow::anyhow!("the read is not a span of the sentence"));
+            }
+            if !context.is_empty() && spans[1].1 <= spans[1].0 {
+                return Err(anyhow::anyhow!("the context is not a span of the sentence"));
+            }
+            rows.push(row);
+        }
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let sentences: Vec<&str> = rows.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = rows.iter().map(form_spans).collect();
+        let cues: Vec<Vec<(usize, usize)>> = rows.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let stepped = apply_raw_step(&self.model, &grads, lr);
+        let mut after = Vec::with_capacity(evals.len());
+        let mut after_error = None;
+        if stepped.is_ok() {
+            for eval in evals {
+                match self.model.move_view(eval) {
+                    Ok(view) => after.push(view),
+                    Err(error) => {
+                        after_error = Some(error);
+                        break;
+                    }
+                }
+            }
+        }
+        parameter_restore(&self.model, &snap)?;
+        stepped?;
+        if let Some(error) = after_error {
+            return Err(anyhow::anyhow!("{error}"));
+        }
+        Ok((value, tuple, before.into_iter().zip(after).collect()))
+    }
+
     pub fn write_weights(&self, path: &Path) -> Result<()> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -5338,6 +5409,26 @@ fn unit_normal(rng: &mut StdRng) -> f32 {
 
 fn form_spans(row: &SpanRow) -> [(usize, usize); 3] {
     [marked(&row.sentence, &row.entity), marked(&row.sentence, &row.context), marked(&row.sentence, &row.outcome)]
+}
+
+fn read_fields(line: &str) -> [&str; 4] {
+    let mut parts = line.split('|');
+    [parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or("")]
+}
+
+fn read_grounded(sentence: &str, tuple: &str) -> bool {
+    let [entity, context, relation, outcome] = read_fields(tuple);
+    if entity.is_empty() || outcome.is_empty() || marked(sentence, entity).1 <= marked(sentence, entity).0 || marked(sentence, outcome).1 <= marked(sentence, outcome).0 {
+        return false;
+    }
+    if !context.is_empty() && marked(sentence, context).1 <= marked(sentence, context).0 {
+        return false;
+    }
+    match relation {
+        "is" => marked(sentence, "is").1 > marked(sentence, "is").0,
+        "is not" => marked(sentence, "is").1 > marked(sentence, "is").0 && marked(sentence, "not").1 > marked(sentence, "not").0,
+        _ => false,
+    }
 }
 
 fn form_cue(sentence: &str) -> (usize, usize) {

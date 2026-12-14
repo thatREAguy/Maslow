@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.233 — 2026-12-14
+
+`agree` is locked and not yet run. `step_read` takes one restored `loss_sign` step from an agreed read. Gold is not an argument. Nothing is written. Phase 2 is not closed. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.232 — 2026-12-14
 
 `census` v0.10.232 ran on the training machine. That log is the record. It did not train. One shared group matches the bank: `okapi|puna|is|gray`. Seed 211 also groups four place-drops and one surface pair, `snow|daylight|is not|green`. Seed 223 also groups `silt`, `zebu`, and `tapir` as `white||is not|white`. No false group is shared. The missed contradiction was not repaired. PEAK stays seated. Phase 2 is not closed. This is not a 99.4% result. This is not autonomous learning.
