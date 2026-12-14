@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.225 — 2026-12-14
 
-`minus` is locked and not yet run. It does not train. The arms are a zero step, the full loss, the gate piece, the full sum minus that piece, and `pair14`. Seed 223, step 1600, the numbat source, and step 0.002 are unchanged. The gate is not removed from the loss. The candidate gate is unchanged. PEAK stays seated. Phase 1 is not closed. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+`minus` ran on the training machine. That log is the record. It did not train. The full step and the gate piece each flip 19 mean relations and break 12 both-hits. The rest of the sum flips none and breaks none. The polarity logit moves toward negation while the operation word leaves `not`. The gate is not removed. PEAK stays seated. Phase 1 is not closed. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.224 — 2026-12-14
 
