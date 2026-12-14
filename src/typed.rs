@@ -1069,6 +1069,13 @@ impl TypedTransformer {
         }
     }
 
+    /// The existing full sum minus the existing gate piece. `loss_sign` is not changed.
+    fn loss_rest(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
+        let full = self.loss_sign(sentences, spans, cues)?;
+        let gate = self.loss_gate(sentences, spans, cues, true)?;
+        Ok((full - gate)?)
+    }
+
     /// The sign loss, plus the context-outcome pair at full scale.
     /// That pair is already inside the six-pair average. This does not divide it.
     fn loss_half(&self, sentences: &[&str], spans: &[[(usize, usize); 3]], cues: &[Vec<(usize, usize)>]) -> candle_core::Result<Tensor> {
@@ -3825,6 +3832,62 @@ impl LocalModel {
         Ok((value, before.into_iter().zip(after).collect(), coupling))
     }
 
+    /// One restored step of an existing arm. `rest` is the full sum minus the gate piece.
+    /// `loss_sign` is not changed. A zero arm takes no step.
+    pub fn step_arm(&mut self, sentence: &str, entity: &str, context: &str, outcome: &str, lr: f64, evals: &[&str], arm: &str) -> Result<(f32, Vec<(MoveView, MoveView, f32, f32)>)> {
+        let mut before = Vec::with_capacity(evals.len());
+        let mut before_pole = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+            before_pole.push(self.model.polarity_of(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        if arm == "zero" {
+            let rows = before.into_iter().zip(before_pole).map(|(view, pole)| (view.clone(), view, pole, pole)).collect();
+            return Ok((0.0, rows));
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let row = SpanRow { sentence: sentence.to_string(), entity: entity.to_string(), context: context.to_string(), outcome: outcome.to_string() };
+        let sentences = [row.sentence.as_str()];
+        let spans = [form_spans(&row)];
+        let cues = [vec![form_cue(&row.sentence)]];
+        let loss = match arm {
+            "full" => self.model.loss_piece("full", &sentences, &spans, &cues),
+            "gate" => self.model.loss_piece("gate", &sentences, &spans, &cues),
+            "pair14" => self.model.loss_piece("pair14", &sentences, &spans, &cues),
+            "rest" => self.model.loss_rest(&sentences, &spans, &cues),
+            _ => return Err(anyhow::anyhow!("the arm is not in this diagnostic")),
+        }.map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let stepped = apply_raw_step(&self.model, &grads, lr);
+        let mut after = Vec::with_capacity(evals.len());
+        let mut after_pole = Vec::with_capacity(evals.len());
+        let mut after_error = None;
+        for eval in evals {
+            match self.model.move_view(eval) {
+                Ok(view) => after.push(view),
+                Err(error) => {
+                    after_error = Some(error);
+                    break;
+                }
+            }
+            match self.model.polarity_of(eval) {
+                Ok(pole) => after_pole.push(pole),
+                Err(error) => {
+                    after_error = Some(error);
+                    break;
+                }
+            }
+        }
+        parameter_restore(&self.model, &snap)?;
+        stepped?;
+        if let Some(error) = after_error {
+            return Err(anyhow::anyhow!("{error}"));
+        }
+        let rows = before.into_iter().zip(before_pole).zip(after).zip(after_pole).map(|(((view, pole), after_view), after_pole)| (view, after_view, pole, after_pole)).collect();
+        Ok((value, rows))
+    }
+
     /// Every parameter, in name order. A match after a restored step is the tensor check.
     pub fn parameter_digest(&self) -> Result<String> {
         let mut rows = parameter_snapshot(&self.model)?;
@@ -5402,6 +5465,7 @@ pub struct AimRead {
     pub context_present: bool,
 }
 
+#[derive(Clone)]
 pub struct MoveView {
     pub slot: f32,
     pub mass: Vec<(String, f32)>,

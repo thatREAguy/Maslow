@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.225 — 2026-12-14
+
+`minus` is locked and not yet run. It does not train. The arms are a zero step, the full loss, the gate piece, the full sum minus that piece, and `pair14`. Seed 223, step 1600, the numbat source, and step 0.002 are unchanged. The gate is not removed from the loss. The candidate gate is unchanged. PEAK stays seated. Phase 1 is not closed. Nothing is installed. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.224 — 2026-12-14
 
 `term` ran on the training machine. That log is the record. It did not train. On `numbat is gray at rinn` the full step and the gate piece each change `is not` to `is` on 19 mean rows, 3 in the lesson and 16 held out. The polarity piece flips none. The negative source flips none. Nothing was written. PEAK stays seated. Phase 1 is not closed. This is not a 99.4% result. This is not autonomous learning.
