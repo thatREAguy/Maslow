@@ -4048,6 +4048,138 @@ impl LocalModel {
         Ok((tuple, rows))
     }
 
+    /// One `loss_sign` on each sentence's own read. The reads do not have to match. No new term.
+    pub fn batch_own(&mut self, evidence: &[&str], lr: f64, evals: &[&str]) -> Result<(f32, Vec<String>, Vec<(MoveView, MoveView)>)> {
+        let (tuples, rows) = self.each_rows(evidence)?;
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let sentences: Vec<&str> = rows.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = rows.iter().map(form_spans).collect();
+        let cues: Vec<Vec<(usize, usize)>> = rows.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let stepped = apply_raw_step(&self.model, &grads, lr);
+        let mut after = Vec::with_capacity(evals.len());
+        let mut after_error = None;
+        if stepped.is_ok() {
+            for eval in evals {
+                match self.model.move_view(eval) {
+                    Ok(view) => after.push(view),
+                    Err(error) => {
+                        after_error = Some(error);
+                        break;
+                    }
+                }
+            }
+        }
+        parameter_restore(&self.model, &snap)?;
+        stepped?;
+        if let Some(error) = after_error {
+            return Err(anyhow::anyhow!("{error}"));
+        }
+        Ok((value, tuples, before.into_iter().zip(after).collect()))
+    }
+
+    /// The same loss, one source at a time, in the given order. The snapshot is restored.
+    pub fn seq_own(&mut self, evidence: &[&str], lr: f64, evals: &[&str]) -> Result<(Vec<f32>, Vec<(MoveView, MoveView)>)> {
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let mut losses = Vec::with_capacity(evidence.len());
+        let mut failed = None;
+        for sentence in evidence {
+            match self.own_step(&[*sentence], lr, &[], false) {
+                Ok((loss, _, _)) => losses.push(loss),
+                Err(error) => {
+                    failed = Some(error);
+                    break;
+                }
+            }
+        }
+        let mut after = Vec::with_capacity(evals.len());
+        let mut after_error = None;
+        if failed.is_none() {
+            for eval in evals {
+                match self.model.move_view(eval) {
+                    Ok(view) => after.push(view),
+                    Err(error) => {
+                        after_error = Some(error);
+                        break;
+                    }
+                }
+            }
+        }
+        parameter_restore(&self.model, &snap)?;
+        if let Some(error) = failed {
+            return Err(error);
+        }
+        if let Some(error) = after_error {
+            return Err(anyhow::anyhow!("{error}"));
+        }
+        Ok((losses, before.into_iter().zip(after).collect()))
+    }
+
+    /// The role-query gradient of `loss_sign` on these own reads. The reads may differ. No step.
+    pub fn each_grad(&mut self, evidence: &[&str]) -> Result<(f32, [f32; 4], f32, Vec<f32>)> {
+        let (_tuples, rows) = self.each_rows(evidence)?;
+        let sentences: Vec<&str> = rows.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = rows.iter().map(form_spans).collect();
+        let cues: Vec<Vec<(usize, usize)>> = rows.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let role_q = self.model.role_q.as_ref().ok_or_else(|| anyhow::anyhow!("role queries are not loaded"))?;
+        let roles = grads.get(role_q).ok_or_else(|| anyhow::anyhow!("the role gradient is missing"))?.to_vec2::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let pole = {
+            let data = self.model.varmap.data().lock().expect("varmap");
+            let weight = data.get("polarity.weight").ok_or_else(|| anyhow::anyhow!("the polarity weight is missing"))?;
+            match grads.get(weight.as_tensor()) {
+                Some(grad) => grad.flatten_all().and_then(|grad| grad.to_vec1::<f32>()).map_err(|error| anyhow::anyhow!("{error}"))?,
+                None => Vec::new(),
+            }
+        };
+        let flat = roles.iter().skip(1).take(4).flatten().copied().collect();
+        Ok((value, role_l2(&roles), l2(&pole), flat))
+    }
+
+    fn each_rows(&self, evidence: &[&str]) -> Result<(Vec<String>, Vec<SpanRow>)> {
+        if evidence.is_empty() {
+            return Err(anyhow::anyhow!("a source needs a sentence"));
+        }
+        let mut tuples = Vec::with_capacity(evidence.len());
+        let mut rows = Vec::with_capacity(evidence.len());
+        for sentence in evidence {
+            let (mean, sum) = self.read_tuple(sentence)?;
+            if mean != sum {
+                return Err(anyhow::anyhow!("the read is not complete"));
+            }
+            if !read_grounded(sentence, &mean) {
+                return Err(anyhow::anyhow!("the read is not grounded"));
+            }
+            let [entity, context, relation, outcome] = read_fields(&mean);
+            if relation != "is" && relation != "is not" {
+                return Err(anyhow::anyhow!("the read has no relation"));
+            }
+            let row = SpanRow { sentence: (*sentence).to_string(), entity: entity.to_string(), context: context.to_string(), outcome: outcome.to_string() };
+            let spans = form_spans(&row);
+            if spans[0].1 <= spans[0].0 || spans[2].1 <= spans[2].0 {
+                return Err(anyhow::anyhow!("the read is not a span of the sentence"));
+            }
+            if !context.is_empty() && spans[1].1 <= spans[1].0 {
+                return Err(anyhow::anyhow!("the context is not a span of the sentence"));
+            }
+            tuples.push(mean);
+            rows.push(row);
+        }
+        Ok((tuples, rows))
+    }
+
     pub fn write_weights(&self, path: &Path) -> Result<()> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
