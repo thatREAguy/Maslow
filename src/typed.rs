@@ -3905,6 +3905,54 @@ impl LocalModel {
         self.own_step(evidence, lr, evals, false)
     }
 
+    /// One `loss_sign` step on spans already chosen. This does not read a new target.
+    pub fn frozen_step(&mut self, rows: &[SpanRow], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, Vec<(MoveView, MoveView)>)> {
+        if rows.is_empty() {
+            return Err(anyhow::anyhow!("a frozen step needs a row"));
+        }
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let sentences: Vec<&str> = rows.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = rows.iter().map(form_spans).collect();
+        let cues: Vec<Vec<(usize, usize)>> = rows.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+        for (row, span) in rows.iter().zip(&spans) {
+            if span[0].1 <= span[0].0 || span[2].1 <= span[2].0 {
+                return Err(anyhow::anyhow!("the frozen read is not a span of `{}`", row.sentence));
+            }
+            if !row.context.is_empty() && span[1].1 <= span[1].0 {
+                return Err(anyhow::anyhow!("the frozen context is not a span of `{}`", row.sentence));
+            }
+        }
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let stepped = apply_raw_step(&self.model, &grads, lr);
+        let mut after = Vec::with_capacity(evals.len());
+        let mut after_error = None;
+        if stepped.is_ok() {
+            for eval in evals {
+                match self.model.move_view(eval) {
+                    Ok(view) => after.push(view),
+                    Err(error) => {
+                        after_error = Some(error);
+                        break;
+                    }
+                }
+            }
+        }
+        if restore || stepped.is_err() || after_error.is_some() {
+            parameter_restore(&self.model, &snap)?;
+        }
+        stepped?;
+        if let Some(error) = after_error {
+            return Err(anyhow::anyhow!("{error}"));
+        }
+        Ok((value, before.into_iter().zip(after).collect()))
+    }
+
     fn own_step(&mut self, evidence: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
         let (tuple, rows) = self.own_rows(evidence)?;
         let mut before = Vec::with_capacity(evals.len());

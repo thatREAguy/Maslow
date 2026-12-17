@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.239 — 2026-12-17
+
+`phase2` is locked and not yet run. One transaction freezes the shared placed read, steps `loss_sign` at `0.01`, and writes an unseated copy only if every phase 2 check passes. Gold is not an argument. Phase 2 is not closed by this lock. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.238 — 2026-12-17
 
 `beside` v0.10.238 ran on the training machine. That log is the record. On seed 211 the `mink is pale at auk` gradient is context and is nearly orthogonal to the other two sources. The joint step drops that context gradient from `16.271072` to `0.101247` and keeps `0 of 8` of the moved lines. Sequential mink-first on seed 211 moves a lesson row and loses the shared group. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
