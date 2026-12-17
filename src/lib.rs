@@ -133,6 +133,7 @@ pub mod agree;
 pub mod remain;
 pub mod why;
 pub mod pieces;
+pub mod both;
 pub mod none;
 pub mod second;
 pub mod place;

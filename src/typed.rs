@@ -3897,6 +3897,15 @@ impl LocalModel {
 
     /// One restored `loss_sign` step from the sentence's own complete read. One sentence is allowed.
     pub fn step_own(&mut self, evidence: &[&str], lr: f64, evals: &[&str]) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
+        self.own_step(evidence, lr, evals, true)
+    }
+
+    /// The same step as `step_own`. The weights are left in place. The caller writes them.
+    pub fn keep_own(&mut self, evidence: &[&str], lr: f64, evals: &[&str]) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
+        self.own_step(evidence, lr, evals, false)
+    }
+
+    fn own_step(&mut self, evidence: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
         let (tuple, rows) = self.own_rows(evidence)?;
         let mut before = Vec::with_capacity(evals.len());
         for eval in evals {
@@ -3923,7 +3932,9 @@ impl LocalModel {
                 }
             }
         }
-        parameter_restore(&self.model, &snap)?;
+        if restore || stepped.is_err() || after_error.is_some() {
+            parameter_restore(&self.model, &snap)?;
+        }
         stepped?;
         if let Some(error) = after_error {
             return Err(anyhow::anyhow!("{error}"));
