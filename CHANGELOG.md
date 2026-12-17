@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.238 — 2026-12-17
 
-`beside` is locked and not yet run. It reports the role gradients of the three clean sources, then restores a joint step and two sequential orders. Gold scores a line and does not select an update. Nothing is written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`beside` v0.10.238 ran on the training machine. That log is the record. On seed 211 the `mink is pale at auk` gradient is context and is nearly orthogonal to the other two sources. The joint step drops that context gradient from `16.271072` to `0.101247` and keeps `0 of 8` of the moved lines. Sequential mink-first on seed 211 moves a lesson row and loses the shared group. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.237 — 2026-12-17
 
