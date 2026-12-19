@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.239 — 2026-12-17
 
-`phase2` is locked and not yet run. One transaction freezes the shared placed read, steps `loss_sign` at `0.01`, and writes an unseated copy only if every phase 2 check passes. Gold is not an argument. Phase 2 is not closed by this lock. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`phase2` v0.10.239 ran on the training machine. That log is the record. The frozen `okapi|puna|is|gray` step held the evidence and gained 0. Sum on `bintur is dark at fjeld` broke on both seeds. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.238 — 2026-12-17
 
