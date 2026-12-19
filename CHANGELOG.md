@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.240 — 2026-12-19
+
+`outer` is locked and not yet run. Outside sentences are not evaluation sentences. A carried reading stays inside the same `loss_sign` step. Nothing is written unless every phase 2 check passes. Phase 2 is not closed by this lock. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.239 — 2026-12-17
 
 `phase2` v0.10.239 ran on the training machine. That log is the record. The frozen `okapi|puna|is|gray` step held the evidence and gained 0. Sum on `bintur is dark at fjeld` broke on both seeds. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
