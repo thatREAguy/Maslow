@@ -1,6 +1,6 @@
 # Maslow v0.10.244 — Spare acquisition
 
-**Status:** ran on the training machine. That log is the record. The rounds were kept. Nothing was written. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. That log is the record, commit `7934416`. The rounds were kept. Nothing was written. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
 
 Seated `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. Locked `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. Both held before and after.
 
@@ -33,7 +33,7 @@ Seed 211's open margins were role 0 only. Eleven after round 1. Ten after rounds
 
 Seed 211 read the gap as `saiga|ridge|is|dark` on both poolings. Before the step it was `saiga|saiga|is|dark`. Seed 223 already read `saiga|ridge|is|dark` and still does. The anchor was not reported as moved.
 
-Seed 211 broke 15 suite rows. Every one dropped `not`. It gained `tenrec is pale at sike` and `quokka is not white at carr`. Seed 223 broke 0 and gained 0. Shared gained 0.
+Seed 211 broke 15 suite rows. A break is a row that lost the correct value. It is not a missed fact. Every one of the 15 dropped `not`, as in `thorn is not blue at noon` moving from `thorn|noon|is not|blue` to `thorn|noon|is|blue`. Seed 211 gained `tenrec is pale at sike` and `quokka is not white at carr`. Those two gains are on seed 211 only. Seed 223 broke 0 and gained 0. Shared gained 0.
 
 Five retained rows on seed 211 moved. Each dropped `not`.
 
@@ -45,11 +45,15 @@ Five retained rows on seed 211 moved. Each dropped `not`.
 | `during aits the burl is not pale` | `burl\|aits\|is not\|pale` | `burl\|aits\|is\|pale` |
 | `during balk the coir is not pale` | `coir\|balk\|is not\|pale` | `coir\|balk\|is\|pale` |
 
-The other eleven retained rows were not reported as moved.
+The other eleven retained rows were not reported as moved. None of the sixteen was reported as moving between placed and unplaced. The context slot on the five that moved stayed as stored. Only the operation word changed.
 
 Seed 211 probe `saiga is not dark at ridge` read `saiga|ridge|is|dark`. Seed 223 probe read `saiga|ridge|is not|dark`. Neither replaced a stored tuple.
 
-The untrained copy held 24 of 144 and was not kept. There was no shared gain to compare.
+The untrained copy is `untrained_span_none(701)`. It is not a missing seed file. The phase 1 copies were already loaded, and PEAK was not reseated. There is no install command, no train command, and no export command.
+
+That copy opened 120 of 144 margins. Loss 35.570950. It held 24 of 144. The keep rule is nine tenths, so 24 was not kept. An untrained copy is expected to look like this. There was no shared gain to compare.
+
+The 144 margins are the 18 protected rows, roles 0, 1, 3, and 4, on both poolings. None of those margins was open before round 1, so the hinge was zero and the step was raw `loss_sign`. The margins that opened after that step were role 0, the operation word.
 
 Shared gained 0. Written false. The diagnostic call restored the phase 1 copies. `maslow_v01244_unseated` was not created.
 

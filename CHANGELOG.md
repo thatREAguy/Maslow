@@ -19,7 +19,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.244 — 2026-12-20
 
-`spare` v0.10.244 ran on the training machine. That log is the record. Round 1 opened no margin, so the hinge was zero and the step was raw `loss_sign`. Seed 211 kept 133, then 134, then 134 of 144. The gap moved to `saiga|ridge|is|dark`. Fifteen suite rows and five retained rows dropped `not`. Seed 223 kept 144 of 144, broke 0, and gained 0. Shared gained 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`spare` v0.10.244 ran on the training machine. That log is the record, commit `7934416`. Round 1 opened no margin, so the hinge was zero and the step was raw `loss_sign`. The 144 margins are 18 protected rows, roles 0, 1, 3, and 4, both poolings. Seed 211 kept 133, then 134, then 134 of 144. The gap moved to `saiga|ridge|is|dark`. Fifteen suite rows lost `not`. That is a lost correct value, not a missed fact. `thorn is not blue at noon` went from `thorn|noon|is not|blue` to `thorn|noon|is|blue`. Five retained rows lost the operation word and kept the context slot. The other eleven retained rows were not reported as moved. Seed 211 gained `tenrec is pale at sike` and `quokka is not white at carr`. Seed 223 broke 0 and gained 0. Shared gained 0. The untrained control is `untrained_span_none(701)`. It left 120 of 144 margins open, loss 35.570950, and held 24 of 144, which was not kept. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.243 — 2026-12-20
 
