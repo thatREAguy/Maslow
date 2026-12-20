@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.250 — 2026-12-20
 
-`defeat` v0.10.250 is locked and has not run. The frozen span has to beat every other span on its role row, for both poolings, inside the same constraint that protects decisions that already read. The decoder checks the step. The untrained control still separates a kept update from a full tuple. The write runs only when every closure requirement passes. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`defeat` v0.10.250 ran on the training machine. That log is the record. Seed 211 acquired `at eyre kris is gray` as `kris|eyre|is|gray` at scale 0.25. The other six were infeasible. Seed 223 applied 0. Its one feasible step did not change the read. Broken 0. Gained 0. The untrained copy applied 7 and acquired 0. The comparison is established. There was no shared gain. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.249 — 2026-12-20
 

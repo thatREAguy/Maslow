@@ -1,25 +1,57 @@
 # Maslow v0.10.250 — The target span is in the constraint
 
-**Status:** locked. Not yet run. This file is not a training-machine log. Nothing was written by this lock. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. This file is that log. Nothing was written. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
 
-Seated `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. Locked `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. Both are checked and not replaced.
+Seated `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. Locked `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. Both hashes held after the diagnostic restore.
 
-## What changed
+The phase 1 copies were the start. Seed 211 digest `ef57c5e6dc177be9e8da73c58d5f97ee63b1e89b35d8ba29cfc823ebff6f11b9`. Seed 223 digest `97238b886df45b129175f162fdff59b5c5606d19aa2fef8d806fab2ffadb421b`.
 
-`trial` protected margins that were already open. It did not require the frozen span to beat the others. A feasible step could leave the word unchanged, and the trained gate then restored it.
+The same seven frozen targets. `projection infeasible` means the joint constraint refused the step. It does not mean a tuple was seen to move. The evidence line on that row is the unchanged read.
 
-`defeat` puts both requirements in one constraint, on the one role row:
+## Seed 211
 
-- For the sum and for the mean, the frozen span has to clear every other span by `0.001`.
-- A placed context also has to clear the empty slot. The slot is not pooled.
-- A decision that already reads correctly has to keep a margin of at least zero.
+Attempted 7. Applied 1. Acquired 1. One sentence was kept.
 
-The loss direction at magnitude `0.01` is the start. The constraint sets the rest of the step. A second loss magnitude is not searched. If the full step misses the decoder, the same direction is read at one half, one quarter, one eighth, one sixteenth, and one thirty-second. The decoder is the check, not the linear gap.
+| Evidence | Result |
+|---|---|
+| `at aits grass is not dark` | infeasible, 159 of 160. gaps 10. preservation 150 |
+| `at eyre kris is gray` | acquired. scale 0.25. step 6.940374. held 160 of 160. read `kris\|eyre\|is\|gray` |
+| `at gorsebank leek is dark` | infeasible, 158 of 160. gaps 8. preservation 152 |
+| `at minn the bole is not orange` | infeasible, 162 of 166. gaps 14. preservation 152 |
+| `at hope the dart is not orange` | infeasible, 160 of 166. gaps 14. preservation 152 |
+| `at syke the grue is not black` | infeasible, 163 of 164. gaps 12. preservation 152 |
+| `at balder the sky is dark` | infeasible, 161 of 162. gaps 10. preservation 152 |
 
-A trained seed keeps a step only when that read is the frozen target and the existing decisions still read. The untrained control is the `trial` control: the same constrained update is applied when it is feasible and its own decisions still read. Acquiring the full tuple is a separate count. The comparison is the shared transfer, and it starts only when that update was applied.
+The kept sentence was added to the later constraints, which is why preservation went from 150 to 152. The suite broke 0 and gained 0. The other six evidence reads were unchanged at the end.
 
-The closure gate is not relaxed. Evidence and anchors are not transfer credit. The write and the reload run only when every closure requirement passes. The file would be `maslow_v01250_unseated`. The copy is not installed.
+## Seed 223
 
-```text
-maslow.exe defeat
-```
+Attempted 7. Applied 0. Acquired 0.
+
+| Evidence | Result |
+|---|---|
+| `at aits grass is not dark` | infeasible, 164 of 168 |
+| `at eyre kris is gray` | feasible, 168 of 168. step 0.288600. the decoder stayed `kris\|\|is\|gray` |
+| `at gorsebank leek is dark` | infeasible, 159 of 166 |
+| `at minn the bole is not orange` | infeasible, 171 of 172 |
+| `at hope the dart is not orange` | infeasible, 171 of 172 |
+| `at syke the grue is not black` | infeasible, 162 of 170 |
+| `at balder the sky is dark` | infeasible, 167 of 168 |
+
+The one feasible step did not change the read. The smaller scales of that step were also short of the decoder. The suite broke 0 and gained 0. Shared gained 0.
+
+## Untrained control
+
+Attempted 7. Applied 7. Acquired 0. Every target gap held. Preservation was 0. Scale 1 on each. The comparison is established. There was no shared gain to compare.
+
+| Evidence | Mean after the update | Sum after the update |
+|---|---|---|
+| `at aits grass is not dark` | `dark\|at\|is not\|dark` | `grass\|grass\|\|dark` |
+| `at eyre kris is gray` | `gray\|eyre\|\|gray` | `gray\|eyre\|\|gray` |
+| `at gorsebank leek is dark` | `dark\|at\|is\|dark` | `gorsebank\|gorsebank\|\|dark` |
+| `at minn the bole is not orange` | `orange\|minn\|is\|not` | `orange\|minn\|\|orange` |
+| `at hope the dart is not orange` | `orange\|hope\|\|orange` | `orange\|hope\|\|orange` |
+| `at syke the grue is not black` | `black\|syke\|\|black` | `black\|syke\|\|black` |
+| `at balder the sky is dark` | `sky\|balder\|\|sky` | `sky\|balder\|\|dark` |
+
+None of those is the frozen tuple. Written false. `maslow_v01250_unseated` was not created. The copy is not installed.
