@@ -4512,6 +4512,184 @@ impl LocalModel {
         Ok((reports, frozen_boundaries, before.into_iter().zip(after).collect()))
     }
 
+    /// The target span and the held decisions are one constraint. The loss direction is only the start.
+    /// The decoder, not the linear gap, decides whether a trained seed keeps the step.
+    pub fn acquire_step(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], lr: f64, evals: &[&str], restore: bool, tag: &str, require_acquisition: bool) -> Result<(Vec<BoundReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
+        if evidence.is_empty() {
+            return Err(anyhow::anyhow!("an acquisition step needs evidence"));
+        }
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let evidence_sentences: std::collections::BTreeSet<&str> = evidence.iter().map(|(_, row, _)| row.sentence.as_str()).collect();
+        let mut boundaries: Vec<(String, String, [(usize, usize); 3], String)> = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for sentence in candidates {
+            if evidence_sentences.contains(sentence) || !seen.insert(*sentence) { continue; }
+            let (mean, sum) = self.read_tuple(sentence)?;
+            if mean != sum || !tuple_decided(&mean) || !sentence_has_words(sentence, &mean) { continue; }
+            let (row, relation) = tuple_row(sentence, &mean);
+            let spans = form_spans(&row);
+            boundaries.push(((*sentence).to_string(), mean, spans, relation));
+        }
+        println!("{tag} decision boundaries {}.", boundaries.len());
+        let mut reports = Vec::new();
+        for (role, row, frozen) in evidence {
+            println!("{tag} attempt `{}` role {role}.", row.sentence);
+            if *role == 0 || *role >= 5 {
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: 0.0, attempted: false, applied: false, acquired: false, boundaries_held: true, mean_line: String::new(), sum_line: String::new(), note: "operation row frozen".to_string() });
+                continue;
+            }
+            let inner = parameter_snapshot(&self.model)?;
+            let sentences = [row.sentence.as_str()];
+            let spans = [form_spans(row)];
+            let cues = [vec![form_cue(&row.sentence)]];
+            let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+            let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+            let slope = named_grads(&self.model, &grads)?;
+            drop(grads);
+            drop(loss);
+            let mut origin = std::collections::BTreeMap::new();
+            for (name, values) in &slope {
+                origin.insert(name.clone(), values.iter().map(|item| -(lr as f32) * item).collect());
+            }
+            if !mask_role_row(&mut origin, *role)? {
+                parameter_restore(&self.model, &inner)?;
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: false, acquired: false, boundaries_held: true, mean_line: String::new(), sum_line: String::new(), note: "no gradient".to_string() });
+                continue;
+            }
+            let mut spaces = Vec::new();
+            let mut gap_count = 0usize;
+            let mut missing = false;
+            for average in [false, true] {
+                let gaps = self.model.target_gaps(&row.sentence, spans[0], *role, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                gap_count += gaps.len();
+                for gap in gaps {
+                    let scalar = gap.detach().to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+                    let need = (SPAN_CLEAR - f64::from(scalar)).max(0.0);
+                    let grads = gap.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+                    let mut map = named_grads(&self.model, &grads)?;
+                    drop(grads);
+                    if !mask_role_row(&mut map, *role)? {
+                        if need > 0.0 { missing = true; }
+                        continue;
+                    }
+                    spaces.push(Required { grad: map, bound: need });
+                }
+            }
+            if missing || gap_count == 0 {
+                parameter_restore(&self.model, &inner)?;
+                let (mean, sum) = self.read_tuple(&row.sentence)?;
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: false, acquired: false, boundaries_held: true, mean_line: mean, sum_line: sum, note: format!("target span not constrained. gaps {gap_count}") });
+                continue;
+            }
+            let mut preserved = 0usize;
+            for (sentence, _tuple, spans, relation) in &boundaries {
+                for average in [false, true] {
+                    let margin = self.model.row_margin(sentence, *spans, relation, *role, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                    let Some(margin) = margin else { continue };
+                    let scalar = margin.detach().to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+                    if scalar < 0.0 { continue; }
+                    let grads = margin.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+                    let mut map = named_grads(&self.model, &grads)?;
+                    drop(grads);
+                    if mask_role_row(&mut map, *role)? {
+                        preserved += 1;
+                        spaces.push(Required { grad: map, bound: 0.0 });
+                    }
+                }
+            }
+            let (displacement, held, feasible) = feasible_required(&origin, &spaces);
+            let count = spaces.len();
+            let finite = displacement.values().all(|row| row.iter().all(|item| item.is_finite()));
+            if !feasible || !finite {
+                parameter_restore(&self.model, &inner)?;
+                let (mean, sum) = self.read_tuple(&row.sentence)?;
+                let why = if finite { "projection infeasible" } else { "the step was not finite" };
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: false, acquired: false, boundaries_held: false, mean_line: mean, sum_line: sum, note: format!("{why}. target gaps {gap_count}. preservation {preserved}. held {held} of {count}") });
+                continue;
+            }
+            let mut kept_scale = None;
+            let mut last_mean = String::new();
+            let mut last_sum = String::new();
+            let mut last_moved = String::new();
+            for scale in [1.0f32, 0.5, 0.25, 0.125, 0.0625, 0.03125] {
+                parameter_restore(&self.model, &inner)?;
+                let scaled = scale_map(&displacement, scale);
+                apply_displacement(&self.model, &scaled)?;
+                let (mean, sum) = self.read_tuple(&row.sentence)?;
+                let corrected = &mean == frozen && &sum == frozen;
+                last_mean = mean;
+                last_sum = sum;
+                if require_acquisition && !corrected {
+                    last_moved.clear();
+                    continue;
+                }
+                let mut moved = String::new();
+                for (sentence, tuple, _, _) in &boundaries {
+                    let (bound_mean, bound_sum) = self.read_tuple(sentence)?;
+                    if &bound_mean != tuple || &bound_sum != tuple {
+                        moved = format!("`{sentence}` mean {bound_mean} sum {bound_sum}");
+                        break;
+                    }
+                }
+                last_moved = moved;
+                if last_moved.is_empty() {
+                    kept_scale = Some((scale, corrected));
+                    break;
+                }
+            }
+            let step_norm = map_norm(&displacement).sqrt();
+            if let Some((scale, corrected)) = kept_scale {
+                if corrected {
+                    let (bound_row, relation) = tuple_row(&row.sentence, frozen);
+                    let spans = form_spans(&bound_row);
+                    boundaries.push((row.sentence.clone(), frozen.clone(), spans, relation));
+                }
+                let note = if corrected {
+                    format!("decoder acquired. scale {scale:.5}. step {step_norm:.6}. target gaps {gap_count}. preservation {preserved}. held {held} of {count}")
+                } else {
+                    format!("update applied. the tuple was not acquired. scale {scale:.5}. step {step_norm:.6}. target gaps {gap_count}. preservation {preserved}. held {held} of {count}")
+                };
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: true, acquired: corrected, boundaries_held: true, mean_line: last_mean, sum_line: last_sum, note });
+            } else {
+                parameter_restore(&self.model, &inner)?;
+                let (mean, sum) = self.read_tuple(&row.sentence)?;
+                let note = if !last_moved.is_empty() {
+                    format!("boundary moved. {last_moved}. step {step_norm:.6}. target gaps {gap_count}. preservation {preserved}. held {held} of {count}")
+                } else {
+                    format!("decoder did not acquire `{frozen}`. step {step_norm:.6}. target gaps {gap_count}. preservation {preserved}. held {held} of {count}")
+                };
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: false, acquired: false, boundaries_held: last_moved.is_empty(), mean_line: mean, sum_line: sum, note });
+            }
+        }
+        let applied_any = reports.iter().any(|row| row.applied);
+        let mut after = Vec::new();
+        if applied_any {
+            for eval in evals {
+                after.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+            }
+        } else {
+            after = before.clone();
+        }
+        let frozen_boundaries: Vec<(String, String)> = {
+            let mut listed = Vec::new();
+            let mut seen = std::collections::BTreeSet::new();
+            for (sentence, tuple, _, _) in &boundaries {
+                if evidence_sentences.contains(sentence.as_str()) { continue; }
+                if seen.insert(sentence.clone()) { listed.push((sentence.clone(), tuple.clone())); }
+            }
+            listed
+        };
+        if restore || !applied_any {
+            parameter_restore(&self.model, &snap)?;
+        }
+        Ok((reports, frozen_boundaries, before.into_iter().zip(after).collect()))
+    }
+
     fn own_step(&mut self, evidence: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
         let (tuple, rows) = self.own_rows(evidence)?;
         let mut before = Vec::with_capacity(evals.len());
@@ -6838,6 +7016,68 @@ impl TypedTransformer {
         Ok(Some((chosen - competitor)?))
     }
 
+    /// One gap per rival span, each from its own forward. The backbone is detached.
+    /// A placed context also has to beat the empty slot. The slot is not pooled.
+    fn target_gaps(&self, sentence: &str, spans: [(usize, usize); 3], role: usize, average: bool) -> candle_core::Result<Vec<Tensor>> {
+        let (len, slot) = {
+            let (_hidden, lengths, none_at) = self.backbone_none(&[sentence])?;
+            (lengths[0], none_at[0])
+        };
+        let target = match role {
+            1 => spans[0],
+            3 => spans[1],
+            4 => spans[2],
+            _ => return Ok(Vec::new()),
+        };
+        let mut rivals = Vec::new();
+        let bytes = sentence.as_bytes();
+        let mut start = 0usize;
+        while start < len {
+            while start < len && bytes[start] == b' ' { start += 1; }
+            if start >= len { break; }
+            let mut end = start;
+            while end < len && bytes[end] != b' ' { end += 1; }
+            if end > start && !(start == target.0 && end == target.1) {
+                rivals.push(((start, end), false));
+            }
+            start = end;
+        }
+        if role == 3 && target.1 > target.0 {
+            rivals.push(((slot, slot + 1), true));
+        }
+        let mut gaps = Vec::new();
+        for (rival, raw) in rivals {
+            if let Some(gap) = self.one_target_gap(sentence, spans, role, average, rival, raw)? {
+                gaps.push(gap);
+            }
+        }
+        Ok(gaps)
+    }
+
+    fn one_target_gap(&self, sentence: &str, spans: [(usize, usize); 3], role: usize, average: bool, rival: (usize, usize), rival_raw: bool) -> candle_core::Result<Option<Tensor>> {
+        let (hidden, _lengths, none_at) = self.backbone_none(&[sentence])?;
+        let hidden = hidden.detach();
+        let slot = none_at[0];
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &[slot + 1], false)?;
+        let rows = weights.squeeze(0)?;
+        let target = match role {
+            1 => spans[0],
+            3 => spans[1],
+            4 => spans[2],
+            _ => return Ok(None),
+        };
+        let chosen_span = if role == 3 && target.1 <= target.0 { (slot, slot + 1) } else { target };
+        let row = rows.narrow(0, role, 1)?.squeeze(0)?;
+        let width = row.dim(0)?;
+        if chosen_span.1 <= chosen_span.0 || chosen_span.1 > width || rival.1 <= rival.0 || rival.1 > width {
+            return Ok(None);
+        }
+        let chosen = span_mass(&row, chosen_span, average)?;
+        let other = span_mass(&row, rival, if rival_raw { false } else { average })?;
+        Ok(Some((chosen - other)?))
+    }
+
     fn role_gap(&self, sentence: &str) -> candle_core::Result<Vec<(String, f32, String, f32)>> {
         let (hidden, lengths, none_at) = self.backbone_none(&[sentence])?;
         let len = lengths[0];
@@ -8414,6 +8654,99 @@ fn feasible_displacement(origin: &std::collections::BTreeMap<String, Vec<f32>>, 
     }
     let held = (0..count).filter(|index| !harmful(dot_maps(&current, &margins[*index]), *index)).count();
     (current, raw_bad, held, false)
+}
+
+const SPAN_CLEAR: f64 = 1e-3;
+
+struct Required {
+    grad: std::collections::BTreeMap<String, Vec<f32>>,
+    bound: f64,
+}
+
+fn combine_refs(origin: &std::collections::BTreeMap<String, Vec<f32>>, grads: &[&std::collections::BTreeMap<String, Vec<f32>>], lambda: &[f64]) -> std::collections::BTreeMap<String, Vec<f32>> {
+    let mut out = origin.clone();
+    for (margin, scale) in grads.iter().zip(lambda) {
+        if scale.abs() < 1e-18 { continue }
+        let scale = *scale as f32;
+        for (name, row) in *margin {
+            let dest = out.entry(name.clone()).or_insert_with(|| vec![0.0; row.len()]);
+            if dest.len() != row.len() { continue }
+            for (left, right) in dest.iter_mut().zip(row) {
+                *left += scale * *right;
+            }
+        }
+    }
+    out
+}
+
+fn scale_map(row: &std::collections::BTreeMap<String, Vec<f32>>, scale: f32) -> std::collections::BTreeMap<String, Vec<f32>> {
+    row.iter().map(|(name, values)| (name.clone(), values.iter().map(|item| item * scale).collect())).collect()
+}
+
+/// `dot(step, grad) >= bound` for every row. A bound of zero preserves a held margin.
+/// A positive bound is the lift that makes the target span win that rival.
+fn feasible_required(origin: &std::collections::BTreeMap<String, Vec<f32>>, spaces: &[Required]) -> (std::collections::BTreeMap<String, Vec<f32>>, usize, bool) {
+    let count = spaces.len();
+    let origin_scale = map_norm(origin).sqrt();
+    let scales: Vec<f64> = spaces.iter().map(|row| map_norm(&row.grad).sqrt()).collect();
+    let short = |dot: f64, index: usize| {
+        let slack = 1e-4 * origin_scale.max(1e-12) * scales[index].max(1e-12);
+        dot < spaces[index].bound - slack
+    };
+    if count == 0 { return (origin.clone(), 0, true); }
+    let grads: Vec<&std::collections::BTreeMap<String, Vec<f32>>> = spaces.iter().map(|row| &row.grad).collect();
+    let mut active: Vec<usize> = Vec::new();
+    let mut lambda = vec![0.0f64; count];
+    let mut blocked = std::collections::BTreeSet::new();
+    let mut current = origin.clone();
+    for _ in 0..(count * 6 + 4) {
+        let solved = {
+            let n = active.len();
+            let mut grid = vec![vec![0.0; n]; n];
+            let mut rhs = vec![0.0; n];
+            for (row, left) in active.iter().enumerate() {
+                rhs[row] = spaces[*left].bound - dot_maps(origin, grads[*left]);
+                for (col, right) in active.iter().enumerate() {
+                    grid[row][col] = dot_maps(grads[*left], grads[*right]);
+                }
+            }
+            solve_linear(grid, rhs)
+        };
+        let Some(solved) = solved else {
+            let Some(dropped) = active.pop() else { break };
+            lambda[dropped] = 0.0;
+            blocked.insert(dropped);
+            continue;
+        };
+        for value in &mut lambda { *value = 0.0; }
+        for (slot, index) in active.iter().enumerate() { lambda[*index] = solved[slot]; }
+        current = combine_refs(origin, &grads, &lambda);
+        if let Some(index) = active.iter().copied().min_by(|left, right| lambda[*left].partial_cmp(&lambda[*right]).unwrap_or(std::cmp::Ordering::Equal)) {
+            if lambda[index] < -1e-8 {
+                active.retain(|slot| *slot != index);
+                lambda[index] = 0.0;
+                continue;
+            }
+        }
+        let mut worst = None;
+        let mut worst_dot = 0.0f64;
+        for index in 0..count {
+            if active.contains(&index) || blocked.contains(&index) { continue }
+            let dot = dot_maps(&current, grads[index]);
+            if short(dot, index) && (worst.is_none() || dot - spaces[index].bound < worst_dot) {
+                worst = Some(index);
+                worst_dot = dot - spaces[index].bound;
+            }
+        }
+        if let Some(index) = worst {
+            active.push(index);
+            continue;
+        }
+        let held = (0..count).filter(|index| !short(dot_maps(&current, grads[*index]), *index)).count();
+        return (current, held, held == count);
+    }
+    let held = (0..count).filter(|index| !short(dot_maps(&current, grads[*index]), *index)).count();
+    (current, held, false)
 }
 
 fn apply_displacement(model: &TypedTransformer, displacement: &std::collections::BTreeMap<String, Vec<f32>>) -> Result<()> {

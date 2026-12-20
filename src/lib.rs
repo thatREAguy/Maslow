@@ -146,6 +146,7 @@ pub mod other;
 pub mod group;
 pub mod each;
 pub mod trial;
+pub mod defeat;
 pub mod none;
 pub mod second;
 pub mod place;
