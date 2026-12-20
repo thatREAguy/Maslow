@@ -4009,6 +4009,68 @@ impl LocalModel {
         Ok((value, fired, before.into_iter().zip(after).collect()))
     }
 
+    /// The written change is the displacement. It is projected once, against every retained margin, and then stored with no further scale.
+    pub fn bound_step(&mut self, evidence: &[SpanRow], retained: &[SpanRow], relations: &[String], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, usize, usize, bool, Vec<(MoveView, MoveView)>)> {
+        if evidence.is_empty() {
+            return Err(anyhow::anyhow!("a bound step needs evidence"));
+        }
+        if retained.len() != relations.len() {
+            return Err(anyhow::anyhow!("a retained row needs its relation"));
+        }
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let sentences: Vec<&str> = evidence.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = evidence.iter().map(form_spans).collect();
+        let cues: Vec<Vec<(usize, usize)>> = evidence.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let slope = named_grads(&self.model, &grads)?;
+        drop(grads);
+        let mut origin = std::collections::BTreeMap::new();
+        for (name, row) in &slope {
+            origin.insert(name.clone(), row.iter().map(|value| -(lr as f32) * value).collect());
+        }
+        let mut margins = Vec::with_capacity(retained.len());
+        for (row, relation) in retained.iter().zip(relations) {
+            let spans = form_spans(row);
+            let margin = self.model.decision_margin(&row.sentence, spans, relation).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let grads = margin.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+            margins.push(named_grads(&self.model, &grads)?);
+            drop(grads);
+        }
+        let (displacement, raw_bad, held, feasible) = feasible_displacement(&origin, &margins);
+        let mut after = Vec::new();
+        let applied = if feasible {
+            apply_displacement(&self.model, &displacement)?;
+            let mut failed = None;
+            for eval in evals {
+                match self.model.move_view(eval) {
+                    Ok(view) => after.push(view),
+                    Err(error) => {
+                        failed = Some(error);
+                        break;
+                    }
+                }
+            }
+            if let Some(error) = failed {
+                parameter_restore(&self.model, &snap)?;
+                return Err(anyhow::anyhow!("{error}"));
+            }
+            true
+        } else {
+            after = before.clone();
+            false
+        };
+        if restore || !applied {
+            parameter_restore(&self.model, &snap)?;
+        }
+        Ok((value, raw_bad, held, applied, before.into_iter().zip(after).collect()))
+    }
+
     fn own_step(&mut self, evidence: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
         let (tuple, rows) = self.own_rows(evidence)?;
         let mut before = Vec::with_capacity(evals.len());
@@ -7704,6 +7766,155 @@ fn project_against(evidence: &mut std::collections::BTreeMap<String, Vec<f32>>, 
         }
     }
     true
+}
+
+fn dot_maps(left: &std::collections::BTreeMap<String, Vec<f32>>, right: &std::collections::BTreeMap<String, Vec<f32>>) -> f64 {
+    let mut dot = 0.0f64;
+    for (name, row) in left {
+        let Some(other) = right.get(name) else { continue };
+        for (left, right) in row.iter().zip(other) {
+            dot += f64::from(*left) * f64::from(*right);
+        }
+    }
+    dot
+}
+
+fn map_norm(row: &std::collections::BTreeMap<String, Vec<f32>>) -> f64 {
+    let mut norm = 0.0f64;
+    for values in row.values() {
+        for value in values {
+            norm += f64::from(*value) * f64::from(*value);
+        }
+    }
+    norm
+}
+
+fn combine_displacement(origin: &std::collections::BTreeMap<String, Vec<f32>>, margins: &[std::collections::BTreeMap<String, Vec<f32>>], lambda: &[f64]) -> std::collections::BTreeMap<String, Vec<f32>> {
+    let mut out = origin.clone();
+    for (margin, scale) in margins.iter().zip(lambda) {
+        if scale.abs() < 1e-18 { continue }
+        let scale = *scale as f32;
+        for (name, row) in margin {
+            let dest = out.entry(name.clone()).or_insert_with(|| vec![0.0; row.len()]);
+            if dest.len() != row.len() { continue }
+            for (left, right) in dest.iter_mut().zip(row) {
+                *left += scale * *right;
+            }
+        }
+    }
+    out
+}
+
+fn solve_linear(mut grid: Vec<Vec<f64>>, mut rhs: Vec<f64>) -> Option<Vec<f64>> {
+    let n = rhs.len();
+    if n == 0 { return Some(Vec::new()); }
+    for col in 0..n {
+        let mut pivot = col;
+        for row in col + 1..n {
+            if grid[row][col].abs() > grid[pivot][col].abs() { pivot = row; }
+        }
+        if grid[pivot][col].abs() < 1e-10 { return None; }
+        grid.swap(col, pivot);
+        rhs.swap(col, pivot);
+        let div = grid[col][col];
+        for row in col + 1..n {
+            let factor = grid[row][col] / div;
+            for next in col..n { grid[row][next] -= factor * grid[col][next]; }
+            rhs[row] -= factor * rhs[col];
+        }
+    }
+    let mut solved = vec![0.0; n];
+    for col in (0..n).rev() {
+        let mut value = rhs[col];
+        for next in col + 1..n { value -= grid[col][next] * solved[next]; }
+        solved[col] = value / grid[col][col];
+    }
+    Some(solved)
+}
+
+fn feasible_displacement(origin: &std::collections::BTreeMap<String, Vec<f32>>, margins: &[std::collections::BTreeMap<String, Vec<f32>>]) -> (std::collections::BTreeMap<String, Vec<f32>>, usize, usize, bool) {
+    let count = margins.len();
+    let origin_scale = map_norm(origin).sqrt();
+    let scales: Vec<f64> = margins.iter().map(|row| map_norm(row).sqrt()).collect();
+    let harmful = |dot: f64, index: usize| dot < -1e-5 * origin_scale.max(1e-12) * scales[index].max(1e-12);
+    let raw_bad = (0..count).filter(|index| harmful(dot_maps(origin, &margins[*index]), *index)).count();
+    if count == 0 { return (origin.clone(), 0, 0, true); }
+    let mut active: Vec<usize> = Vec::new();
+    let mut lambda = vec![0.0f64; count];
+    let mut blocked = std::collections::BTreeSet::new();
+    let mut current = origin.clone();
+    for _ in 0..(count * 6 + 4) {
+        let solved = {
+            let n = active.len();
+            let mut grid = vec![vec![0.0; n]; n];
+            let mut rhs = vec![0.0; n];
+            for (row, left) in active.iter().enumerate() {
+                rhs[row] = -dot_maps(origin, &margins[*left]);
+                for (col, right) in active.iter().enumerate() {
+                    grid[row][col] = dot_maps(&margins[*left], &margins[*right]);
+                }
+            }
+            solve_linear(grid, rhs)
+        };
+        let Some(solved) = solved else {
+            let Some(dropped) = active.pop() else { break };
+            lambda[dropped] = 0.0;
+            blocked.insert(dropped);
+            continue;
+        };
+        for value in &mut lambda { *value = 0.0; }
+        for (slot, index) in active.iter().enumerate() { lambda[*index] = solved[slot]; }
+        current = combine_displacement(origin, margins, &lambda);
+        if let Some(index) = active.iter().copied().min_by(|left, right| lambda[*left].partial_cmp(&lambda[*right]).unwrap_or(std::cmp::Ordering::Equal)) {
+            if lambda[index] < -1e-8 {
+                active.retain(|slot| *slot != index);
+                lambda[index] = 0.0;
+                continue;
+            }
+        }
+        let mut worst = None;
+        let mut worst_dot = 0.0f64;
+        for index in 0..count {
+            if active.contains(&index) || blocked.contains(&index) { continue }
+            let dot = dot_maps(&current, &margins[index]);
+            if harmful(dot, index) && (worst.is_none() || dot < worst_dot) {
+                worst = Some(index);
+                worst_dot = dot;
+            }
+        }
+        if let Some(index) = worst {
+            active.push(index);
+            continue;
+        }
+        let held = (0..count).filter(|index| !harmful(dot_maps(&current, &margins[*index]), *index)).count();
+        return (current, raw_bad, held, held == count);
+    }
+    let held = (0..count).filter(|index| !harmful(dot_maps(&current, &margins[*index]), *index)).count();
+    (current, raw_bad, held, false)
+}
+
+fn apply_displacement(model: &TypedTransformer, displacement: &std::collections::BTreeMap<String, Vec<f32>>) -> Result<()> {
+    let updates = {
+        let data = model.varmap.data().lock().expect("varmap");
+        let mut updates = Vec::new();
+        for (name, delta) in displacement {
+            let Some(var) = data.get(name) else { continue };
+            let current = var.as_tensor().flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+            if current.len() != delta.len() {
+                return Err(anyhow::anyhow!("the displacement for {name} changed shape"));
+            }
+            let next: Vec<f32> = current.iter().zip(delta).map(|(value, delta)| value + delta).collect();
+            let updated = Tensor::from_vec(next, var.as_tensor().shape(), var.device()).map_err(|error| anyhow::anyhow!("{error}"))?;
+            updates.push((name.clone(), updated));
+        }
+        updates
+    };
+    let data = model.varmap.data().lock().expect("varmap");
+    for (name, value) in &updates {
+        let var = data.get(name).ok_or_else(|| anyhow::anyhow!("the parameter {name} is missing"))?;
+        var.set(value).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    Ok(())
 }
 
 fn apply_named_step(model: &TypedTransformer, slope: &std::collections::BTreeMap<String, Vec<f32>>, lr: f64) -> Result<()> {

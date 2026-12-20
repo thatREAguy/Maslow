@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.242 — 2026-12-20
+
+`delta` is locked and not yet run. The `curb` path was inspected. Its written step is `θ - lr * slope`, with no clip and no Adam after the projection. Its margins are projected one at a time, so a later margin can undo an earlier one. `delta` projects the displacement against every retained margin together and does not rescale it afterward. Each retention kind must cover four entities. The evaluation sentences are not that set. The closure gate is unchanged. Phase 2 is not closed by this lock. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.241 — 2026-12-20
 
 `curb` v0.10.241 ran on the training machine. That log is the record. Eight retained readings held. The carried `bintur` reading held. Seed 211 broke 8 other negations. Seed 223 broke 0. Shared gained 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
