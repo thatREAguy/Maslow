@@ -1,16 +1,27 @@
 # Maslow v0.10.240 — Outside evidence
 
-**Status:** locked. This is not a run. Nothing is trained. Nothing is written by this lock. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. That log is the record. The step was restored. Nothing was written. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
 
-The checks in `SCOPE_v0.10.221.md` are not changed. No parameter is added. Gold is not an argument.
+Seated `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. Locked `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. Both held.
 
-The six outside sentences are not evaluation sentences. A target is kept only when both seeds read the same grounded placed tuple. A sentence in the lesson is not used. An absence row is not in the step.
+The phase 1 copies were the start. Seed 211 digest `ef57c5e6dc177be9e8da73c58d5f97ee63b1e89b35d8ba29cfc823ebff6f11b9`. Seed 223 digest `97238b886df45b129175f162fdff59b5c5606d19aa2fef8d806fab2ffadb421b`.
 
-A carried row is a placed reading both phase 1 copies already share, and that the pick file did not. Those spans stay in the same `loss_sign` step as the outside rows. The magnitude is `0.01`. A larger magnitude is not tried.
+One carried row. `bintur is dark at fjeld` read `bintur|fjeld|is|dark` on both copies. Lesson false. The pick file did not have that reading. The step did not move it.
 
-The step is restored unless every check passes: no previous both-hit breaks, every carried reading still reads back, the same new both-hit appears on both seeds under mean and sum, the outside rows still read back, the probe is not trained, and an untrained copy does not match the new both-hit. The written file is opened again. A failed reload is deleted. The phase 1 copies and the seated file are not overwritten.
+One outside group. Both wordings of the civet sentence read `civet|butte|is|gray` on both seeds, mean and sum. Lesson false. Gold was not an argument. The kudu pair did not agree. The saiga pair did not agree. Magnitude `0.01`. Losses `1.890858` and `5.660584`.
 
-If there is no carried row, or no corroborated outside group, no step is taken. `phase 2 closed true` is allowed only in a log that meets the checks. This lock is not that log.
+The probe `civet is not gray at butte` was not a loss row. Seed 211 read `civet|butte|is not|gray`. Seed 223 read `gray|butte|is not|gray`.
+
+The carried reading held. Other both-hits did not.
+
+| Seed | Break | Mean | Sum |
+|---|---|---|---|
+| 211 | `during scaw the nard is not gray` | `is not` -> `is` | `is not` -> `is` |
+| 211 | `grass is not blue during the day` | `day` -> `the` | `day` -> `the` |
+| 223 | `cuscus is not green` | `is not` -> `is` | `is not` held |
+| 223 | `cuscus is not green at kame` | `is not` -> `is` | `is not` held |
+
+Seed 211 gained 0. Seed 223 gained `numbat is gray` only. Shared gained 0. Written false.
 
 ```text
 maslow.exe outer
