@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.245 — 2026-12-20
 
-`narrow` v0.10.245 is locked and has not run. `spare` kept a step that moved the saiga context and dropped `not`. `role_q` is one `(5, 64)` tensor. Row 3 is the context query. This command applies `loss_sign` only to that row, and only when the wrong field is the context. The other rows and the shared backbone are not updated. The closure gate is unchanged. Seed 223 already reads the gap, so a masked step is not a shared acquisition. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`narrow` v0.10.245 ran on the training machine. That log is the record. The gap differed only in context. Only row 3 of `role_q` was updated. Seed 211 moved `the saiga is dark at ridge` from `saiga|saiga|is|dark` to `saiga|ridge|is|dark`. Broken 0 on both seeds. No retained row was reported as moved. The operation word stayed. Seed 211 gained three suite sentences. Seed 223 gained 0. Shared gained 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.244 — 2026-12-20
 

@@ -1,28 +1,49 @@
 # Maslow v0.10.245 — Context-row update
 
-**Status:** locked. Not yet run. This file is not a training-machine log. Nothing was written by this lock. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. That log is the record. Row 3 was applied. Nothing was written. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
 
-Seated `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. Locked `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. Both are checked and not replaced.
+Seated `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. Locked `1c0cef70c7ab53a74c574a4a757c4f24be0b04b1fe9952ef17fb1a20d3fa7942`. Both held before and after.
 
-## What v0.10.244 showed
+The phase 1 copies were the start. Seed 211 digest `ef57c5e6dc177be9e8da73c58d5f97ee63b1e89b35d8ba29cfc823ebff6f11b9`. Seed 223 digest `97238b886df45b129175f162fdff59b5c5606d19aa2fef8d806fab2ffadb421b`.
 
-`spare` kept raw `loss_sign` on round 1 because no margin was open yet. Seed 211's gap moved from `saiga|saiga|is|dark` to `saiga|ridge|is|dark`. The margins that opened were role 0. Fifteen suite rows and five retained rows dropped `not`. Seed 223 kept every margin, broke 0, and gained 0. Shared gained 0. Nothing was written. Nine tenths treated the operation word as spare. It is not.
+One carried row. `bintur is dark at fjeld` stayed `bintur|fjeld|is|dark`. Lesson false. The carried line was not reported as moved.
 
-The wrong field on that gap was the context. Entity, relation, and outcome already matched.
+Sixteen retained rows. Four kinds. Four entities in each kind. Protected rows 18, with the carried row and the anchor. None of the sixteen was reported as moved. The five negatives that `spare` flipped to `is` stayed `is not`.
 
-## What the source says
+| Pair | Decision |
+|---|---|
+| `the civet is gray at butte` / `at butte the civet is gray` | Already read `civet\|butte\|is\|gray`. Not a correction. |
+| `the kudu is not white at gulch` / `at gulch the kudu is not white` | Not corroborated. |
+| `at ridge the saiga is dark` / `the saiga is dark at ridge` | Corroborated `saiga\|ridge\|is\|dark`. The gap is the second sentence. |
 
-`role_q` is one tensor, shape `(5, 64)`. It is not five modules. Row 3 is the context query: `pointer_role` on role 3 is the place term inside `loss_sign`. The operation word is row 0. The rows share the backbone. A matmul does not mix one row into another row's scores. Updating the whole tensor, or the backbone, does.
+Seed 211 read the gap as `saiga|saiga|is|dark` on both poolings. The only differing field was the context. Seed 223 already read `saiga|ridge|is|dark` on both. The step was allowed.
 
-This command keeps `loss_sign` and applies the gradient only on row 3. The other rows, the backbone, the embeddings, the position table, the polarity head, and the `none` vector are not written. No parameter is added. Magnitude stays `0.01`. Gold is still only a score. The hinge is not used.
+The anchor was not a loss row. The probe `saiga is not dark at ridge` was not a loss row. Gold was not an argument. Magnitude `0.01`. One step. The printed loss is the loss before that step. The hinge was not used.
 
-The step is taken only when a wrong pooling of the gap differs from the corroborated tuple in the context and nowhere else. Seed 223 already reads this gap. That seed is not a context error. It still receives the same masked step. A masked step does not by itself make a shared new suite both-hit.
+`role_q` is one tensor, shape `(5, 64)`. Only row 3 was written. That row is the context query.
 
-The frozen hidden state has to already separate `ridge` from `saiga`. If it does not, row 3 cannot fix the gap. That is not known until the run.
+| Seed | Loss before the step | Row 3 applied |
+|---|---|---|
+| 211 | 3.149226 | true |
+| 223 | 0.000919 | true |
 
-## What did not change
+Seed 211 then read the gap as `saiga|ridge|is|dark` on both poolings. Seed 223 still did. The anchor was not reported as moved. Broken 0 on both seeds. No suite row dropped `not`.
 
-The phase 2 closer is the same. A file is written only for a shared new both-hit on both seeds and both poolings, with no regression, carried and anchor and retained rows held, no contradiction overwrite, and the untrained copy not matching that both-hit. The diagnostic call restores the phase 1 copies. The write path, if it is reached, is `maslow_v01245_unseated`. The copy is not installed. `spare` is not rewritten.
+Seed 211 gained three suite sentences. Seed 223 gained 0. Shared gained 0.
+
+| Seed 211 gain | Read |
+|---|---|
+| `tenrec is pale at sike` | `tenrec\|sike\|is\|pale` |
+| `quokka is not white at carr` | `quokka\|carr\|is not\|white` |
+| `quoll is not blue at jebel` | `quoll\|jebel\|is not\|blue` |
+
+The probe was not a stored tuple. Seed 211 read `saiga is not dark at ridge` as `saiga|ridge|is not|saiga`. Seed 223 read it as `saiga|ridge|is not|dark`. Neither replaced a stored tuple.
+
+The untrained copy applied row 3. Its loss before the step was `35.825729`. There was no shared gain to compare.
+
+Shared gained 0. Written false. The diagnostic call restored the phase 1 copies. `maslow_v01245_unseated` was not created.
+
+The mask did the preservation the hinge did not. It did not make a new both-hit that both seeds were missing. Seed 223 was already right on the gap and gained nothing on the suite.
 
 ```text
 maslow.exe narrow
