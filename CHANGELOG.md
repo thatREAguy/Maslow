@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.249 — 2026-12-20
 
-`trial` v0.10.249 is locked and has not run. The trained gate is unchanged. The untrained control no longer requires the full evidence tuple. One row cannot repair the other rows. A kept update and a complete tuple are separate reports. The comparison is established when the untrained update was applied, and it still rejects a shared gain that the untrained copy also hits. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`trial` v0.10.249 ran on the training machine. That log is the record. The trained seeds match `each`: attempted 7, applied 0, acquired 0, broken 0, gained 0. The untrained copy applied 7 and acquired 0. The comparison is established. There was no shared gain to compare. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.248 — 2026-12-20
 
