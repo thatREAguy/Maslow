@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.251 — 2026-12-20
+
+`accrue` v0.10.251 is locked and has not run. An intermediate move has to improve the decoder margin without breaking a protected read, and it has to stay inside a cumulative length of 4.0 for that sentence. A commit is separate: both poolings have to read the frozen target. At most 8 iterations, with the gradient recomputed after an accepted move. The closure gate is not relaxed. A failed transaction restores the original weights. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.250 — 2026-12-20
 
 `defeat` v0.10.250 ran on the training machine. That log is the record. Seed 211 acquired `at eyre kris is gray` as `kris|eyre|is|gray` at scale 0.25. The other six were infeasible. Seed 223 applied 0. Its one feasible step did not change the read. Broken 0. Gained 0. The untrained copy applied 7 and acquired 0. The comparison is established. There was no shared gain. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
