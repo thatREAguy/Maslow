@@ -3518,6 +3518,18 @@ pub struct Pointed {
     pub outcome: String,
 }
 
+pub struct BoundReport {
+    pub sentence: String,
+    pub role: usize,
+    pub loss: f32,
+    pub attempted: bool,
+    pub applied: bool,
+    pub boundaries_held: bool,
+    pub mean_line: String,
+    pub sum_line: String,
+    pub note: String,
+}
+
 pub struct LocalModel {
     model: TypedTransformer,
 }
@@ -4363,6 +4375,129 @@ impl LocalModel {
             parameter_restore(&self.model, &snap)?;
         }
         Ok((report, applied, before.into_iter().zip(after).collect()))
+    }
+
+    /// One evidence sentence at a time. Only its role row may move. The backbone stays fixed.
+    /// A held margin of that row is a constraint. The seven gradients are not averaged.
+    /// A step is applied only when the projection is feasible, the frozen boundaries still read,
+    /// and the evidence reads the frozen target. Attempted and applied are not the same.
+    pub fn boundary_step(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(Vec<BoundReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
+        if evidence.is_empty() {
+            return Err(anyhow::anyhow!("a boundary step needs evidence"));
+        }
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let evidence_sentences: std::collections::BTreeSet<&str> = evidence.iter().map(|(_, row, _)| row.sentence.as_str()).collect();
+        let mut boundaries: Vec<(String, String, [(usize, usize); 3], String)> = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for sentence in candidates {
+            if evidence_sentences.contains(sentence) || !seen.insert(*sentence) { continue; }
+            let (mean, sum) = self.read_tuple(sentence)?;
+            if mean != sum || !tuple_decided(&mean) || !sentence_has_words(sentence, &mean) { continue; }
+            let (row, relation) = tuple_row(sentence, &mean);
+            let spans = form_spans(&row);
+            boundaries.push(((*sentence).to_string(), mean, spans, relation));
+        }
+        println!("each decision boundaries {}.", boundaries.len());
+        let mut reports = Vec::new();
+        for (role, row, frozen) in evidence {
+            println!("each attempt `{}` role {role}.", row.sentence);
+            if *role == 0 || *role >= 5 {
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: 0.0, attempted: false, applied: false, boundaries_held: true, mean_line: String::new(), sum_line: String::new(), note: "operation row frozen".to_string() });
+                continue;
+            }
+            let inner = parameter_snapshot(&self.model)?;
+            let sentences = [row.sentence.as_str()];
+            let spans = [form_spans(row)];
+            let cues = [vec![form_cue(&row.sentence)]];
+            let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+            let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+            let slope = named_grads(&self.model, &grads)?;
+            drop(grads);
+            drop(loss);
+            let mut origin = std::collections::BTreeMap::new();
+            for (name, values) in &slope {
+                origin.insert(name.clone(), values.iter().map(|item| -(lr as f32) * item).collect());
+            }
+            if !mask_role_row(&mut origin, *role)? {
+                parameter_restore(&self.model, &inner)?;
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: false, boundaries_held: true, mean_line: String::new(), sum_line: String::new(), note: "no gradient".to_string() });
+                continue;
+            }
+            let mut margins = Vec::new();
+            for (sentence, _tuple, spans, relation) in &boundaries {
+                for average in [false, true] {
+                    let margin = self.model.row_margin(sentence, *spans, relation, *role, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                    let Some(margin) = margin else { continue };
+                    let scalar = margin.detach().to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+                    if scalar < 0.0 { continue; }
+                    let grads = margin.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+                    let mut map = named_grads(&self.model, &grads)?;
+                    drop(grads);
+                    if mask_role_row(&mut map, *role)? { margins.push(map); }
+                }
+            }
+            let (displacement, _raw_bad, held, feasible) = feasible_displacement(&origin, &margins);
+            let count = margins.len();
+            if !feasible {
+                parameter_restore(&self.model, &inner)?;
+                let (mean, sum) = self.read_tuple(&row.sentence)?;
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: false, boundaries_held: false, mean_line: mean, sum_line: sum, note: format!("projection infeasible. held {held} of {count}") });
+                continue;
+            }
+            apply_displacement(&self.model, &displacement)?;
+            let mut moved = String::new();
+            for (sentence, tuple, _, _) in &boundaries {
+                let (mean, sum) = self.read_tuple(sentence)?;
+                if &mean != tuple || &sum != tuple {
+                    moved = format!("`{sentence}` mean {mean} sum {sum}");
+                    break;
+                }
+            }
+            let (mean, sum) = self.read_tuple(&row.sentence)?;
+            let corrected = &mean == frozen && &sum == frozen;
+            let boundaries_held = moved.is_empty();
+            if boundaries_held && corrected {
+                let (bound_row, relation) = tuple_row(&row.sentence, frozen);
+                let spans = form_spans(&bound_row);
+                boundaries.push((row.sentence.clone(), frozen.clone(), spans, relation));
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: true, boundaries_held: true, mean_line: mean, sum_line: sum, note: format!("projection held {held} of {count}") });
+            } else {
+                parameter_restore(&self.model, &inner)?;
+                let note = if !boundaries_held {
+                    format!("boundary moved. {moved}. projection held {held} of {count}")
+                } else {
+                    format!("evidence did not match `{frozen}`. projection held {held} of {count}")
+                };
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: false, boundaries_held, mean_line: mean, sum_line: sum, note });
+            }
+        }
+        let applied_any = reports.iter().any(|row| row.applied);
+        let mut after = Vec::new();
+        if applied_any {
+            for eval in evals {
+                after.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+            }
+        } else {
+            after = before.clone();
+        }
+        let frozen_boundaries: Vec<(String, String)> = {
+            let mut listed = Vec::new();
+            let mut seen = std::collections::BTreeSet::new();
+            for (sentence, tuple, _, _) in &boundaries {
+                if evidence_sentences.contains(sentence.as_str()) { continue; }
+                if seen.insert(sentence.clone()) { listed.push((sentence.clone(), tuple.clone())); }
+            }
+            listed
+        };
+        if restore || !applied_any {
+            parameter_restore(&self.model, &snap)?;
+        }
+        Ok((reports, frozen_boundaries, before.into_iter().zip(after).collect()))
     }
 
     fn own_step(&mut self, evidence: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
@@ -6650,6 +6785,47 @@ impl TypedTransformer {
         Ok(Some((chosen - competitor)?))
     }
 
+    /// The same margin as `one_margin`, with the backbone held fixed. The gradient is the role row only.
+    fn row_margin(&self, sentence: &str, spans: [(usize, usize); 3], relation: &str, role: usize, average: bool) -> candle_core::Result<Option<Tensor>> {
+        let (hidden, lengths, none_at) = self.backbone_none(&[sentence])?;
+        let hidden = hidden.detach();
+        let len = lengths[0];
+        let slot = none_at[0];
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &[slot + 1], false)?;
+        let table = weights.detach().squeeze(0)?.to_vec2::<f32>()?;
+        let rows = weights.squeeze(0)?;
+        let target = match role {
+            0 => if relation == "is not" { marked(sentence, "not") } else { marked(sentence, "is") },
+            1 => spans[0],
+            3 => spans[1],
+            4 => spans[2],
+            _ => return Ok(None),
+        };
+        let placed_context = role == 3 && target.1 > target.0;
+        let frozen = if role == 3 && target.1 <= target.0 { (slot, slot + 1) } else { target };
+        let width = table.get(role).map(Vec::len).unwrap_or(0);
+        if frozen.1 <= frozen.0 || frozen.0 >= width || frozen.1 > width {
+            return Ok(None);
+        }
+        let row = rows.narrow(0, role, 1)?.squeeze(0)?;
+        let values = table.get(role).map(Vec::as_slice).unwrap_or(&[]);
+        let chosen = span_mass(&row, frozen, average)?;
+        let runner = other_span(sentence, values, len, frozen, average);
+        let other = if runner.1 > runner.0 {
+            span_mass(&row, runner, average)?
+        } else {
+            Tensor::zeros((), row.dtype(), row.device())?
+        };
+        let competitor = if placed_context && slot + 1 <= row.dim(0)? {
+            let slot_mass = span_mass(&row, (slot, slot + 1), false)?;
+            other.maximum(&slot_mass)?
+        } else {
+            other
+        };
+        Ok(Some((chosen - competitor)?))
+    }
+
     fn role_gap(&self, sentence: &str) -> candle_core::Result<Vec<(String, f32, String, f32)>> {
         let (hidden, lengths, none_at) = self.backbone_none(&[sentence])?;
         let len = lengths[0];
@@ -8250,6 +8426,34 @@ fn apply_displacement(model: &TypedTransformer, displacement: &std::collections:
         var.set(value).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     Ok(())
+}
+
+fn tuple_decided(tuple: &str) -> bool {
+    let mut parts = tuple.split('|');
+    let entity = parts.next().unwrap_or("");
+    let _context = parts.next().unwrap_or("");
+    let relation = parts.next().unwrap_or("");
+    let outcome = parts.next().unwrap_or("");
+    !entity.is_empty() && !outcome.is_empty() && matches!(relation, "is" | "is not")
+}
+
+fn sentence_has_words(sentence: &str, tuple: &str) -> bool {
+    let mut parts = tuple.split('|');
+    let entity = parts.next().unwrap_or("");
+    let context = parts.next().unwrap_or("");
+    let relation = parts.next().unwrap_or("");
+    let outcome = parts.next().unwrap_or("");
+    let has = |word: &str| !word.is_empty() && sentence.split_whitespace().any(|item| item == word);
+    has(entity) && has(outcome) && (context.is_empty() || has(context)) && (relation != "is not" || has("not"))
+}
+
+fn tuple_row(sentence: &str, tuple: &str) -> (SpanRow, String) {
+    let mut parts = tuple.split('|');
+    let entity = parts.next().unwrap_or("").to_string();
+    let context = parts.next().unwrap_or("").to_string();
+    let relation = parts.next().unwrap_or("").to_string();
+    let outcome = parts.next().unwrap_or("").to_string();
+    (SpanRow { sentence: sentence.to_string(), entity, context, outcome }, relation)
 }
 
 fn mask_role_row(slope: &mut std::collections::BTreeMap<String, Vec<f32>>, role: usize) -> Result<bool> {

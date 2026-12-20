@@ -1280,6 +1280,7 @@ fn main() -> anyhow::Result<()> {
         Some("narrow") => maslow::narrow::run(std::path::Path::new(".")),
         Some("other") => maslow::other::run(std::path::Path::new(".")),
         Some("group") => maslow::group::run(std::path::Path::new(".")),
+        Some("each") => maslow::each::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),
