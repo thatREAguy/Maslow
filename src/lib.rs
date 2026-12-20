@@ -137,6 +137,7 @@ pub mod both;
 pub mod beside;
 pub mod phase2;
 pub mod outer;
+pub mod curb;
 pub mod none;
 pub mod second;
 pub mod place;

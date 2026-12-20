@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.241 — 2026-12-20
+
+`curb` is locked and not yet run. A separate retention set covers affirmative, negative, placed, and unplaced readings. The `loss_sign` evidence gradient is projected against those margins before the step. The evaluation sentences are not the retention set. Phase 2 is not closed by this lock. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.240 — 2026-12-19
 
 `outer` v0.10.240 ran on the training machine. That log is the record. `civet|butte|is|gray` was read from two outside sentences. The carried `bintur` reading held. Two both-hits broke on each seed. Shared gained 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.

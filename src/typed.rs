@@ -3953,6 +3953,62 @@ impl LocalModel {
         Ok((value, before.into_iter().zip(after).collect()))
     }
 
+    /// One `loss_sign` evidence gradient, projected off retained decision margins. This is not a new loss.
+    pub fn constrained_step(&mut self, evidence: &[SpanRow], retained: &[SpanRow], relations: &[String], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, usize, Vec<(MoveView, MoveView)>)> {
+        if evidence.is_empty() {
+            return Err(anyhow::anyhow!("a constrained step needs evidence"));
+        }
+        if retained.len() != relations.len() {
+            return Err(anyhow::anyhow!("a retained row needs its relation"));
+        }
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let sentences: Vec<&str> = evidence.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = evidence.iter().map(form_spans).collect();
+        let cues: Vec<Vec<(usize, usize)>> = evidence.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let mut slope = named_grads(&self.model, &grads)?;
+        drop(grads);
+        let mut fired = 0usize;
+        for (row, relation) in retained.iter().zip(relations) {
+            let spans = form_spans(row);
+            let margin = self.model.decision_margin(&row.sentence, spans, relation).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let grads = margin.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+            let guard = named_grads(&self.model, &grads)?;
+            drop(grads);
+            if project_against(&mut slope, &guard) {
+                fired += 1;
+            }
+        }
+        let stepped = apply_named_step(&self.model, &slope, lr);
+        let mut after = Vec::with_capacity(evals.len());
+        let mut after_error = None;
+        if stepped.is_ok() {
+            for eval in evals {
+                match self.model.move_view(eval) {
+                    Ok(view) => after.push(view),
+                    Err(error) => {
+                        after_error = Some(error);
+                        break;
+                    }
+                }
+            }
+        }
+        if restore || stepped.is_err() || after_error.is_some() {
+            parameter_restore(&self.model, &snap)?;
+        }
+        stepped?;
+        if let Some(error) = after_error {
+            return Err(anyhow::anyhow!("{error}"));
+        }
+        Ok((value, fired, before.into_iter().zip(after).collect()))
+    }
+
     fn own_step(&mut self, evidence: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
         let (tuple, rows) = self.own_rows(evidence)?;
         let mut before = Vec::with_capacity(evals.len());
@@ -6167,6 +6223,36 @@ impl TypedTransformer {
         })
     }
 
+    /// Frozen-span score minus the current runner, for both poolings. Not added to `loss_sign`.
+    fn decision_margin(&self, sentence: &str, spans: [(usize, usize); 3], relation: &str) -> candle_core::Result<Tensor> {
+        let (hidden, lengths, none_at) = self.backbone_none(&[sentence])?;
+        let len = lengths[0];
+        let slot = none_at[0];
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &[slot + 1], false)?;
+        let table = weights.detach().squeeze(0)?.to_vec2::<f32>()?;
+        let rows = weights.squeeze(0)?;
+        let operation = if relation == "is not" { marked(sentence, "not") } else { marked(sentence, "is") };
+        let targets = [operation, spans[0], spans[1], spans[2]];
+        let roles = [0usize, 1, 3, 4];
+        let mut margin = Tensor::zeros((), weights.dtype(), weights.device())?;
+        for (role, target) in roles.into_iter().zip(targets) {
+            let frozen = if role == 3 && target.1 <= target.0 { (slot, slot + 1) } else { target };
+            if frozen.1 <= frozen.0 || frozen.0 >= table.get(role).map(Vec::len).unwrap_or(0) {
+                continue;
+            }
+            let row = rows.narrow(0, role, 1)?.squeeze(0)?;
+            let values = table.get(role).map(Vec::as_slice).unwrap_or(&[]);
+            for average in [false, true] {
+                let chosen = span_mass(&row, frozen, average)?;
+                let runner = other_span(sentence, values, len, frozen, average);
+                let other = if runner.1 > runner.0 { span_mass(&row, runner, average)? } else { Tensor::zeros((), row.dtype(), row.device())? };
+                margin = ((margin + chosen)? - other)?;
+            }
+        }
+        Ok(margin)
+    }
+
     fn role_gap(&self, sentence: &str) -> candle_core::Result<Vec<(String, f32, String, f32)>> {
         let (hidden, lengths, none_at) = self.backbone_none(&[sentence])?;
         let len = lengths[0];
@@ -7534,6 +7620,114 @@ fn cosine(left: &[f32], right: &[f32]) -> f32 {
         return 0.0;
     }
     dot / left_norm.sqrt() / right_norm.sqrt()
+}
+
+fn span_mass(row: &Tensor, span: (usize, usize), average: bool) -> candle_core::Result<Tensor> {
+    let seq = row.dim(0)?;
+    let end = span.1.min(seq);
+    let start = span.0.min(end);
+    if end <= start {
+        return Tensor::zeros((), row.dtype(), row.device());
+    }
+    let mut mask = vec![0.0f32; seq];
+    for index in start..end {
+        mask[index] = 1.0;
+    }
+    let mask = Tensor::from_vec(mask, seq, row.device())?;
+    let mass = row.mul(&mask)?.sum_all()?;
+    if average {
+        mass.affine(1.0 / (end - start) as f64, 0.0)
+    } else {
+        Ok(mass)
+    }
+}
+
+fn other_span(sentence: &str, weights: &[f32], len: usize, frozen: (usize, usize), average: bool) -> (usize, usize) {
+    let bytes = sentence.as_bytes();
+    let mut best = (0usize, 0usize, f32::NEG_INFINITY);
+    let mut start = 0usize;
+    while start < len {
+        while start < len && bytes[start] == b' ' {
+            start += 1;
+        }
+        if start >= len {
+            break;
+        }
+        let mut end = start;
+        while end < len && bytes[end] != b' ' {
+            end += 1;
+        }
+        let overlaps = start < frozen.1 && end > frozen.0;
+        if !overlaps && end > start {
+            let mass = weights.get(start..end).unwrap_or(&[]).iter().sum::<f32>();
+            let score = if average { mass / (end - start) as f32 } else { mass };
+            if score > best.2 {
+                best = (start, end, score);
+            }
+        }
+        start = end;
+    }
+    (best.0, best.1)
+}
+
+fn named_grads(model: &TypedTransformer, grads: &candle_core::backprop::GradStore) -> Result<std::collections::BTreeMap<String, Vec<f32>>> {
+    let data = model.varmap.data().lock().expect("varmap");
+    let mut rows = std::collections::BTreeMap::new();
+    for (name, var) in data.iter() {
+        if let Some(grad) = grads.get(var.as_tensor()) {
+            let values = grad.flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+            rows.insert(name.clone(), values);
+        }
+    }
+    Ok(rows)
+}
+
+fn project_against(evidence: &mut std::collections::BTreeMap<String, Vec<f32>>, margin: &std::collections::BTreeMap<String, Vec<f32>>) -> bool {
+    let mut dot = 0.0f64;
+    let mut norm = 0.0f64;
+    for (name, margin_row) in margin {
+        let Some(evidence_row) = evidence.get(name) else { continue };
+        for (left, right) in evidence_row.iter().zip(margin_row) {
+            dot += f64::from(*left) * f64::from(*right);
+            norm += f64::from(*right) * f64::from(*right);
+        }
+    }
+    if dot <= 0.0 || norm == 0.0 {
+        return false;
+    }
+    let scale = (dot / norm) as f32;
+    for (name, margin_row) in margin {
+        if let Some(evidence_row) = evidence.get_mut(name) {
+            for (left, right) in evidence_row.iter_mut().zip(margin_row) {
+                *left -= scale * *right;
+            }
+        }
+    }
+    true
+}
+
+fn apply_named_step(model: &TypedTransformer, slope: &std::collections::BTreeMap<String, Vec<f32>>, lr: f64) -> Result<()> {
+    let updates = {
+        let data = model.varmap.data().lock().expect("varmap");
+        let mut updates = Vec::new();
+        for (name, slope) in slope {
+            let Some(var) = data.get(name) else { continue };
+            let current = var.as_tensor().flatten_all().map_err(|error| anyhow::anyhow!("{error}"))?.to_vec1::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+            if current.len() != slope.len() {
+                return Err(anyhow::anyhow!("the gradient for {name} changed shape"));
+            }
+            let next: Vec<f32> = current.iter().zip(slope).map(|(value, slope)| value - (lr as f32) * slope).collect();
+            let updated = Tensor::from_vec(next, var.as_tensor().shape(), var.device()).map_err(|error| anyhow::anyhow!("{error}"))?;
+            updates.push((name.clone(), updated));
+        }
+        updates
+    };
+    let data = model.varmap.data().lock().expect("varmap");
+    for (name, value) in &updates {
+        let var = data.get(name).ok_or_else(|| anyhow::anyhow!("the parameter {name} is missing"))?;
+        var.set(value).map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    Ok(())
 }
 
 fn apply_raw_step(model: &TypedTransformer, grads: &candle_core::backprop::GradStore, lr: f64) -> Result<()> {
