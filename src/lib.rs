@@ -145,6 +145,7 @@ pub mod narrow;
 pub mod other;
 pub mod group;
 pub mod each;
+pub mod trial;
 pub mod none;
 pub mod second;
 pub mod place;

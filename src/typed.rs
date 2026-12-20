@@ -3524,6 +3524,7 @@ pub struct BoundReport {
     pub loss: f32,
     pub attempted: bool,
     pub applied: bool,
+    pub acquired: bool,
     pub boundaries_held: bool,
     pub mean_line: String,
     pub sum_line: String,
@@ -4381,7 +4382,10 @@ impl LocalModel {
     /// A held margin of that row is a constraint. The seven gradients are not averaged.
     /// A step is applied only when the projection is feasible, the frozen boundaries still read,
     /// and the evidence reads the frozen target. Attempted and applied are not the same.
-    pub fn boundary_step(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(Vec<BoundReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
+    /// `require_acquisition` is the trained gate: the full evidence tuple must be read.
+    /// The untrained control passes false. One row cannot repair the other rows, so a kept update
+    /// and a complete tuple are not the same report.
+    pub fn boundary_step(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], lr: f64, evals: &[&str], restore: bool, tag: &str, require_acquisition: bool) -> Result<(Vec<BoundReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
         if evidence.is_empty() {
             return Err(anyhow::anyhow!("a boundary step needs evidence"));
         }
@@ -4401,12 +4405,12 @@ impl LocalModel {
             let spans = form_spans(&row);
             boundaries.push(((*sentence).to_string(), mean, spans, relation));
         }
-        println!("each decision boundaries {}.", boundaries.len());
+        println!("{tag} decision boundaries {}.", boundaries.len());
         let mut reports = Vec::new();
         for (role, row, frozen) in evidence {
-            println!("each attempt `{}` role {role}.", row.sentence);
+            println!("{tag} attempt `{}` role {role}.", row.sentence);
             if *role == 0 || *role >= 5 {
-                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: 0.0, attempted: false, applied: false, boundaries_held: true, mean_line: String::new(), sum_line: String::new(), note: "operation row frozen".to_string() });
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: 0.0, attempted: false, applied: false, acquired: false, boundaries_held: true, mean_line: String::new(), sum_line: String::new(), note: "operation row frozen".to_string() });
                 continue;
             }
             let inner = parameter_snapshot(&self.model)?;
@@ -4425,7 +4429,7 @@ impl LocalModel {
             }
             if !mask_role_row(&mut origin, *role)? {
                 parameter_restore(&self.model, &inner)?;
-                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: false, boundaries_held: true, mean_line: String::new(), sum_line: String::new(), note: "no gradient".to_string() });
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: false, acquired: false, boundaries_held: true, mean_line: String::new(), sum_line: String::new(), note: "no gradient".to_string() });
                 continue;
             }
             let mut margins = Vec::new();
@@ -4446,7 +4450,7 @@ impl LocalModel {
             if !feasible {
                 parameter_restore(&self.model, &inner)?;
                 let (mean, sum) = self.read_tuple(&row.sentence)?;
-                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: false, boundaries_held: false, mean_line: mean, sum_line: sum, note: format!("projection infeasible. held {held} of {count}") });
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: false, acquired: false, boundaries_held: false, mean_line: mean, sum_line: sum, note: format!("projection infeasible. held {held} of {count}") });
                 continue;
             }
             apply_displacement(&self.model, &displacement)?;
@@ -4461,11 +4465,19 @@ impl LocalModel {
             let (mean, sum) = self.read_tuple(&row.sentence)?;
             let corrected = &mean == frozen && &sum == frozen;
             let boundaries_held = moved.is_empty();
-            if boundaries_held && corrected {
-                let (bound_row, relation) = tuple_row(&row.sentence, frozen);
-                let spans = form_spans(&bound_row);
-                boundaries.push((row.sentence.clone(), frozen.clone(), spans, relation));
-                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: true, boundaries_held: true, mean_line: mean, sum_line: sum, note: format!("projection held {held} of {count}") });
+            let keep = boundaries_held && (corrected || !require_acquisition);
+            if keep {
+                if corrected {
+                    let (bound_row, relation) = tuple_row(&row.sentence, frozen);
+                    let spans = form_spans(&bound_row);
+                    boundaries.push((row.sentence.clone(), frozen.clone(), spans, relation));
+                }
+                let note = if corrected {
+                    format!("projection held {held} of {count}")
+                } else {
+                    format!("update applied. the tuple was not acquired. projection held {held} of {count}")
+                };
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: true, acquired: corrected, boundaries_held: true, mean_line: mean, sum_line: sum, note });
             } else {
                 parameter_restore(&self.model, &inner)?;
                 let note = if !boundaries_held {
@@ -4473,7 +4485,7 @@ impl LocalModel {
                 } else {
                     format!("evidence did not match `{frozen}`. projection held {held} of {count}")
                 };
-                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: false, boundaries_held, mean_line: mean, sum_line: sum, note });
+                reports.push(BoundReport { sentence: row.sentence.clone(), role: *role, loss: value, attempted: true, applied: false, acquired: corrected, boundaries_held, mean_line: mean, sum_line: sum, note });
             }
         }
         let applied_any = reports.iter().any(|row| row.applied);

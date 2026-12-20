@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.249 — 2026-12-20
+
+`trial` v0.10.249 is locked and has not run. The trained gate is unchanged. The untrained control no longer requires the full evidence tuple. One row cannot repair the other rows. A kept update and a complete tuple are separate reports. The comparison is established when the untrained update was applied, and it still rejects a shared gain that the untrained copy also hits. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.248 — 2026-12-20
 
 `each` v0.10.248 ran on the training machine. That log is the record. Seven sentences were attempted one at a time. Seed 211 had 75 decision boundaries, 150 margins. Seed 223 had 79, 158 margins. Every sentence was applied false. The outcome rows, and one context row on seed 211, were projection-infeasible. The feasible rows did not move the evidence onto the frozen target and were restored. Broken 0. Gained 0. The untrained copy applied 0, so the comparison is not established. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
