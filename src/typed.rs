@@ -4253,6 +4253,42 @@ impl LocalModel {
         Ok((rounds, kept_any, before.into_iter().zip(after).collect()))
     }
 
+    /// One `loss_sign` step. Only row 3 of `role_q` is written. That row is the context query.
+    /// The backbone, embeddings, position table, polarity head, and the other four rows are not updated.
+    /// No parameter is added. The nine-tenths hinge is not used.
+    pub fn narrow_step(&mut self, evidence: &[SpanRow], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, bool, Vec<(MoveView, MoveView)>)> {
+        if evidence.is_empty() {
+            return Err(anyhow::anyhow!("a narrow step needs evidence"));
+        }
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let sentences: Vec<&str> = evidence.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = evidence.iter().map(form_spans).collect();
+        let cues: Vec<Vec<(usize, usize)>> = evidence.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let mut slope = named_grads(&self.model, &grads)?;
+        drop(grads);
+        let applied = mask_context_row(&mut slope)?;
+        let mut after = Vec::new();
+        if applied {
+            apply_named_step(&self.model, &slope, lr)?;
+            for eval in evals {
+                after.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+            }
+        } else {
+            after = before.clone();
+        }
+        if restore || !applied {
+            parameter_restore(&self.model, &snap)?;
+        }
+        Ok((value, applied, before.into_iter().zip(after).collect()))
+    }
+
     fn own_step(&mut self, evidence: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
         let (tuple, rows) = self.own_rows(evidence)?;
         let mut before = Vec::with_capacity(evals.len());
@@ -8138,6 +8174,24 @@ fn apply_displacement(model: &TypedTransformer, displacement: &std::collections:
         var.set(value).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     Ok(())
+}
+
+fn mask_context_row(slope: &mut std::collections::BTreeMap<String, Vec<f32>>) -> Result<bool> {
+    let Some(row) = slope.get("role_q").cloned() else { return Ok(false) };
+    if row.is_empty() || row.len() % 5 != 0 {
+        return Err(anyhow::anyhow!("role_q is not five rows"));
+    }
+    let width = row.len() / 5;
+    let start = 3 * width;
+    let live = row[start..start + width].iter().any(|value| *value != 0.0);
+    slope.clear();
+    if !live {
+        return Ok(false);
+    }
+    let mut kept = vec![0.0f32; row.len()];
+    kept[start..start + width].copy_from_slice(&row[start..start + width]);
+    slope.insert("role_q".to_string(), kept);
+    Ok(true)
 }
 
 fn add_scaled_map(into: &mut std::collections::BTreeMap<String, Vec<f32>>, extra: &std::collections::BTreeMap<String, Vec<f32>>, scale: f32) {

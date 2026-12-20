@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.245 — 2026-12-20
+
+`narrow` v0.10.245 is locked and has not run. `spare` kept a step that moved the saiga context and dropped `not`. `role_q` is one `(5, 64)` tensor. Row 3 is the context query. This command applies `loss_sign` only to that row, and only when the wrong field is the context. The other rows and the shared backbone are not updated. The closure gate is unchanged. Seed 223 already reads the gap, so a masked step is not a shared acquisition. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.244 — 2026-12-20
 
 `spare` v0.10.244 ran on the training machine. That log is the record. Round 1 opened no margin, so the hinge was zero and the step was raw `loss_sign`. Seed 211 kept 133, then 134, then 134 of 144. The gap moved to `saiga|ridge|is|dark`. Fifteen suite rows and five retained rows dropped `not`. Seed 223 kept 144 of 144, broke 0, and gained 0. Shared gained 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
