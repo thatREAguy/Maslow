@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.248 — 2026-12-20
 
-`each` v0.10.248 is locked and has not run. Averaging the seven `group` gradients is withdrawn. Each admitted sentence is its own step on its own role row. A held margin of that row is a constraint. The step is applied only when the projection is feasible, the existing decisions still read, and the evidence reads the frozen target. Attempted and applied are reported separately. An untrained update that is not applied does not establish the comparison. The closure gate is otherwise unchanged. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`each` v0.10.248 ran on the training machine. That log is the record. Seven sentences were attempted one at a time. Seed 211 had 75 decision boundaries, 150 margins. Seed 223 had 79, 158 margins. Every sentence was applied false. The outcome rows, and one context row on seed 211, were projection-infeasible. The feasible rows did not move the evidence onto the frozen target and were restored. Broken 0. Gained 0. The untrained copy applied 0, so the comparison is not established. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.247 — 2026-12-20
 
