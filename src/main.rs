@@ -1276,6 +1276,7 @@ fn main() -> anyhow::Result<()> {
         Some("curb") => maslow::curb::run(std::path::Path::new(".")),
         Some("delta") => maslow::delta::run(std::path::Path::new(".")),
         Some("correct") => maslow::correct::run(std::path::Path::new(".")),
+        Some("spare") => maslow::spare::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),

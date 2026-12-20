@@ -4145,6 +4145,114 @@ impl LocalModel {
         Ok((value, count, raw_bad, held, applied, before.into_iter().zip(after).collect()))
     }
 
+    /// Evidence `loss_sign`, plus a hinge on each negative margin. A margin at or above zero adds nothing.
+    /// A margin that was open on the previous round is weighted twice. The step is kept when nine tenths hold.
+    /// The all-or-nothing projection is not used. No parameter is added.
+    pub fn spare_step(&mut self, evidence: &[SpanRow], protected: &[SpanRow], relations: &[String], lr: f64, evals: &[&str], restore: bool) -> Result<(Vec<(f32, usize, usize, usize, bool, Vec<String>)>, bool, Vec<(MoveView, MoveView)>)> {
+        if evidence.is_empty() {
+            return Err(anyhow::anyhow!("a spare step needs evidence"));
+        }
+        if protected.len() != relations.len() {
+            return Err(anyhow::anyhow!("a protected row needs its relation"));
+        }
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let origin = parameter_snapshot(&self.model)?;
+        let mut repeat: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut rounds = Vec::new();
+        let mut kept_any = false;
+        for _ in 0..3 {
+            let snap = parameter_snapshot(&self.model)?;
+            let sentences: Vec<&str> = evidence.iter().map(|row| row.sentence.as_str()).collect();
+            let spans: Vec<[(usize, usize); 3]> = evidence.iter().map(form_spans).collect();
+            let cues: Vec<Vec<(usize, usize)>> = evidence.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+            let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+            let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+            let mut slope = named_grads(&self.model, &grads)?;
+            drop(grads);
+            let mut specs = Vec::new();
+            for (row, relation) in protected.iter().zip(relations) {
+                let spans = form_spans(row);
+                for role in [0usize, 1, 3, 4] {
+                    for average in [false, true] {
+                        specs.push((row.sentence.clone(), spans, relation.clone(), role, average));
+                    }
+                }
+            }
+            let mut open_pieces = Vec::new();
+            let mut count = 0usize;
+            let mut open_before = 0usize;
+            for (sentence, spans, relation, role, average) in &specs {
+                let margin = self.model.one_margin(sentence, *spans, relation, *role, *average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                let Some(margin) = margin else { continue };
+                count += 1;
+                let scalar = margin.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+                let pooling = if *average { "mean" } else { "sum" };
+                let key = format!("{sentence}|{role}|{pooling}");
+                if scalar < 0.0 {
+                    open_before += 1;
+                    let repeated = repeat.contains(&key);
+                    let hinge = margin.affine(-1.0, 0.0).map_err(|error| anyhow::anyhow!("{error}"))?.relu().map_err(|error| anyhow::anyhow!("{error}"))?;
+                    let grads = hinge.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+                    let piece = named_grads(&self.model, &grads)?;
+                    drop(grads);
+                    open_pieces.push((repeated, piece));
+                }
+            }
+            if count == 0 {
+                parameter_restore(&self.model, &origin)?;
+                let paired = before.iter().cloned().zip(before.iter().cloned()).collect();
+                return Ok((rounds, false, paired));
+            }
+            let unit = 1.0f32 / count as f32;
+            for (repeated, piece) in &open_pieces {
+                let weight = if *repeated { 2.0 } else { 1.0 };
+                add_scaled_map(&mut slope, piece, weight * unit);
+            }
+            apply_named_step(&self.model, &slope, lr)?;
+            let mut held = 0usize;
+            let mut violated = Vec::new();
+            let mut still = std::collections::BTreeSet::new();
+            for (sentence, spans, relation, role, average) in &specs {
+                let margin = self.model.one_margin(sentence, *spans, relation, *role, *average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                let Some(margin) = margin else { continue };
+                let scalar = margin.detach().to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+                let pooling = if *average { "mean" } else { "sum" };
+                let key = format!("{sentence}|{role}|{pooling}");
+                if scalar >= 0.0 {
+                    held += 1;
+                } else {
+                    still.insert(key);
+                    violated.push(format!("{sentence} role {role} {pooling} {scalar:.4}"));
+                }
+            }
+            let kept = held * 10 >= count * 9;
+            rounds.push((value, count, open_before, held, kept, violated));
+            if kept {
+                kept_any = true;
+                repeat = still;
+            } else {
+                parameter_restore(&self.model, &snap)?;
+                break;
+            }
+        }
+        let mut after = Vec::new();
+        if kept_any {
+            for eval in evals {
+                after.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+            }
+        } else {
+            after = before.clone();
+        }
+        if restore || !kept_any {
+            parameter_restore(&self.model, &origin)?;
+        }
+        Ok((rounds, kept_any, before.into_iter().zip(after).collect()))
+    }
+
     fn own_step(&mut self, evidence: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
         let (tuple, rows) = self.own_rows(evidence)?;
         let mut before = Vec::with_capacity(evals.len());
@@ -8030,6 +8138,16 @@ fn apply_displacement(model: &TypedTransformer, displacement: &std::collections:
         var.set(value).map_err(|error| anyhow::anyhow!("{error}"))?;
     }
     Ok(())
+}
+
+fn add_scaled_map(into: &mut std::collections::BTreeMap<String, Vec<f32>>, extra: &std::collections::BTreeMap<String, Vec<f32>>, scale: f32) {
+    for (name, row) in extra {
+        let dest = into.entry(name.clone()).or_insert_with(|| vec![0.0; row.len()]);
+        if dest.len() != row.len() { continue }
+        for (left, right) in dest.iter_mut().zip(row) {
+            *left += scale * *right;
+        }
+    }
 }
 
 fn apply_named_step(model: &TypedTransformer, slope: &std::collections::BTreeMap<String, Vec<f32>>, lr: f64) -> Result<()> {
