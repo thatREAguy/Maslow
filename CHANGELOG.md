@@ -9,9 +9,13 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.243 — 2026-12-20
+
+`correct` is locked and not yet run. `delta` reinforced a reading both seeds already had. This step admits a gap only when a different wording is already the same grounded read on both seeds. That read is the target. Gold is not an argument. Carried readings are inside the displacement. Each role and each pooling is its own margin, and a placed context competes with the absence slot. The closure gate is unchanged. Phase 2 is not closed by this lock. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.242 — 2026-12-20
 
-`delta` is locked and not yet run. The `curb` path was inspected. Its written step is `θ - lr * slope`, with no clip and no Adam after the projection. Its margins are projected one at a time, so a later margin can undo an earlier one. `delta` projects the displacement against every retained margin together and does not rescale it afterward. Each retention kind must cover four entities. The evaluation sentences are not that set. The closure gate is unchanged. Phase 2 is not closed by this lock. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`delta` v0.10.242 ran on the training machine. That log is the record. The joint displacement held 16 of 16 margins on both seeds. The only outside group was the already-correct `civet|butte|is|gray`. Shared gained 0. Seed 211 broke 3, including the carried `bintur` reading. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.241 — 2026-12-20
 

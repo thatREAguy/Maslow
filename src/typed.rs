@@ -4071,6 +4071,80 @@ impl LocalModel {
         Ok((value, raw_bad, held, applied, before.into_iter().zip(after).collect()))
     }
 
+    /// Same `loss_sign` displacement as `bound_step`. Each role and each pooling is its own half-space.
+    /// A placed context also has to beat the absence slot. Nothing is rescaled after the projection.
+    pub fn correct_step(&mut self, evidence: &[SpanRow], protected: &[SpanRow], relations: &[String], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, usize, usize, usize, bool, Vec<(MoveView, MoveView)>)> {
+        if evidence.is_empty() {
+            return Err(anyhow::anyhow!("a corrective step needs evidence"));
+        }
+        if protected.len() != relations.len() {
+            return Err(anyhow::anyhow!("a protected row needs its relation"));
+        }
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let sentences: Vec<&str> = evidence.iter().map(|row| row.sentence.as_str()).collect();
+        let spans: Vec<[(usize, usize); 3]> = evidence.iter().map(form_spans).collect();
+        let cues: Vec<Vec<(usize, usize)>> = evidence.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+        let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+        let slope = named_grads(&self.model, &grads)?;
+        drop(grads);
+        let mut origin = std::collections::BTreeMap::new();
+        for (name, row) in &slope {
+            origin.insert(name.clone(), row.iter().map(|value| -(lr as f32) * value).collect());
+        }
+        let mut margins = Vec::new();
+        for (row, relation) in protected.iter().zip(relations) {
+            let spans = form_spans(row);
+            for role in [0usize, 1, 3, 4] {
+                for average in [false, true] {
+                    let margin = self.model.one_margin(&row.sentence, spans, relation, role, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                    let Some(margin) = margin else { continue };
+                    let grads = margin.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+                    margins.push(named_grads(&self.model, &grads)?);
+                    drop(grads);
+                }
+            }
+        }
+        let count = margins.len();
+        if count == 0 {
+            parameter_restore(&self.model, &snap)?;
+            let paired = before.iter().cloned().zip(before.iter().cloned()).collect();
+            return Ok((value, 0, 0, 0, false, paired));
+        }
+        let (displacement, raw_bad, held, feasible) = feasible_displacement(&origin, &margins);
+        let mut after = Vec::new();
+        let applied = if feasible {
+            apply_displacement(&self.model, &displacement)?;
+            let mut failed = None;
+            for eval in evals {
+                match self.model.move_view(eval) {
+                    Ok(view) => after.push(view),
+                    Err(error) => {
+                        failed = Some(error);
+                        break;
+                    }
+                }
+            }
+            if let Some(error) = failed {
+                parameter_restore(&self.model, &snap)?;
+                return Err(anyhow::anyhow!("{error}"));
+            }
+            true
+        } else {
+            after = before.clone();
+            false
+        };
+        if restore || !applied {
+            parameter_restore(&self.model, &snap)?;
+        }
+        Ok((value, count, raw_bad, held, applied, before.into_iter().zip(after).collect()))
+    }
+
     fn own_step(&mut self, evidence: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
         let (tuple, rows) = self.own_rows(evidence)?;
         let mut before = Vec::with_capacity(evals.len());
@@ -6313,6 +6387,47 @@ impl TypedTransformer {
             }
         }
         Ok(margin)
+    }
+
+    /// One half-space. `average` is the mean pooling. The other call is the sum.
+    /// A placed context competes with the absence slot as well as the next word.
+    fn one_margin(&self, sentence: &str, spans: [(usize, usize); 3], relation: &str, role: usize, average: bool) -> candle_core::Result<Option<Tensor>> {
+        let (hidden, lengths, none_at) = self.backbone_none(&[sentence])?;
+        let len = lengths[0];
+        let slot = none_at[0];
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &[slot + 1], false)?;
+        let table = weights.detach().squeeze(0)?.to_vec2::<f32>()?;
+        let rows = weights.squeeze(0)?;
+        let target = match role {
+            0 => if relation == "is not" { marked(sentence, "not") } else { marked(sentence, "is") },
+            1 => spans[0],
+            3 => spans[1],
+            4 => spans[2],
+            _ => return Ok(None),
+        };
+        let placed_context = role == 3 && target.1 > target.0;
+        let frozen = if role == 3 && target.1 <= target.0 { (slot, slot + 1) } else { target };
+        let width = table.get(role).map(Vec::len).unwrap_or(0);
+        if frozen.1 <= frozen.0 || frozen.0 >= width || frozen.1 > width {
+            return Ok(None);
+        }
+        let row = rows.narrow(0, role, 1)?.squeeze(0)?;
+        let values = table.get(role).map(Vec::as_slice).unwrap_or(&[]);
+        let chosen = span_mass(&row, frozen, average)?;
+        let runner = other_span(sentence, values, len, frozen, average);
+        let other = if runner.1 > runner.0 {
+            span_mass(&row, runner, average)?
+        } else {
+            Tensor::zeros((), row.dtype(), row.device())?
+        };
+        let competitor = if placed_context && slot + 1 <= row.dim(0)? {
+            let slot_mass = span_mass(&row, (slot, slot + 1), false)?;
+            other.maximum(&slot_mass)?
+        } else {
+            other
+        };
+        Ok(Some((chosen - competitor)?))
     }
 
     fn role_gap(&self, sentence: &str) -> candle_core::Result<Vec<(String, f32, String, f32)>> {

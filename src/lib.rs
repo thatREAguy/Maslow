@@ -139,6 +139,7 @@ pub mod phase2;
 pub mod outer;
 pub mod curb;
 pub mod delta;
+pub mod correct;
 pub mod none;
 pub mod second;
 pub mod place;
