@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.247 — 2026-12-20
+
+`group` v0.10.247 is locked and has not run. `other` updated one outcome pair and broke the carried outcome on seed 211. This command keeps every eligible pair in one step, grouped by the missed row. Each row is its own mean. A row is left out when that mean would change a carried reading or an anchor. The operation row is not written. The targets are frozen before either seed is changed. Evidence and anchors are not transfer credit. The closure gate is unchanged. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.246 — 2026-12-20
 
 `other` v0.10.246 ran on the training machine. That log is the record. Seven word orders were missed by both seeds in one field. The first was `at aits grass is not dark`, targeted by `grass|aits|is not|dark`. Only row 4 of `role_q` was updated. Both seeds moved that wording onto the shared reading. The operation word stayed `is not`. Seed 211 moved the carried outcome of `bintur is dark at fjeld` from `dark` to `fjeld`. Seed 211 gained 0. Seed 223 gained 0. Shared gained 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.

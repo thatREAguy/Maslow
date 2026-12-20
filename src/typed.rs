@@ -4297,6 +4297,74 @@ impl LocalModel {
         Ok((value, applied, before.into_iter().zip(after).collect()))
     }
 
+    /// One combined step. Each role is a separate mean of `loss_sign`, masked to that row of `role_q`.
+    /// A role is omitted when that step changes a protected tuple. The kept rows are written once.
+    /// Role 0 is refused. No parameter is added.
+    pub fn rows_step(&mut self, groups: &[(usize, Vec<SpanRow>)], protected: &[(&str, &str)], lr: f64, evals: &[&str], restore: bool) -> Result<(Vec<(usize, f32, bool, String)>, bool, Vec<(MoveView, MoveView)>)> {
+        if groups.is_empty() {
+            return Err(anyhow::anyhow!("a grouped step needs a role"));
+        }
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let mut kept_slopes = Vec::new();
+        let mut report = Vec::new();
+        for (role, evidence) in groups {
+            if *role == 0 || *role >= 5 || evidence.is_empty() {
+                report.push((*role, 0.0, false, "frozen".to_string()));
+                continue;
+            }
+            let sentences: Vec<&str> = evidence.iter().map(|row| row.sentence.as_str()).collect();
+            let spans: Vec<[(usize, usize); 3]> = evidence.iter().map(form_spans).collect();
+            let cues: Vec<Vec<(usize, usize)>> = evidence.iter().map(|row| vec![form_cue(&row.sentence)]).collect();
+            let loss = self.model.loss_sign(&sentences, &spans, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+            let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+            let mut slope = named_grads(&self.model, &grads)?;
+            drop(grads);
+            if !mask_role_row(&mut slope, *role)? {
+                report.push((*role, value, false, "no gradient".to_string()));
+                continue;
+            }
+            apply_named_step(&self.model, &slope, lr)?;
+            let mut blocked = String::new();
+            for (sentence, tuple) in protected {
+                let (mean, sum) = self.read_tuple(sentence)?;
+                if &mean != *tuple || &sum != *tuple {
+                    blocked = format!("`{sentence}` mean {mean} sum {sum}");
+                    break;
+                }
+            }
+            parameter_restore(&self.model, &snap)?;
+            if blocked.is_empty() {
+                kept_slopes.push(slope);
+                report.push((*role, value, true, String::new()));
+            } else {
+                report.push((*role, value, false, blocked));
+            }
+        }
+        let applied = !kept_slopes.is_empty();
+        let mut after = Vec::new();
+        if applied {
+            let mut combined = kept_slopes.remove(0);
+            for slope in &kept_slopes {
+                add_scaled_map(&mut combined, slope, 1.0);
+            }
+            apply_named_step(&self.model, &combined, lr)?;
+            for eval in evals {
+                after.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+            }
+        } else {
+            after = before.clone();
+        }
+        if restore || !applied {
+            parameter_restore(&self.model, &snap)?;
+        }
+        Ok((report, applied, before.into_iter().zip(after).collect()))
+    }
+
     fn own_step(&mut self, evidence: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
         let (tuple, rows) = self.own_rows(evidence)?;
         let mut before = Vec::with_capacity(evals.len());
