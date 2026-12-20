@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.244 — 2026-12-20
 
-`spare` v0.10.244 is locked and has not run. `correct` discarded a projection that held 139 of 144 margins on seed 211 and 131 of 144 on seed 223 because the keep test was every margin. The evidence term stays `loss_sign`. A negative margin is a mean hinge. A margin still open after a kept round is weighted twice. A round is kept at nine tenths. A failed round is restored. Three rounds. The closure gate is unchanged. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`spare` v0.10.244 ran on the training machine. That log is the record. Round 1 opened no margin, so the hinge was zero and the step was raw `loss_sign`. Seed 211 kept 133, then 134, then 134 of 144. The gap moved to `saiga|ridge|is|dark`. Fifteen suite rows and five retained rows dropped `not`. Seed 223 kept 144 of 144, broke 0, and gained 0. Shared gained 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.243 — 2026-12-20
 
