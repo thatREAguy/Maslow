@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.241 — 2026-12-20
 
-`curb` is locked and not yet run. A separate retention set covers affirmative, negative, placed, and unplaced readings. The `loss_sign` evidence gradient is projected against those margins before the step. The evaluation sentences are not the retention set. Phase 2 is not closed by this lock. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`curb` v0.10.241 ran on the training machine. That log is the record. Eight retained readings held. The carried `bintur` reading held. Seed 211 broke 8 other negations. Seed 223 broke 0. Shared gained 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.240 — 2026-12-19
 
