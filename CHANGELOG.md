@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.247 — 2026-12-20
 
-`group` v0.10.247 is locked and has not run. `other` updated one outcome pair and broke the carried outcome on seed 211. This command keeps every eligible pair in one step, grouped by the missed row. Each row is its own mean. A row is left out when that mean would change a carried reading or an anchor. The operation row is not written. The targets are frozen before either seed is changed. Evidence and anchors are not transfer credit. The closure gate is unchanged. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`group` v0.10.247 ran on the training machine. That log is the record. Seven targets were frozen. Seed 211 kept rows 1 and 3 and left out row 4, which read the carried outcome as `bintur`. Seed 223 kept rows 1, 3, and 4. The carried reading, the anchors, and the retained rows were not reported as moved after the combined step. Seed 211 matched 1 of the 7 frozen targets. Seed 223 matched 3. Seed 211 broke 10 suite rows. Seed 223 broke 3. `not` was not dropped. Gained 0 on both. Shared gained 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.246 — 2026-12-20
 
