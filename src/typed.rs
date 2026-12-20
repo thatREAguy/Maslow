@@ -4257,8 +4257,16 @@ impl LocalModel {
     /// The backbone, embeddings, position table, polarity head, and the other four rows are not updated.
     /// No parameter is added. The nine-tenths hinge is not used.
     pub fn narrow_step(&mut self, evidence: &[SpanRow], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, bool, Vec<(MoveView, MoveView)>)> {
+        self.row_step(evidence, 3, lr, evals, restore)
+    }
+
+    /// One `loss_sign` step written to a single row of `role_q`. The other rows and the shared weights are not updated.
+    pub fn row_step(&mut self, evidence: &[SpanRow], role: usize, lr: f64, evals: &[&str], restore: bool) -> Result<(f32, bool, Vec<(MoveView, MoveView)>)> {
         if evidence.is_empty() {
-            return Err(anyhow::anyhow!("a narrow step needs evidence"));
+            return Err(anyhow::anyhow!("a row step needs evidence"));
+        }
+        if role >= 5 {
+            return Err(anyhow::anyhow!("role_q has no row {role}"));
         }
         let mut before = Vec::with_capacity(evals.len());
         for eval in evals {
@@ -4273,7 +4281,7 @@ impl LocalModel {
         let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
         let mut slope = named_grads(&self.model, &grads)?;
         drop(grads);
-        let applied = mask_context_row(&mut slope)?;
+        let applied = mask_role_row(&mut slope, role)?;
         let mut after = Vec::new();
         if applied {
             apply_named_step(&self.model, &slope, lr)?;
@@ -8176,13 +8184,16 @@ fn apply_displacement(model: &TypedTransformer, displacement: &std::collections:
     Ok(())
 }
 
-fn mask_context_row(slope: &mut std::collections::BTreeMap<String, Vec<f32>>) -> Result<bool> {
+fn mask_role_row(slope: &mut std::collections::BTreeMap<String, Vec<f32>>, role: usize) -> Result<bool> {
+    if role >= 5 {
+        return Err(anyhow::anyhow!("role_q has no row {role}"));
+    }
     let Some(row) = slope.get("role_q").cloned() else { return Ok(false) };
     if row.is_empty() || row.len() % 5 != 0 {
         return Err(anyhow::anyhow!("role_q is not five rows"));
     }
     let width = row.len() / 5;
-    let start = 3 * width;
+    let start = role * width;
     let live = row[start..start + width].iter().any(|value| *value != 0.0);
     slope.clear();
     if !live {

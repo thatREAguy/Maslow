@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.246 — 2026-12-20
+
+`other` v0.10.246 is locked and has not run. `narrow` moved the saiga context on seed 211 only, because seed 223 already read it. This command keeps the single-row update. The evidence has to be the other word order of a reading both seeds already share, and both seeds have to miss that wording in the same field. The target is the shared reading, not the suite gold and not a sentence that just gained. One pair is the step. The closure gate is unchanged. The saiga gap cannot pass this rule. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.245 — 2026-12-20
 
 `narrow` v0.10.245 ran on the training machine. That log is the record. The gap differed only in context. Only row 3 of `role_q` was updated. Seed 211 moved `the saiga is dark at ridge` from `saiga|saiga|is|dark` to `saiga|ridge|is|dark`. Broken 0 on both seeds. No retained row was reported as moved. The operation word stayed. Seed 211 gained three suite sentences. Seed 223 gained 0. Shared gained 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
