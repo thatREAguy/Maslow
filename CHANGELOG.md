@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.243 — 2026-12-20
 
-`correct` is locked and not yet run. `delta` reinforced a reading both seeds already had. This step admits a gap only when a different wording is already the same grounded read on both seeds. That read is the target. Gold is not an argument. Carried readings are inside the displacement. Each role and each pooling is its own margin, and a placed context competes with the absence slot. The closure gate is unchanged. Phase 2 is not closed by this lock. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`correct` v0.10.243 ran on the training machine. That log is the record. `civet|butte|is|gray` was already read and was not the loss. The gap was `the saiga is dark at ridge`, from the shared read `saiga|ridge|is|dark`. The displacement held 139 of 144 margins on seed 211 and 131 of 144 on seed 223. Applied false. Broken 0. Gained 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.242 — 2026-12-20
 
