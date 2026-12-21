@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.257 — 2026-12-21
 
-`field` v0.10.257 is locked and has not run. A field of a frozen corrective sentence is held when both poolings already read it, before the whole tuple is acquired. The other six sentences are included. A field that does not match is not held. The suite is not held. The direction is the evidence gap only. There is no midpoint search and no retention direction. The closure gate is unchanged. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`field` v0.10.257 ran on the training machine. That log is the record. A matching field of a frozen corrective sentence was held before the whole tuple was acquired. Seed 211 committed kris at length 0.5320, then leek at 0.1507, then grue at 0.2497. Bole and dart were already read after kris. Sky did not move. The suite broke the same 3 sentences `least` broke, and gained `tahr`. Seed 223 committed kris at 0.2770, dart at 0.2550, and sky at 0.4549. After sky, dart still read `dart|hope|is not|orange` and grue's entity stayed `grue`. The suite broke the same 1 sentence `least` broke, and gained `quagga`. The gains are not shared. Transfer unsuccessful. Solver limitations were 6 of 14. The untrained copy acquired 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.256 — 2026-12-20
 
