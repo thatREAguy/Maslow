@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.255 — 2026-12-20
 
-`refine` v0.10.255 is locked and has not run. The shortest coarse scale that reads the frozen target is bracketed with the next smaller scale. Four midpoints are scored. The shortest verified exact step is kept. A miss does not prove that a smaller step misses. The suite is scored afterward and does not choose the step. Gold is not an argument. The closure gate is unchanged. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`refine` v0.10.255 ran on the training machine. That log is the record. Seed 211 kept `kris|eyre|is|gray` at length 0.3491, margin 0.0031. Bole and dart were not already read. The suite broke 1: the sum of `numbat is gray at rinn` became `numbat|numbat|is|gray`, and the mean held. Gained 0. Seed 223 kept kris at length 0.2251, dart at 0.1877, and sky at 0.2843. A dart midpoint missed between two exact scales. The suite broke 0 and gained `quagga is not blue at karst`. That gain is not shared. Transfer unsuccessful. The untrained copy acquired 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.254 — 2026-12-20
 
