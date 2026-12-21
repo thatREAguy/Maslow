@@ -150,6 +150,7 @@ pub mod defeat;
 pub mod accrue;
 pub mod raise;
 pub mod held;
+pub mod least;
 pub mod none;
 pub mod second;
 pub mod place;

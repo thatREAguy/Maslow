@@ -4964,7 +4964,7 @@ impl LocalModel {
     }
 
     /// Preservation is a hard constraint. The step follows the weakest corrective margin. A finished read is not required to move.
-    pub fn raise_step(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], budget: f64, iterations: usize, evals: &[&str], restore: bool, tag: &str) -> Result<(Vec<ProgressReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
+    pub fn raise_step(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], budget: f64, iterations: usize, evals: &[&str], restore: bool, tag: &str, least: bool) -> Result<(Vec<ProgressReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
         if evidence.is_empty() {
             return Err(anyhow::anyhow!("a raise step needs evidence"));
         }
@@ -5085,6 +5085,90 @@ impl LocalModel {
                 let mut saw_solver = false;
                 let mut saw_preserve = false;
                 let mut saw_flat = false;
+                if least {
+                    let mut exact: Option<(f32, f64, std::collections::BTreeMap<String, Vec<f32>>, f32, String)> = None;
+                    let mut largest: Option<(f32, f64)> = None;
+                    let mut partial: Option<(f32, f64, std::collections::BTreeMap<String, Vec<f32>>, f32, String)> = None;
+                    for scale in [1.0f32, 0.5, 0.25, 0.125] {
+                        let length = remaining * f64::from(scale);
+                        if length <= 1e-6 { continue; }
+                        let origin = scale_map(&direction, length as f32);
+                        let (displacement, _held, feasible) = feasible_required(&origin, &spaces);
+                        let finite = displacement.values().all(|row| row.iter().all(|item| item.is_finite()));
+                        if !feasible || !finite {
+                            saw_solver = true;
+                            continue;
+                        }
+                        let step_norm = map_norm(&displacement).sqrt();
+                        if step_norm <= 1e-6 || cumulative + step_norm > budget + 1e-6 {
+                            saw_flat = true;
+                            continue;
+                        }
+                        parameter_restore(&self.model, &iter_snap)?;
+                        apply_displacement(&self.model, &displacement)?;
+                        let mut moved = String::new();
+                        for (sentence, tuple, _, _) in &boundaries {
+                            let (bound_mean, bound_sum) = self.read_tuple(sentence)?;
+                            if &bound_mean != tuple || &bound_sum != tuple {
+                                moved = format!("`{sentence}` mean {bound_mean} sum {bound_sum}");
+                                break;
+                            }
+                        }
+                        if !moved.is_empty() {
+                            saw_preserve = true;
+                            println!("{tag} preserve `{}` scale {scale:.3}. {moved}.", row.sentence);
+                            continue;
+                        }
+                        let (next_sum, next_mean) = self.decoder_gap(&row.sentence, spans, *role)?;
+                        let next_margin = next_sum.min(next_mean);
+                        let improved = next_margin > base_sum.min(base_mean) + 1e-4 && next_sum >= base_sum - 1e-4 && next_mean >= base_mean - 1e-4;
+                        let (read_mean, read_sum) = self.read_tuple(&row.sentence)?;
+                        let corrected = read_mean == *frozen && read_sum == *frozen;
+                        if corrected {
+                            match largest {
+                                Some((_big_scale, big_norm)) if step_norm > big_norm => largest = Some((scale, step_norm)),
+                                None => largest = Some((scale, step_norm)),
+                                _ => {}
+                            }
+                            let smaller = exact.as_ref().map(|(_, norm, ..)| step_norm + 1e-9 < *norm).unwrap_or(true);
+                            if smaller {
+                                exact = Some((scale, step_norm, displacement, next_margin, read_mean));
+                            }
+                            continue;
+                        }
+                        if !improved {
+                            saw_flat = true;
+                            continue;
+                        }
+                        if partial.is_none() {
+                            partial = Some((scale, step_norm, displacement, next_margin, read_mean));
+                        }
+                    }
+                    parameter_restore(&self.model, &iter_snap)?;
+                    if let Some((scale, step_norm, displacement, next_margin, read_mean)) = exact {
+                        apply_displacement(&self.model, &displacement)?;
+                        cumulative += step_norm;
+                        accepted += 1;
+                        took = true;
+                        committed = true;
+                        let (bound_row, relation) = tuple_row(&row.sentence, frozen);
+                        boundaries.push((row.sentence.clone(), frozen.clone(), form_spans(&bound_row), relation));
+                        if let Some((big_scale, big_norm)) = largest {
+                            if big_norm > step_norm + 1e-6 {
+                                println!("{tag} smaller exact `{}` scale {scale:.3} length {step_norm:.4}. larger exact scale {big_scale:.3} length {big_norm:.4}.", row.sentence);
+                            }
+                        }
+                        println!("{tag} intermediate `{}` iter {accepted} scale {scale:.3}. length {step_norm:.4}. margin {:.4} -> {next_margin:.4}. cumulative {cumulative:.4}. read {read_mean}.", row.sentence, base_sum.min(base_mean));
+                        println!("{tag} commit `{}`. read {read_mean}.", row.sentence);
+                    } else if let Some((scale, step_norm, displacement, next_margin, read_mean)) = partial {
+                        apply_displacement(&self.model, &displacement)?;
+                        cumulative += step_norm;
+                        accepted += 1;
+                        took = true;
+                        println!("{tag} intermediate `{}` iter {accepted} scale {scale:.3}. length {step_norm:.4}. margin {:.4} -> {next_margin:.4}. cumulative {cumulative:.4}. read {read_mean}.", row.sentence, base_sum.min(base_mean));
+                        println!("{tag} no exact scale `{}`. the largest admissible improvement is kept.", row.sentence);
+                    }
+                } else {
                 for scale in [1.0f32, 0.5, 0.25, 0.125] {
                     let length = remaining * f64::from(scale);
                     if length <= 1e-6 { continue; }
@@ -5134,6 +5218,7 @@ impl LocalModel {
                         println!("{tag} commit `{}`. read {read_mean}.", row.sentence);
                     }
                     break;
+                }
                 }
                 if !took {
                     parameter_restore(&self.model, &iter_snap)?;
