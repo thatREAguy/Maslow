@@ -4964,7 +4964,7 @@ impl LocalModel {
     }
 
     /// Preservation is a hard constraint. The step follows the weakest corrective margin. A finished read is not required to move.
-    pub fn raise_step(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], budget: f64, iterations: usize, evals: &[&str], restore: bool, tag: &str, least: bool, refine: bool, steer: bool) -> Result<(Vec<ProgressReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
+    pub fn raise_step(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], budget: f64, iterations: usize, evals: &[&str], restore: bool, tag: &str, least: bool, refine: bool, steer: bool, fields: bool) -> Result<(Vec<ProgressReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
         if evidence.is_empty() {
             return Err(anyhow::anyhow!("a raise step needs evidence"));
         }
@@ -5109,7 +5109,34 @@ impl LocalModel {
                     }
                 }
                 let mut spaces = Vec::new();
+                let mut held_fields: Vec<(String, String, [(usize, usize); 3], String)> = Vec::new();
+                if fields {
+                    for (_other_role, other_row, other_frozen) in evidence.iter() {
+                        let (mean, sum) = self.read_tuple(&other_row.sentence)?;
+                        if !field_matches(&mean, other_frozen, *role) || !field_matches(&sum, other_frozen, *role) {
+                            continue;
+                        }
+                        let (bound_row, relation) = tuple_row(&other_row.sentence, other_frozen);
+                        held_fields.push((other_row.sentence.clone(), other_frozen.clone(), form_spans(&bound_row), relation));
+                    }
+                    let names = held_fields.iter().map(|(sentence, _, _, _)| sentence.as_str()).collect::<Vec<_>>().join(" ");
+                    println!("{tag} field hold `{}` role {role}. both poolings already match {}. {names}", row.sentence, held_fields.len());
+                }
                 for (sentence, _tuple, bound_spans, relation) in &boundaries {
+                    for average in [false, true] {
+                        let margin = self.model.row_margin(sentence, *bound_spans, relation, *role, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                        let Some(margin) = margin else { continue };
+                        let scalar = margin.detach().to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+                        if scalar < 0.0 { continue; }
+                        let grads = margin.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+                        let mut map = named_grads(&self.model, &grads)?;
+                        drop(grads);
+                        if mask_role_row(&mut map, *role)? {
+                            spaces.push(Required { grad: map, bound: 0.0 });
+                        }
+                    }
+                }
+                for (sentence, _tuple, bound_spans, relation) in &held_fields {
                     for average in [false, true] {
                         let margin = self.model.row_margin(sentence, *bound_spans, relation, *role, average).map_err(|error| anyhow::anyhow!("{error}"))?;
                         let Some(margin) = margin else { continue };
@@ -5156,6 +5183,15 @@ impl LocalModel {
                             if &bound_mean != tuple || &bound_sum != tuple {
                                 moved = format!("`{sentence}` mean {bound_mean} sum {bound_sum}");
                                 break;
+                            }
+                        }
+                        if moved.is_empty() {
+                            for (sentence, frozen_field, _, _) in &held_fields {
+                                let (mean, sum) = self.read_tuple(sentence)?;
+                                if !field_matches(&mean, frozen_field, *role) || !field_matches(&sum, frozen_field, *role) {
+                                    moved = format!("`{sentence}` field {role} mean {mean} sum {sum}");
+                                    break;
+                                }
                             }
                         }
                         if !moved.is_empty() {
@@ -5227,6 +5263,15 @@ impl LocalModel {
                                     if &bound_mean != tuple || &bound_sum != tuple {
                                         moved = format!("`{sentence}` mean {bound_mean} sum {bound_sum}");
                                         break;
+                                    }
+                                }
+                                if moved.is_empty() {
+                                    for (sentence, frozen_field, _, _) in &held_fields {
+                                        let (mean, sum) = self.read_tuple(sentence)?;
+                                        if !field_matches(&mean, frozen_field, *role) || !field_matches(&sum, frozen_field, *role) {
+                                            moved = format!("`{sentence}` field {role} mean {mean} sum {sum}");
+                                            break;
+                                        }
                                     }
                                 }
                                 if !moved.is_empty() {
@@ -9540,6 +9585,18 @@ fn tuple_row(sentence: &str, tuple: &str) -> (SpanRow, String) {
     let relation = parts.next().unwrap_or("").to_string();
     let outcome = parts.next().unwrap_or("").to_string();
     (SpanRow { sentence: sentence.to_string(), entity, context, outcome }, relation)
+}
+
+fn field_matches(read: &str, frozen: &str, role: usize) -> bool {
+    let index = match role {
+        1 => 0,
+        3 => 1,
+        4 => 3,
+        _ => return false,
+    };
+    let left: Vec<&str> = read.split('|').collect();
+    let right: Vec<&str> = frozen.split('|').collect();
+    left.len() == 4 && right.len() == 4 && left[index] == right[index]
 }
 
 fn mask_role_row(slope: &mut std::collections::BTreeMap<String, Vec<f32>>, role: usize) -> Result<bool> {

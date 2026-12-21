@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.257 — 2026-12-21
+
+`field` v0.10.257 is locked and has not run. A field of a frozen corrective sentence is held when both poolings already read it, before the whole tuple is acquired. The other six sentences are included. A field that does not match is not held. The suite is not held. The direction is the evidence gap only. There is no midpoint search and no retention direction. The closure gate is unchanged. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.256 — 2026-12-20
 
 `steer` v0.10.256 ran on the training machine. That log is the record. The direction added the retention gaps at equal weight. Seed 211 did not acquire kris. The margin moved from -0.9527 to -0.4534 and the read stayed `kris||is|gray`. It did acquire `sky|balder|is|dark` at length 0.4719. Scales 1 and 0.5 were refused because they moved anchors. The suite broke `yew is dark at dusk`: both poolings became `dark|dusk|is|dark`. Gained 0. Seed 223 acquired grass at length 1.1202, kris at 0.2847, and sky at 0.7854. Dart was not acquired. The suite broke 0 and gained `civet is not green` and `civet is not green at kavir`. Those gains are not shared. Transfer unsuccessful. The untrained copy had no retention rows and acquired 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
