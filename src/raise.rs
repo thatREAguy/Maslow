@@ -51,7 +51,7 @@ pub fn run(dir: &Path) -> Result<()> {
     let locked_before = std::fs::read(&locked)?;
     if sha256_hex(&seated_before) != SEATED_HASH { bail!("the seated file is not the recorded reader") }
     if sha256_hex(&locked_before) != LOCKED_HASH { bail!("the locked checkpoint moved") }
-    println!("=== ACCRUE v0.10.252 ===");
+    println!("=== RAISE v0.10.252 ===");
     println!("Leading reader {LEADING_READER} parameters {LEADING_PARAMETERS}. The installed file is not trained.");
     println!("A gap is the other word order of a reading both seeds already share.");
     println!("Both seeds have to miss that wording, and the miss has to be the same row.");

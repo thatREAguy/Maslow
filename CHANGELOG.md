@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.252 — 2026-12-20
 
-`raise` v0.10.252 is locked and has not run. Preservation is the only hard constraint. The step follows the weakest corrective margin and does not have to finish the read. The proposal is at most the room left under a budget of 4. A commit still requires the exact frozen read. A solver limitation and no admissible move are different results. The closure gate is not relaxed. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`raise` v0.10.252 ran on the training machine. That log is the record. The banner printed `ACCRUE`. The command was `raise`. Both seeds committed `kris|eyre|is|gray` and `sky|balder|is|dark`. Those two sentences are evidence, not transfer credit. The other five sentences on each seed were solver limitations. Their margins did not move. No admissible move was 0 on the trained seeds. Preservation failures were 0. The suite broke 0 and gained 0. The untrained copy took one step of length 4 on each sentence and acquired 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.251 — 2026-12-20
 
