@@ -4964,7 +4964,7 @@ impl LocalModel {
     }
 
     /// Preservation is a hard constraint. The step follows the weakest corrective margin. A finished read is not required to move.
-    pub fn raise_step(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], budget: f64, iterations: usize, evals: &[&str], restore: bool, tag: &str, least: bool, refine: bool) -> Result<(Vec<ProgressReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
+    pub fn raise_step(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], budget: f64, iterations: usize, evals: &[&str], restore: bool, tag: &str, least: bool, refine: bool, steer: bool) -> Result<(Vec<ProgressReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
         if evidence.is_empty() {
             return Err(anyhow::anyhow!("a raise step needs evidence"));
         }
@@ -5064,7 +5064,50 @@ impl LocalModel {
                     reason = "the weakest margin has no gradient".to_string();
                     break;
                 }
-                let direction = scale_map(&direction, (1.0 / dir_norm) as f32);
+                let mut direction = scale_map(&direction, (1.0 / dir_norm) as f32);
+                if steer {
+                    let mut protect = std::collections::BTreeMap::new();
+                    let mut count = 0usize;
+                    let mut rows_used = 0usize;
+                    for (sentence, _tuple, bound_spans, _relation) in &boundaries {
+                        let mut row_used = false;
+                        for average in [false, true] {
+                            let gaps = self.model.steer_gaps(sentence, *bound_spans, *role, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                            for gap in gaps {
+                                let grads = gap.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+                                let mut map = named_grads(&self.model, &grads)?;
+                                drop(grads);
+                                if mask_role_row(&mut map, *role)? {
+                                    add_scaled_map(&mut protect, &map, 1.0);
+                                    count += 1;
+                                    row_used = true;
+                                }
+                            }
+                        }
+                        if row_used { rows_used += 1; }
+                    }
+                    if count == 0 {
+                        println!("{tag} steer `{}` role {role}. no retention gap. the evidence direction is kept.", row.sentence);
+                    } else {
+                        let protect = scale_map(&protect, 1.0 / count as f32);
+                        let protect_norm = map_norm(&protect).sqrt();
+                        if protect_norm < 1e-8 {
+                            println!("{tag} steer `{}` role {role}. the retention gradient is empty. the evidence direction is kept.", row.sentence);
+                        } else {
+                            let protect = scale_map(&protect, (1.0 / protect_norm) as f32);
+                            add_scaled_map(&mut direction, &protect, 1.0);
+                            let mixed_norm = map_norm(&direction).sqrt();
+                            if mixed_norm < 1e-8 {
+                                parameter_restore(&self.model, &iter_snap)?;
+                                no_admissible = true;
+                                reason = "the steered direction is empty".to_string();
+                                break;
+                            }
+                            direction = scale_map(&direction, (1.0 / mixed_norm) as f32);
+                            println!("{tag} steer `{}` role {role}. retention gaps {count} across {rows_used} rows. equal weight with the evidence direction. the suite is not in it.", row.sentence);
+                        }
+                    }
+                }
                 let mut spaces = Vec::new();
                 for (sentence, _tuple, bound_spans, relation) in &boundaries {
                     for average in [false, true] {
@@ -7741,6 +7784,39 @@ impl TypedTransformer {
         let chosen = span_mass(&row, chosen_span, average)?;
         let other = span_mass(&row, rival, if rival_raw { false } else { average })?;
         Ok(Some((chosen - other)?))
+    }
+
+    /// The current competing word, and the absence slot when the correct context is a word.
+    /// Both poolings are separate calls. The backbone is detached. The suite is not an argument.
+    fn steer_gaps(&self, sentence: &str, spans: [(usize, usize); 3], role: usize, average: bool) -> candle_core::Result<Vec<Tensor>> {
+        let (hidden, lengths, none_at) = self.backbone_none(&[sentence])?;
+        let hidden = hidden.detach();
+        let len = lengths[0];
+        let slot = none_at[0];
+        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
+        let weights = role_weights(&hidden, role_q, &[slot + 1], false)?;
+        let table = weights.detach().squeeze(0)?.to_vec2::<f32>()?;
+        let target = match role {
+            1 => spans[0],
+            3 => spans[1],
+            4 => spans[2],
+            _ => return Ok(Vec::new()),
+        };
+        let frozen = if role == 3 && target.1 <= target.0 { (slot, slot + 1) } else { target };
+        let values = table.get(role).map(Vec::as_slice).unwrap_or(&[]);
+        let runner = other_span(sentence, values, len, frozen, average);
+        let mut gaps = Vec::new();
+        if runner.1 > runner.0 {
+            if let Some(gap) = self.one_target_gap(sentence, spans, role, average, runner, false)? {
+                gaps.push(gap);
+            }
+        }
+        if role == 3 && target.1 > target.0 {
+            if let Some(gap) = self.one_target_gap(sentence, spans, role, average, (slot, slot + 1), true)? {
+                gaps.push(gap);
+            }
+        }
+        Ok(gaps)
     }
 
     fn role_gap(&self, sentence: &str) -> candle_core::Result<Vec<(String, f32, String, f32)>> {
