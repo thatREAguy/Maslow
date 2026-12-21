@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.255 — 2026-12-20
+
+`refine` v0.10.255 is locked and has not run. The shortest coarse scale that reads the frozen target is bracketed with the next smaller scale. Four midpoints are scored. The shortest verified exact step is kept. A miss does not prove that a smaller step misses. The suite is scored afterward and does not choose the step. Gold is not an argument. The closure gate is unchanged. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.254 — 2026-12-20
 
 `least` v0.10.254 ran on the training machine. That log is the record. The shortest exact step was kept. Seed 211 committed `kris|eyre|is|gray` at length 0.5320 and left the length 2.1279 step unused. Bole and dart were then already read. Seed 223 committed kris at length 0.2770, dart by its own step of 0.2744, and sky at length 0.4549. The suite broke 3 and gained 1 on seed 211, and broke 1 and gained 1 on seed 223. The gains are `tahr is gray at cay` and `quagga is not blue at karst`. They are not shared. Transfer unsuccessful. The untrained copy acquired 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
