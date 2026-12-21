@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.260 — 2026-12-21
 
-`reach` v0.10.260 is locked and has not run. The retention pool is no longer cut at 16, and a preposition is no longer cut at 6. Both cuts were alphabetical. The kept set is still four of each kind. A new entity length is taken before a repeated length. The weakest context margin is first. A tied margin keeps the longer entity. The suite is not a candidate. Field hold and the context deflection stay. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`reach` v0.10.260 ran on the training machine. That log is the record. The pool was not cut. Agreed entities were only lengths 3, 4, and 5. First-word lengths of 6 and above did not become a shared reading. Unplaced margins stayed near 1. `dulse` was kept in every kind. `the yew is dark at dusk` was a retained lesson sentence. Seed 211 committed kris at 0.4928 and bole at 0.3511. Dart was already read. Leek and grue did not move. The suite broke 4, all of them the context pointer copying the entity, and gained `tahr`. Seed 223 committed kris, dart, and sky. The suite broke 0 and gained 0. Transfer unsuccessful. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.259 — 2026-12-21
 
