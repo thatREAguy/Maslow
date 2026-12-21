@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.259 — 2026-12-21
+
+`cover` v0.10.259 is locked and has not run. Field hold and the context deflection stay. The retention set is still 16 rows. Within each polarity and placement, a new entity length is taken before a repeated length, and the weakest context margin is first. The suite, the evidence, the anchors, the probes, and the carried reading are not candidates. The closure gate is unchanged. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.258 — 2026-12-21
 
 `calm` v0.10.258 ran on the training machine. That log is the record. Field hold stayed. On each context update the opposing part was removed from 8 placed and 8 unplaced retention rows. It was not equal weight. Seed 211 committed the same 5 rows. Kris lengthened from 0.5320 to 0.5780. The suite still broke 3. `tapir` did not break. `okapi` did, on the sum only. Seed 223 committed the same 3 rows. The suite broke 0. `opal` did not break. `quagga` was gained and is not shared. Transfer unsuccessful. The untrained copy acquired 0. Its opening grass margin was -0.0405, not the -0.0306 from the field run. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.

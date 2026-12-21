@@ -5788,6 +5788,20 @@ impl LocalModel {
         Ok((view.mean_line, view.sum_line))
     }
 
+    /// The weaker context margin of the two poolings. This is a read. It is not a loss.
+    pub fn context_margin(&self, sentence: &str, tuple: &str) -> Result<Option<f32>> {
+        let (row, relation) = tuple_row(sentence, tuple);
+        let spans = form_spans(&row);
+        let mut weakest = None;
+        for average in [false, true] {
+            let margin = self.model.one_margin(sentence, spans, &relation, 3, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let Some(margin) = margin else { continue };
+            let value = margin.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+            weakest = Some(weakest.map(|prior: f32| prior.min(value)).unwrap_or(value));
+        }
+        Ok(weakest)
+    }
+
     /// One restored step of an existing `loss_sign` term. The candidate gate is not here.
     pub fn step_piece(&mut self, sentence: &str, entity: &str, context: &str, outcome: &str, lr: f64, evals: &[&str], piece: &str) -> Result<(f32, Vec<(MoveView, MoveView)>, Vec<String>)> {
         let mut before = Vec::with_capacity(evals.len());
