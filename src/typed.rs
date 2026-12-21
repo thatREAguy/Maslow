@@ -4964,7 +4964,18 @@ impl LocalModel {
     }
 
     /// Preservation is a hard constraint. The step follows the weakest corrective margin. A finished read is not required to move.
-    pub fn raise_step(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], budget: f64, iterations: usize, evals: &[&str], restore: bool, tag: &str, least: bool, refine: bool, steer: bool, fields: bool, calm: bool, retention: &[&str]) -> Result<(Vec<ProgressReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
+    fn watch_changes(&self, rows: &[(String, String)]) -> Result<Vec<(String, String, String, String)>> {
+        let mut flipped = Vec::new();
+        for (sentence, tuple) in rows {
+            let (mean, sum) = self.read_tuple(sentence)?;
+            if &mean != tuple || &sum != tuple {
+                flipped.push((sentence.clone(), tuple.clone(), mean, sum));
+            }
+        }
+        Ok(flipped)
+    }
+
+    pub fn raise_step(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], budget: f64, iterations: usize, evals: &[&str], restore: bool, tag: &str, least: bool, refine: bool, steer: bool, fields: bool, calm: bool, retention: &[&str], adapt: bool, watch: &[&str]) -> Result<(Vec<ProgressReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
         if evidence.is_empty() {
             return Err(anyhow::anyhow!("a raise step needs evidence"));
         }
@@ -4984,6 +4995,18 @@ impl LocalModel {
             boundaries.push(((*sentence).to_string(), mean, form_spans(&row), relation));
         }
         println!("{tag} decision boundaries {}.", boundaries.len());
+        let mut watch_now: Vec<(String, String)> = Vec::new();
+        if adapt {
+            let held_names: std::collections::BTreeSet<&str> = boundaries.iter().map(|(sentence, _, _, _)| sentence.as_str()).collect();
+            for sentence in watch {
+                if held_names.contains(sentence) || evidence_sentences.contains(sentence) { continue; }
+                let (mean, sum) = self.read_tuple(sentence)?;
+                if mean == sum && tuple_decided(&mean) && sentence_has_words(sentence, &mean) {
+                    watch_now.push(((*sentence).to_string(), mean));
+                }
+            }
+            println!("{tag} flip pool {}. decided {}. already held are not counted again. the suite is not in it.", watch.len(), watch_now.len());
+        }
         let mut reports = Vec::new();
         for (role, row, frozen) in evidence {
             println!("{tag} attempt `{}` role {role}.", row.sentence);
@@ -5214,10 +5237,10 @@ impl LocalModel {
                 let mut saw_preserve = false;
                 let mut saw_flat = false;
                 if least {
-                    let mut exact: Option<(f32, f64, std::collections::BTreeMap<String, Vec<f32>>, f32, String)> = None;
+                    let mut exact: Option<(f32, f64, std::collections::BTreeMap<String, Vec<f32>>, f32, String, Vec<(String, String, [(usize, usize); 3], String)>)> = None;
                     let mut largest: Option<(f32, f64)> = None;
                     let mut smallest_scale: Option<f32> = None;
-                    let mut partial: Option<(f32, f64, std::collections::BTreeMap<String, Vec<f32>>, f32, String)> = None;
+                    let mut partial: Option<(f32, f64, std::collections::BTreeMap<String, Vec<f32>>, f32, String, Vec<(String, String, [(usize, usize); 3], String)>)> = None;
                     for scale in [1.0f32, 0.5, 0.25, 0.125] {
                         let length = remaining * f64::from(scale);
                         if length <= 1e-6 { continue; }
@@ -5257,6 +5280,85 @@ impl LocalModel {
                             println!("{tag} preserve `{}` scale {scale:.3}. {moved}.", row.sentence);
                             continue;
                         }
+                        let mut displacement = displacement;
+                        let mut step_norm = step_norm;
+                        let mut added: Vec<(String, String, [(usize, usize); 3], String)> = Vec::new();
+                        if adapt && !watch_now.is_empty() {
+                            let flips = self.watch_changes(&watch_now)?;
+                            if !flips.is_empty() {
+                                let shown = flips.iter().take(6).map(|(sentence, tuple, mean, sum)| format!("`{sentence}` {tuple} -> mean {mean} sum {sum}")).collect::<Vec<_>>().join(". ");
+                                println!("{tag} flip `{}` scale {scale:.3}. flipped {}. recomputed once. {shown}.", row.sentence, flips.len());
+                                parameter_restore(&self.model, &iter_snap)?;
+                                let mut extra_spaces = Vec::with_capacity(spaces.len() + flips.len() * 2);
+                                for item in &spaces {
+                                    extra_spaces.push(Required { grad: item.grad.clone(), bound: item.bound });
+                                }
+                                for (sentence, tuple, _, _) in &flips {
+                                    let (bound_row, relation) = tuple_row(sentence, tuple);
+                                    let bound_spans = form_spans(&bound_row);
+                                    added.push((sentence.clone(), tuple.clone(), bound_spans, relation.clone()));
+                                    for average in [false, true] {
+                                        let margin = self.model.row_margin(sentence, bound_spans, &relation, *role, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                                        let Some(margin) = margin else { continue };
+                                        let scalar = margin.detach().to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+                                        if scalar < 0.0 { continue; }
+                                        let grads = margin.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+                                        let mut map = named_grads(&self.model, &grads)?;
+                                        drop(grads);
+                                        if mask_role_row(&mut map, *role)? {
+                                            extra_spaces.push(Required { grad: map, bound: 0.0 });
+                                        }
+                                    }
+                                }
+                                let origin = scale_map(&direction, length as f32);
+                                let (again, _held, feasible) = feasible_required(&origin, &extra_spaces);
+                                let finite = again.values().all(|row| row.iter().all(|item| item.is_finite()));
+                                if !feasible || !finite {
+                                    saw_solver = true;
+                                    println!("{tag} flip `{}` scale {scale:.3}. the recomputed step is not feasible.", row.sentence);
+                                    continue;
+                                }
+                                let again_norm = map_norm(&again).sqrt();
+                                if again_norm <= 1e-6 || cumulative + again_norm > budget + 1e-6 {
+                                    saw_flat = true;
+                                    println!("{tag} flip `{}` scale {scale:.3}. the recomputed step does not fit.", row.sentence);
+                                    continue;
+                                }
+                                apply_displacement(&self.model, &again)?;
+                                let mut moved = String::new();
+                                for (sentence, tuple, _, _) in boundaries.iter().chain(added.iter()) {
+                                    let (bound_mean, bound_sum) = self.read_tuple(sentence)?;
+                                    if &bound_mean != tuple || &bound_sum != tuple {
+                                        moved = format!("`{sentence}` mean {bound_mean} sum {bound_sum}");
+                                        break;
+                                    }
+                                }
+                                if moved.is_empty() {
+                                    for (sentence, frozen_field, _, _) in &held_fields {
+                                        let (mean, sum) = self.read_tuple(sentence)?;
+                                        if !field_matches(&mean, frozen_field, *role) || !field_matches(&sum, frozen_field, *role) {
+                                            moved = format!("`{sentence}` field {role} mean {mean} sum {sum}");
+                                            break;
+                                        }
+                                    }
+                                }
+                                if !moved.is_empty() {
+                                    saw_preserve = true;
+                                    println!("{tag} flip `{}` scale {scale:.3}. recomputed step still moves {moved}.", row.sentence);
+                                    continue;
+                                }
+                                let still = self.watch_changes(&watch_now)?;
+                                if !still.is_empty() {
+                                    saw_preserve = true;
+                                    let shown = still.iter().take(4).map(|(sentence, _, mean, sum)| format!("`{sentence}` mean {mean} sum {sum}")).collect::<Vec<_>>().join(". ");
+                                    println!("{tag} flip `{}` scale {scale:.3}. recomputed step still flips {}. {shown}.", row.sentence, still.len());
+                                    continue;
+                                }
+                                displacement = again;
+                                step_norm = again_norm;
+                                println!("{tag} flip `{}` scale {scale:.3}. flipped {} held after the recompute.", row.sentence, flips.len());
+                            }
+                        }
                         let (next_sum, next_mean) = self.decoder_gap(&row.sentence, spans, *role)?;
                         let next_margin = next_sum.min(next_mean);
                         let improved = next_margin > base_sum.min(base_mean) + 1e-4 && next_sum >= base_sum - 1e-4 && next_mean >= base_mean - 1e-4;
@@ -5271,7 +5373,7 @@ impl LocalModel {
                             }
                             let smaller = exact.as_ref().map(|(_, norm, ..)| step_norm + 1e-9 < *norm).unwrap_or(true);
                             if smaller {
-                                exact = Some((scale, step_norm, displacement, next_margin, read_mean));
+                                exact = Some((scale, step_norm, displacement, next_margin, read_mean, added));
                             }
                             continue;
                         }
@@ -5280,7 +5382,7 @@ impl LocalModel {
                             continue;
                         }
                         if partial.is_none() {
-                            partial = Some((scale, step_norm, displacement, next_margin, read_mean));
+                            partial = Some((scale, step_norm, displacement, next_margin, read_mean, added));
                         }
                     }
                     parameter_restore(&self.model, &iter_snap)?;
@@ -5348,7 +5450,7 @@ impl LocalModel {
                                 let next_margin = next_sum.min(next_mean);
                                 let smaller = exact.as_ref().map(|(_, norm, ..)| step_norm + 1e-9 < *norm).unwrap_or(true);
                                 if smaller {
-                                    exact = Some((mid, step_norm, displacement, next_margin, read_mean.clone()));
+                                    exact = Some((mid, step_norm, displacement, next_margin, read_mean.clone(), Vec::new()));
                                     println!("{tag} refine exact `{}` scale {mid:.4} length {step_norm:.4}. margin {next_margin:.4}. read {read_mean}.", row.sentence);
                                 } else {
                                     println!("{tag} refine exact `{}` scale {mid:.4} length {step_norm:.4}. not shorter. read {read_mean}.", row.sentence);
@@ -5357,7 +5459,7 @@ impl LocalModel {
                             parameter_restore(&self.model, &iter_snap)?;
                         }
                     }
-                    if let Some((scale, step_norm, displacement, next_margin, read_mean)) = exact {
+                    if let Some((scale, step_norm, displacement, next_margin, read_mean, added)) = exact {
                         apply_displacement(&self.model, &displacement)?;
                         cumulative += step_norm;
                         accepted += 1;
@@ -5365,6 +5467,13 @@ impl LocalModel {
                         committed = true;
                         let (bound_row, relation) = tuple_row(&row.sentence, frozen);
                         boundaries.push((row.sentence.clone(), frozen.clone(), form_spans(&bound_row), relation));
+                        for item in &added {
+                            if boundaries.iter().any(|(sentence, _, _, _)| sentence == &item.0) { continue; }
+                            boundaries.push(item.clone());
+                        }
+                        if !added.is_empty() {
+                            println!("{tag} flip `{}` kept {} added constraints.", row.sentence, added.len());
+                        }
                         if let Some((big_scale, big_norm)) = largest {
                             if big_norm > step_norm + 1e-6 {
                                 println!("{tag} smaller exact `{}` scale {scale:.3} length {step_norm:.4}. larger exact scale {big_scale:.3} length {big_norm:.4}.", row.sentence);
@@ -5372,11 +5481,18 @@ impl LocalModel {
                         }
                         println!("{tag} intermediate `{}` iter {accepted} scale {scale:.3}. length {step_norm:.4}. margin {:.4} -> {next_margin:.4}. cumulative {cumulative:.4}. read {read_mean}.", row.sentence, base_sum.min(base_mean));
                         println!("{tag} commit `{}`. read {read_mean}.", row.sentence);
-                    } else if let Some((scale, step_norm, displacement, next_margin, read_mean)) = partial {
+                    } else if let Some((scale, step_norm, displacement, next_margin, read_mean, added)) = partial {
                         apply_displacement(&self.model, &displacement)?;
                         cumulative += step_norm;
                         accepted += 1;
                         took = true;
+                        for item in &added {
+                            if boundaries.iter().any(|(sentence, _, _, _)| sentence == &item.0) { continue; }
+                            boundaries.push(item.clone());
+                        }
+                        if !added.is_empty() {
+                            println!("{tag} flip `{}` kept {} added constraints.", row.sentence, added.len());
+                        }
                         println!("{tag} intermediate `{}` iter {accepted} scale {scale:.3}. length {step_norm:.4}. margin {:.4} -> {next_margin:.4}. cumulative {cumulative:.4}. read {read_mean}.", row.sentence, base_sum.min(base_mean));
                         println!("{tag} no exact scale `{}`. the largest admissible improvement is kept.", row.sentence);
                     }

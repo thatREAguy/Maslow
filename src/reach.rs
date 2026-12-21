@@ -239,7 +239,7 @@ pub fn run(dir: &Path) -> Result<()> {
     let mut afters = Vec::new();
     for (seed, model) in SEEDS.iter().zip(models.iter_mut()) {
         let digest = model.parameter_digest()?;
-        let (report, boundaries, views) = model.raise_step(&ordered, &candidates, BUDGET, ITERATIONS, &evals, true, "reach", true, false, false, true, true, &retention)?;
+        let (report, boundaries, views) = model.raise_step(&ordered, &candidates, BUDGET, ITERATIONS, &evals, true, "reach", true, false, false, true, true, &retention, false, &[])?;
         if model.parameter_digest()? != digest { bail!("seed {seed} was not restored") }
         afters.push(views.into_iter().map(|(_, after)| (after.mean_line, after.sum_line)).collect::<Vec<_>>());
         println!("reach {seed} decision boundaries {}.", boundaries.len());
@@ -347,7 +347,7 @@ pub fn run(dir: &Path) -> Result<()> {
     }
     let mut fresh = LocalModel::untrained_span_none(701)?;
     if fresh.parameters() != SPAN_NONE_PARAMETERS { bail!("the untrained copy is not the span reader") }
-    let (report, _boundaries, fresh_views) = fresh.raise_step(&ordered, &candidates, BUDGET, ITERATIONS, &texts, true, "reach", true, false, false, true, true, &retention)?;
+    let (report, _boundaries, fresh_views) = fresh.raise_step(&ordered, &candidates, BUDGET, ITERATIONS, &texts, true, "reach", true, false, false, true, true, &retention, false, &[])?;
     let mut solver = 0usize;
     let mut preservation = 0usize;
     let mut admissible = 0usize;
@@ -391,7 +391,7 @@ pub fn run(dir: &Path) -> Result<()> {
     let mut reload_failed = false;
     for ((seed, model), before) in SEEDS.iter().zip(models.iter_mut()).zip(&base) {
         let digest = model.parameter_digest()?;
-        let (_report, _boundaries, _) = model.raise_step(&ordered, &candidates, BUDGET, ITERATIONS, &[], false, "reach", true, false, false, true, true, &retention)?;
+        let (_report, _boundaries, _) = model.raise_step(&ordered, &candidates, BUDGET, ITERATIONS, &[], false, "reach", true, false, false, true, true, &retention, false, &[])?;
         let intermediate: usize = _report.iter().map(|row| row.intermediate).sum();
         let committed = _report.iter().filter(|row| row.committed).count();
         println!("reach {seed} write intermediate {intermediate}. committed {committed}.");
