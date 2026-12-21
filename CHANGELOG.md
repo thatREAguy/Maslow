@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.260 — 2026-12-21
+
+`reach` v0.10.260 is locked and has not run. The retention pool is no longer cut at 16, and a preposition is no longer cut at 6. Both cuts were alphabetical. The kept set is still four of each kind. A new entity length is taken before a repeated length. The weakest context margin is first. A tied margin keeps the longer entity. The suite is not a candidate. Field hold and the context deflection stay. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.259 — 2026-12-21
 
 `cover` v0.10.259 ran on the training machine. That log is the record. Every retained entity is 4 letters. Each kind reported distinct lengths 1. The 16 alphabetical candidates never included a longer name. Unplaced context margins were 0.9946 to 1.0000. Seed 211 committed only sky, at length 0.7621. Kris, leek, bole, dart, and grue did not move. The suite broke `yew is dark at dusk` and `coypu is pale at zaga`. Both replaced the entity with the outcome. Seed 223 committed kris, leek, grue, and sky. Dart stayed `dart|dart|is not|orange`. The suite broke 0 and gained 0. Transfer unsuccessful. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
