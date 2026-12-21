@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.251 — 2026-12-20
 
-`accrue` v0.10.251 is locked and has not run. An intermediate move has to improve the decoder margin without breaking a protected read, and it has to stay inside a cumulative length of 4.0 for that sentence. A commit is separate: both poolings have to read the frozen target. At most 8 iterations, with the gradient recomputed after an accepted move. The closure gate is not relaxed. A failed transaction restores the original weights. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`accrue` v0.10.251 ran on the training machine. That log is the record. Seed 211 committed `at eyre kris is gray` as `kris|eyre|is|gray` at scale 0.25, cumulative length 1.7351. Its other six sentences were projection-infeasible. Seed 223 committed 0. It kept two steps on that same sentence. The margin went from -0.4295 to -0.0003. The sum read `kris|eyre|is|gray` and the mean stayed `kris||is|gray`. The next projection was infeasible. Broken 0. Gained 0. Transfer unsuccessful. The untrained copy kept 56 steps and committed 0. The comparison is established. There was no shared gain. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.250 — 2026-12-20
 
