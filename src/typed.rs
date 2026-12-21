@@ -4964,7 +4964,7 @@ impl LocalModel {
     }
 
     /// Preservation is a hard constraint. The step follows the weakest corrective margin. A finished read is not required to move.
-    pub fn raise_step(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], budget: f64, iterations: usize, evals: &[&str], restore: bool, tag: &str, least: bool, refine: bool, steer: bool, fields: bool) -> Result<(Vec<ProgressReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
+    pub fn raise_step(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], budget: f64, iterations: usize, evals: &[&str], restore: bool, tag: &str, least: bool, refine: bool, steer: bool, fields: bool, calm: bool, retention: &[&str]) -> Result<(Vec<ProgressReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
         if evidence.is_empty() {
             return Err(anyhow::anyhow!("a raise step needs evidence"));
         }
@@ -5105,6 +5105,64 @@ impl LocalModel {
                             }
                             direction = scale_map(&direction, (1.0 / mixed_norm) as f32);
                             println!("{tag} steer `{}` role {role}. retention gaps {count} across {rows_used} rows. equal weight with the evidence direction. the suite is not in it.", row.sentence);
+                        }
+                    }
+                }
+                if calm {
+                    if *role != 3 {
+                        println!("{tag} calm `{}` role {role}. not the context row. the evidence direction is kept.", row.sentence);
+                    } else {
+                        let keep = std::collections::BTreeSet::from_iter(retention.iter().copied());
+                        let mut protect = std::collections::BTreeMap::new();
+                        let mut placed = 0usize;
+                        let mut unplaced = 0usize;
+                        let mut gaps_used = 0usize;
+                        for (sentence, tuple, bound_spans, _relation) in &boundaries {
+                            if !keep.contains(sentence.as_str()) { continue; }
+                            let is_placed = tuple.split('|').nth(1).is_some_and(|context| !context.is_empty());
+                            let mut used = false;
+                            for average in [false, true] {
+                                let gaps = self.model.steer_gaps(sentence, *bound_spans, 3, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                                for gap in gaps {
+                                    let grads = gap.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+                                    let mut map = named_grads(&self.model, &grads)?;
+                                    drop(grads);
+                                    if mask_role_row(&mut map, 3)? {
+                                        add_scaled_map(&mut protect, &map, 1.0);
+                                        gaps_used += 1;
+                                        used = true;
+                                    }
+                                }
+                            }
+                            if used {
+                                if is_placed { placed += 1; } else { unplaced += 1; }
+                            }
+                        }
+                        if gaps_used == 0 {
+                            println!("{tag} calm `{}` role 3. no placed or unplaced retention gap. the evidence direction is kept.", row.sentence);
+                        } else {
+                            let protect = scale_map(&protect, 1.0 / gaps_used as f32);
+                            let protect_norm = map_norm(&protect).sqrt();
+                            if protect_norm < 1e-8 {
+                                println!("{tag} calm `{}` role 3. the context gradient is empty. the evidence direction is kept.", row.sentence);
+                            } else {
+                                let protect = scale_map(&protect, (1.0 / protect_norm) as f32);
+                                let dot = map_dot(&direction, &protect);
+                                if dot >= -1e-8 {
+                                    println!("{tag} calm `{}` role 3. placed {placed}. unplaced {unplaced}. the evidence direction does not lower those context margins. dot {dot:.4}. it is kept.", row.sentence);
+                                } else {
+                                    let evidence_direction = direction.clone();
+                                    add_scaled_map(&mut direction, &protect, (-dot) as f32);
+                                    let mixed_norm = map_norm(&direction).sqrt();
+                                    if mixed_norm < 1e-4 {
+                                        direction = evidence_direction;
+                                        println!("{tag} calm `{}` role 3. removing the opposing part would erase the evidence direction. it is kept.", row.sentence);
+                                    } else {
+                                        direction = scale_map(&direction, (1.0 / mixed_norm) as f32);
+                                        println!("{tag} calm `{}` role 3. placed {placed}. unplaced {unplaced}. gaps {gaps_used}. opposing part {dot:.4} removed. not equal weight. the suite is not in it.", row.sentence);
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -9323,6 +9381,17 @@ fn dot_maps(left: &std::collections::BTreeMap<String, Vec<f32>>, right: &std::co
         let Some(other) = right.get(name) else { continue };
         for (left, right) in row.iter().zip(other) {
             dot += f64::from(*left) * f64::from(*right);
+        }
+    }
+    dot
+}
+
+fn map_dot(left: &std::collections::BTreeMap<String, Vec<f32>>, right: &std::collections::BTreeMap<String, Vec<f32>>) -> f64 {
+    let mut dot = 0.0f64;
+    for (name, values) in left {
+        let Some(other) = right.get(name) else { continue };
+        for (value, extra) in values.iter().zip(other) {
+            dot += f64::from(*value) * f64::from(*extra);
         }
     }
     dot

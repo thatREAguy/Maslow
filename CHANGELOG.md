@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.258 — 2026-12-21
+
+`calm` v0.10.258 is locked and has not run. Field hold stays. On a context update, only the part of the evidence direction that lowers the context margins of the independent placed and unplaced retention rows is removed. Both poolings are included. It is not equal weight. Entity and outcome updates are not changed. The suite is not in the direction. The closure gate is unchanged. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.257 — 2026-12-21
 
 `field` v0.10.257 ran on the training machine. That log is the record. A matching field of a frozen corrective sentence was held before the whole tuple was acquired. Seed 211 committed kris at length 0.5320, then leek at 0.1507, then grue at 0.2497. Bole and dart were already read after kris. Sky did not move. The suite broke the same 3 sentences `least` broke, and gained `tahr`. Seed 223 committed kris at 0.2770, dart at 0.2550, and sky at 0.4549. After sky, dart still read `dart|hope|is not|orange` and grue's entity stayed `grue`. The suite broke the same 1 sentence `least` broke, and gained `quagga`. The gains are not shared. Transfer unsuccessful. Solver limitations were 6 of 14. The untrained copy acquired 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.

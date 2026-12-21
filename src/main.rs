@@ -1290,6 +1290,7 @@ fn main() -> anyhow::Result<()> {
         Some("refine") => maslow::refine::run(std::path::Path::new(".")),
         Some("steer") => maslow::steer::run(std::path::Path::new(".")),
         Some("field") => maslow::field::run(std::path::Path::new(".")),
+        Some("calm") => maslow::calm::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),
