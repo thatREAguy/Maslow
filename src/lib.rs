@@ -149,6 +149,7 @@ pub mod trial;
 pub mod defeat;
 pub mod accrue;
 pub mod raise;
+pub mod held;
 pub mod none;
 pub mod second;
 pub mod place;

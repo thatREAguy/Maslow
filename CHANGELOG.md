@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.253 — 2026-12-20
+
+`held` v0.10.253 is locked and has not run. The evaluation suite is scored and is not a preservation constraint. Agreement between the two poolings is not correctness. The hard constraints are the carried reading, the corroborated anchors, the retained rows, and a corrective reading after both poolings acquire it. A lost both-hit still rejects the transaction. No shared gain still rejects it. Gold is not an argument of the step. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.252 — 2026-12-20
 
 `raise` v0.10.252 ran on the training machine. That log is the record. The banner printed `ACCRUE`. The command was `raise`. Both seeds committed `kris|eyre|is|gray` and `sky|balder|is|dark`. Those two sentences are evidence, not transfer credit. The other five sentences on each seed were solver limitations. Their margins did not move. No admissible move was 0 on the trained seeds. Preservation failures were 0. The suite broke 0 and gained 0. The untrained copy took one step of length 4 on each sentence and acquired 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.

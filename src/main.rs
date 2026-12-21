@@ -1285,6 +1285,7 @@ fn main() -> anyhow::Result<()> {
         Some("defeat") => maslow::defeat::run(std::path::Path::new(".")),
         Some("accrue") => maslow::accrue::run(std::path::Path::new(".")),
         Some("raise") => maslow::raise::run(std::path::Path::new(".")),
+        Some("held") => maslow::held::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),
