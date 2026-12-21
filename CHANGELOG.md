@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.261 — 2026-12-21
 
-`flip` v0.10.261 is locked and has not run. The sixteen retention rows stay the `calm` selection. A proposed step is checked on the other lesson rows both seeds already read. A row that would change is added, and that scale is recomputed once. The suite is not in that check. The closure gate is unchanged. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`flip` v0.10.261 ran on the training machine. That log is the record. The sixteen rows were the calm selection. The watch was 227 agreed lesson rows. Seed 211 kept the kris step at length 0.9360 after adding 12 of those rows. Bole and dart then did not move. The suite broke `numbat` and `tapir`, both copying the entity into the context, and gained nothing. Seed 223 kept the calm kris step. Dart was length 0.7745 with 6 added rows. Sky was length 0.3726 with 2 added rows. The suite broke 0 and gained 0. Transfer unsuccessful. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.260 — 2026-12-21
 
