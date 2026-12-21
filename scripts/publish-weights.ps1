@@ -32,8 +32,8 @@ if (-not (Test-Path $publishedLocked) -or (File-Sha256 $publishedLocked) -ne $lo
 }
 
 git add -- weights/maslow_v01166_seated.safetensors weights/maslow_v0947_00910001_val.safetensors
-git -c user.name="thatREAguy" -c user.email="thatREAguy@users.noreply.github.com" commit -m "Add the seated reader without replacing the earlier file."
-if ($LASTEXITCODE -ne 0) { throw "the seated file was not committed" }
-git push origin main
-if ($LASTEXITCODE -ne 0) { throw "the seated file was not pushed" }
-Write-Output "weights pushed"
+Write-Output "staged. review the staged files, then commit on a branch and open a pull request. nothing was committed or pushed."
+foreach ($file in @("weights/maslow_v01166_seated.safetensors", "weights/maslow_v0947_00910001_val.safetensors")) {
+    $state = git status --short -- $file
+    if ($state) { Write-Output "staged $file" } else { Write-Output "unchanged $file, already published" }
+}
