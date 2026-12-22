@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.264 — 2026-12-22
+
+`halt` v0.10.264 is locked and has not run. One frozen correction is applied to both seeds. A prior hit restores both seeds and later corrections are not applied. The suite is scored on the kept weights. A second optimization is not the write. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.263 — 2026-12-21
 
 The recorded `corpus` run compared an English probe to a pipe tuple, so that check could not fire. The comparison is now a typed conflict: the opposite polarity of the same value, or a second positive color at the same place. A denial of a different color is not a conflict. A different place is not a conflict. Reading the probe sentence itself is still allowed. A later write has to commit the same corrections the trial scored, and the reload has to read them back. An intermediate step is not enough. `PASS` is not closure. The suite gate is unchanged. This correction has not been run. Phase 2 is not closed.

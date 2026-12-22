@@ -1296,6 +1296,7 @@ fn main() -> anyhow::Result<()> {
         Some("flip") => maslow::flip::run(std::path::Path::new(".")),
         Some("unseen") => maslow::unseen::run(std::path::Path::new(".")),
         Some("corpus") => maslow::corpus::run(std::path::Path::new(".")),
+        Some("halt") => maslow::halt::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),

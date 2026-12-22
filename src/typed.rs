@@ -3555,6 +3555,10 @@ pub struct LocalModel {
     model: TypedTransformer,
 }
 
+pub struct WeightSnap {
+    rows: Vec<(String, Tensor)>,
+}
+
 impl LocalModel {
     pub fn open(path: &Path) -> Result<Self> {
         let mut model = TypedTransformer::with_local(&Device::Cpu)?;
@@ -6023,6 +6027,15 @@ impl LocalModel {
             }
         }
         Ok(crate::foundation::sha256_hex(&bytes))
+    }
+
+    /// A copy of the weights. The caller reverts a step that loses a prior hit.
+    pub fn capture(&self) -> Result<WeightSnap> {
+        Ok(WeightSnap { rows: parameter_snapshot(&self.model)? })
+    }
+
+    pub fn revert(&mut self, snap: &WeightSnap) -> Result<()> {
+        parameter_restore(&self.model, &snap.rows)
     }
 
     /// The old fields, except context comes from the presence logit and the byte pointer.

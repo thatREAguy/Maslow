@@ -160,6 +160,7 @@ pub mod reach;
 pub mod flip;
 pub mod unseen;
 pub mod corpus;
+pub mod halt;
 pub mod none;
 pub mod second;
 pub mod place;
