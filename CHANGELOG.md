@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.262 — 2026-12-21
 
-`unseen` v0.10.262 is locked and has not run. The adaptive check is not tightened. One other lesson wording of each frozen tuple is set aside before either seed changes. Both seeds have to miss it. It is not a loss row, not a constraint, and not transfer credit. The suite gate is unchanged. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`unseen` v0.10.262 ran on the training machine. That log is the record. Held 0. Every grounded alternate of the six tuples that have one was already read by at least one seed. Grass had none. There was no same wording to compare. The step then matched `flip`. Seed 211 broke `numbat` and `tapir` and gained 0. Seed 223 broke 0 and gained 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.261 — 2026-12-21
 
