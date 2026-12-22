@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.263 — 2026-12-21
 
-`corpus` v0.10.263 is locked and has not run. The optimizer is unchanged. Three paraphrases of each frozen tuple are checked against the lesson, the 70-sentence suite, and the update inputs. The survivors are frozen before either seed changes. A sentence both seeds miss is not a loss row and not transfer credit. The suite gate is unchanged. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`corpus` v0.10.263 ran on the training machine. That log is the record. Checked 21. Dropped 0. Frozen 21. Both missed 11. Shared acquired 0. The two sentences both seeds already read stayed exact. The suite step matched the previous transaction. Seed 211 broke `numbat` and `tapir` and gained 0. Seed 223 broke 0 and gained 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.262 — 2026-12-21
 
