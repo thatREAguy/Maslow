@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.264 — 2026-12-22
 
-`halt` v0.10.264 is locked and has not run. One frozen correction is applied to both seeds. A prior hit restores both seeds and later corrections are not applied. The suite is scored on the kept weights. A second optimization is not the write. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`halt` v0.10.264 ran on the training machine. That log is the record. Grass did not move. Kris alone was acquired by both seeds and broke `numbat` and `tapir` on seed 211. Both seeds were restored. The other five corrections were not applied. Broken 0 and gained 0 after the restore. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.263 — 2026-12-21
 
