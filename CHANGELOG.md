@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.265 — 2026-12-22
+
+`locus` v0.10.265 is locked and has not run. A step that does not move the weights is not kept. The context corrections are one bounded step. The place has to beat the entity and the empty slot. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.264 — 2026-12-22
 
 `halt` v0.10.264 ran on the training machine. That log is the record. Grass did not move. Kris alone was acquired by both seeds and broke `numbat` and `tapir` on seed 211. Both seeds were restored. The other five corrections were not applied. Broken 0 and gained 0 after the restore. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.

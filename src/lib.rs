@@ -161,6 +161,7 @@ pub mod flip;
 pub mod unseen;
 pub mod corpus;
 pub mod halt;
+pub mod locus;
 pub mod none;
 pub mod second;
 pub mod place;

@@ -5621,6 +5621,444 @@ impl LocalModel {
         Ok((reports, frozen_boundaries, before.into_iter().zip(after).collect()))
     }
 
+    /// One bounded step for every context correction. The place has to beat the entity and the empty slot.
+    /// The other role rows do not move. The suite is not an argument.
+    pub fn raise_joint(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], budget: f64, iterations: usize, evals: &[&str], restore: bool, tag: &str, retention: &[&str], watch: &[&str]) -> Result<(Vec<ProgressReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
+        let context: Vec<&(usize, SpanRow, String)> = evidence.iter().filter(|(role, _, _)| *role == 3).collect();
+        if context.is_empty() {
+            return Err(anyhow::anyhow!("a joint context step needs a context correction"));
+        }
+        let mut before = Vec::with_capacity(evals.len());
+        for eval in evals {
+            before.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+        }
+        let snap = parameter_snapshot(&self.model)?;
+        let evidence_sentences: std::collections::BTreeSet<&str> = evidence.iter().map(|(_, row, _)| row.sentence.as_str()).collect();
+        let mut boundaries: Vec<(String, String, [(usize, usize); 3], String)> = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for sentence in candidates {
+            if evidence_sentences.contains(sentence) || !seen.insert(*sentence) { continue; }
+            let (mean, sum) = self.read_tuple(sentence)?;
+            if mean != sum || !tuple_decided(&mean) || !sentence_has_words(sentence, &mean) { continue; }
+            let (row, relation) = tuple_row(sentence, &mean);
+            boundaries.push(((*sentence).to_string(), mean, form_spans(&row), relation));
+        }
+        println!("{tag} decision boundaries {}.", boundaries.len());
+        let mut watch_now: Vec<(String, String)> = Vec::new();
+        let held_names: std::collections::BTreeSet<&str> = boundaries.iter().map(|(sentence, _, _, _)| sentence.as_str()).collect();
+        for sentence in watch {
+            if held_names.contains(sentence) || evidence_sentences.contains(sentence) { continue; }
+            let (mean, sum) = self.read_tuple(sentence)?;
+            if mean == sum && tuple_decided(&mean) && sentence_has_words(sentence, &mean) {
+                watch_now.push(((*sentence).to_string(), mean));
+            }
+        }
+        println!("{tag} flip pool {}. decided {}. already held are not counted again. the suite is not in it.", watch.len(), watch_now.len());
+        let names = context.iter().map(|(_, row, _)| row.sentence.as_str()).collect::<Vec<_>>().join(" ");
+        println!("{tag} joint context {}. one step. the place beats the entity and the empty slot. {names}", context.len());
+        let mut cumulative = 0.0f64;
+        let mut accepted = 0usize;
+        let mut committed = false;
+        let mut solver_failure = false;
+        let mut preservation_failure = false;
+        let mut no_admissible = false;
+        let mut reason = String::new();
+        let mut loss_value = 0.0f32;
+        let mut opened = Vec::new();
+        for (_, row, _) in &context {
+            let (sum_gap, mean_gap) = self.decoder_gap(&row.sentence, form_spans(row), 3)?;
+            opened.push(sum_gap.min(mean_gap));
+        }
+        for _iteration in 0..iterations {
+            if committed { break; }
+            let mut already = true;
+            for (_, row, frozen) in &context {
+                let (mean, sum) = self.read_tuple(&row.sentence)?;
+                if mean != *frozen || sum != *frozen { already = false; }
+            }
+            if already {
+                committed = true;
+                for (_, row, frozen) in &context {
+                    let (bound_row, relation) = tuple_row(&row.sentence, frozen);
+                    boundaries.push((row.sentence.clone(), (*frozen).clone(), form_spans(&bound_row), relation));
+                }
+                reason = "the decoder already read the frozen targets".to_string();
+                break;
+            }
+            let iter_snap = parameter_snapshot(&self.model)?;
+            let sentences: Vec<&str> = context.iter().map(|(_, row, _)| row.sentence.as_str()).collect();
+            let span_rows: Vec<[(usize, usize); 3]> = context.iter().map(|(_, row, _)| form_spans(row)).collect();
+            let cues: Vec<Vec<(usize, usize)>> = context.iter().map(|(_, row, _)| vec![form_cue(&row.sentence)]).collect();
+            let loss = self.model.loss_sign(&sentences, &span_rows, &cues).map_err(|error| anyhow::anyhow!("{error}"))?;
+            loss_value = loss.to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+            let grads = loss.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+            drop(grads);
+            drop(loss);
+            let mut direction = std::collections::BTreeMap::new();
+            let mut active = 0usize;
+            for (_, row, _) in &context {
+                let spans = form_spans(row);
+                let mut sentence_gaps = Vec::new();
+                for average in [false, true] {
+                    let targets = self.model.target_gaps(&row.sentence, spans, 3, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                    let distinctions = self.model.distinction_gaps(&row.sentence, spans, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                    for gap in targets.into_iter().chain(distinctions) {
+                        if let Some(mapped) = role_gap_map(&self.model, gap)? {
+                            sentence_gaps.push(mapped);
+                        }
+                    }
+                }
+                if sentence_gaps.is_empty() { continue; }
+                let weak = sentence_gaps.iter().map(|(_, scalar)| *scalar).fold(f32::INFINITY, f32::min);
+                let mut sentence_direction = std::collections::BTreeMap::new();
+                let mut count = 0usize;
+                for (map, scalar) in &sentence_gaps {
+                    if *scalar <= weak + 1e-4 {
+                        add_scaled_map(&mut sentence_direction, map, 1.0);
+                        count += 1;
+                    }
+                }
+                if count > 0 {
+                    let sentence_direction = scale_map(&sentence_direction, 1.0 / count as f32);
+                    add_scaled_map(&mut direction, &sentence_direction, 1.0);
+                    active += 1;
+                }
+            }
+            if active == 0 {
+                parameter_restore(&self.model, &iter_snap)?;
+                solver_failure = true;
+                reason = "the weakest margin has no gradient".to_string();
+                break;
+            }
+            let direction = scale_map(&direction, 1.0 / active as f32);
+            let dir_norm = map_norm(&direction).sqrt();
+            if dir_norm < 1e-8 {
+                parameter_restore(&self.model, &iter_snap)?;
+                no_admissible = true;
+                reason = "the joint direction is empty".to_string();
+                break;
+            }
+            let mut direction = scale_map(&direction, (1.0 / dir_norm) as f32);
+            let keep = std::collections::BTreeSet::from_iter(retention.iter().copied());
+            let mut protect = std::collections::BTreeMap::new();
+            let mut placed = 0usize;
+            let mut unplaced = 0usize;
+            let mut gaps_used = 0usize;
+            for (sentence, tuple, bound_spans, _relation) in &boundaries {
+                if !keep.contains(sentence.as_str()) { continue; }
+                let is_placed = tuple.split('|').nth(1).is_some_and(|context| !context.is_empty());
+                let mut used = false;
+                for average in [false, true] {
+                    let gaps = self.model.steer_gaps(sentence, *bound_spans, 3, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                    for gap in gaps {
+                        if let Some((map, _)) = role_gap_map(&self.model, gap)? {
+                            add_scaled_map(&mut protect, &map, 1.0);
+                            gaps_used += 1;
+                            used = true;
+                        }
+                    }
+                }
+                if used {
+                    if is_placed { placed += 1; } else { unplaced += 1; }
+                }
+            }
+            if gaps_used == 0 {
+                println!("{tag} joint context. no placed or unplaced retention gap. the evidence direction is kept.");
+            } else {
+                let protect = scale_map(&protect, 1.0 / gaps_used as f32);
+                let protect_norm = map_norm(&protect).sqrt();
+                if protect_norm < 1e-8 {
+                    println!("{tag} joint context. the context gradient is empty. the evidence direction is kept.");
+                } else {
+                    let protect = scale_map(&protect, (1.0 / protect_norm) as f32);
+                    let dot = map_dot(&direction, &protect);
+                    if dot >= -1e-8 {
+                        println!("{tag} joint context. placed {placed}. unplaced {unplaced}. the evidence direction does not lower those context margins. dot {dot:.4}. it is kept.");
+                    } else {
+                        let evidence_direction = direction.clone();
+                        add_scaled_map(&mut direction, &protect, (-dot) as f32);
+                        let mixed_norm = map_norm(&direction).sqrt();
+                        if mixed_norm < 1e-4 {
+                            direction = evidence_direction;
+                            println!("{tag} joint context. removing the opposing part would erase the evidence direction. it is kept.");
+                        } else {
+                            direction = scale_map(&direction, (1.0 / mixed_norm) as f32);
+                            println!("{tag} joint context. placed {placed}. unplaced {unplaced}. gaps {gaps_used}. opposing part {dot:.4} removed. not equal weight. the suite is not in it.");
+                        }
+                    }
+                }
+            }
+            let mut held_fields: Vec<(String, String, [(usize, usize); 3], String)> = Vec::new();
+            for (_other_role, other_row, other_frozen) in evidence.iter() {
+                let (mean, sum) = self.read_tuple(&other_row.sentence)?;
+                if !field_matches(&mean, other_frozen, 3) || !field_matches(&sum, other_frozen, 3) { continue; }
+                let (bound_row, relation) = tuple_row(&other_row.sentence, other_frozen);
+                held_fields.push((other_row.sentence.clone(), other_frozen.clone(), form_spans(&bound_row), relation));
+            }
+            let mut spaces = Vec::new();
+            for (sentence, _tuple, bound_spans, relation) in &boundaries {
+                for average in [false, true] {
+                    if let Some(margin) = self.model.row_margin(sentence, *bound_spans, relation, 3, average).map_err(|error| anyhow::anyhow!("{error}"))? {
+                        push_positive(&self.model, &mut spaces, margin)?;
+                    }
+                    let distinctions = self.model.distinction_gaps(sentence, *bound_spans, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                    for gap in distinctions {
+                        push_positive(&self.model, &mut spaces, gap)?;
+                    }
+                }
+            }
+            for (sentence, _tuple, bound_spans, relation) in &held_fields {
+                for average in [false, true] {
+                    if let Some(margin) = self.model.row_margin(sentence, *bound_spans, relation, 3, average).map_err(|error| anyhow::anyhow!("{error}"))? {
+                        push_positive(&self.model, &mut spaces, margin)?;
+                    }
+                    let distinctions = self.model.distinction_gaps(sentence, *bound_spans, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                    for gap in distinctions {
+                        push_positive(&self.model, &mut spaces, gap)?;
+                    }
+                }
+            }
+            let mut before_margin = Vec::new();
+            for (_, row, _) in &context {
+                let (sum_gap, mean_gap) = self.decoder_gap(&row.sentence, form_spans(row), 3)?;
+                before_margin.push(sum_gap.min(mean_gap));
+            }
+            let remaining = budget - cumulative;
+            let mut saw_solver = false;
+            let mut saw_preserve = false;
+            let mut saw_flat = false;
+            let mut exact: Option<(f32, f64, std::collections::BTreeMap<String, Vec<f32>>)> = None;
+            let mut partial: Option<(f32, f64, std::collections::BTreeMap<String, Vec<f32>>)> = None;
+            for scale in [1.0f32, 0.5, 0.25, 0.125] {
+                let length = remaining * f64::from(scale);
+                if length <= 1e-6 { continue; }
+                let origin = scale_map(&direction, length as f32);
+                let (displacement, _held, feasible) = feasible_required(&origin, &spaces);
+                let finite = displacement.values().all(|row| row.iter().all(|item| item.is_finite()));
+                if !feasible || !finite {
+                    saw_solver = true;
+                    continue;
+                }
+                let step_norm = map_norm(&displacement).sqrt();
+                if step_norm <= 1e-6 || cumulative + step_norm > budget + 1e-6 {
+                    saw_flat = true;
+                    continue;
+                }
+                parameter_restore(&self.model, &iter_snap)?;
+                apply_displacement(&self.model, &displacement)?;
+                let mut moved = String::new();
+                for (sentence, tuple, _, _) in &boundaries {
+                    let (bound_mean, bound_sum) = self.read_tuple(sentence)?;
+                    if &bound_mean != tuple || &bound_sum != tuple {
+                        moved = format!("`{sentence}` mean {bound_mean} sum {bound_sum}");
+                        break;
+                    }
+                }
+                if moved.is_empty() {
+                    for (sentence, frozen_field, _, _) in &held_fields {
+                        let (mean, sum) = self.read_tuple(sentence)?;
+                        if !field_matches(&mean, frozen_field, 3) || !field_matches(&sum, frozen_field, 3) {
+                            moved = format!("`{sentence}` field 3 mean {mean} sum {sum}");
+                            break;
+                        }
+                    }
+                }
+                if !moved.is_empty() {
+                    saw_preserve = true;
+                    println!("{tag} preserve joint scale {scale:.3}. {moved}.");
+                    continue;
+                }
+                let mut displacement = displacement;
+                let mut step_norm = step_norm;
+                if !watch_now.is_empty() {
+                    let flips = self.watch_changes(&watch_now)?;
+                    if !flips.is_empty() {
+                        let shown = flips.iter().take(6).map(|(sentence, tuple, mean, sum)| format!("`{sentence}` {tuple} -> mean {mean} sum {sum}")).collect::<Vec<_>>().join(". ");
+                        println!("{tag} flip joint scale {scale:.3}. flipped {}. recomputed once. {shown}.", flips.len());
+                        parameter_restore(&self.model, &iter_snap)?;
+                        let mut extra_spaces = Vec::with_capacity(spaces.len() + flips.len() * 4);
+                        for item in &spaces {
+                            extra_spaces.push(Required { grad: item.grad.clone(), bound: item.bound });
+                        }
+                        for (sentence, tuple, _, _) in &flips {
+                            let (bound_row, relation) = tuple_row(sentence, tuple);
+                            let bound_spans = form_spans(&bound_row);
+                            for average in [false, true] {
+                                if let Some(margin) = self.model.row_margin(sentence, bound_spans, &relation, 3, average).map_err(|error| anyhow::anyhow!("{error}"))? {
+                                    push_positive(&self.model, &mut extra_spaces, margin)?;
+                                }
+                                let distinctions = self.model.distinction_gaps(sentence, bound_spans, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                                for gap in distinctions {
+                                    push_positive(&self.model, &mut extra_spaces, gap)?;
+                                }
+                            }
+                        }
+                        let origin = scale_map(&direction, length as f32);
+                        let (again, _held, feasible) = feasible_required(&origin, &extra_spaces);
+                        let finite = again.values().all(|row| row.iter().all(|item| item.is_finite()));
+                        if !feasible || !finite {
+                            saw_solver = true;
+                            println!("{tag} flip joint scale {scale:.3}. the recomputed step is not feasible.");
+                            continue;
+                        }
+                        let again_norm = map_norm(&again).sqrt();
+                        if again_norm <= 1e-6 || cumulative + again_norm > budget + 1e-6 {
+                            saw_flat = true;
+                            println!("{tag} flip joint scale {scale:.3}. the recomputed step does not fit.");
+                            continue;
+                        }
+                        apply_displacement(&self.model, &again)?;
+                        let mut moved = String::new();
+                        for (sentence, tuple, _, _) in &boundaries {
+                            let (bound_mean, bound_sum) = self.read_tuple(sentence)?;
+                            if &bound_mean != tuple || &bound_sum != tuple {
+                                moved = format!("`{sentence}` mean {bound_mean} sum {bound_sum}");
+                                break;
+                            }
+                        }
+                        for (sentence, tuple, _, _) in &flips {
+                            let (bound_mean, bound_sum) = self.read_tuple(sentence)?;
+                            if &bound_mean != tuple || &bound_sum != tuple {
+                                moved = format!("`{sentence}` mean {bound_mean} sum {bound_sum}");
+                                break;
+                            }
+                        }
+                        if !moved.is_empty() {
+                            saw_preserve = true;
+                            println!("{tag} flip joint scale {scale:.3}. recomputed step still moves {moved}.");
+                            continue;
+                        }
+                        let still = self.watch_changes(&watch_now)?;
+                        if !still.is_empty() {
+                            saw_preserve = true;
+                            println!("{tag} flip joint scale {scale:.3}. recomputed step still flips {}.", still.len());
+                            continue;
+                        }
+                        displacement = again;
+                        step_norm = again_norm;
+                        println!("{tag} flip joint scale {scale:.3}. flipped {} held after the recompute.", flips.len());
+                    }
+                }
+                let mut all_exact = true;
+                let mut improved = true;
+                let mut worst_before = f32::INFINITY;
+                let mut worst_after = f32::INFINITY;
+                for ((_, row, frozen), prior) in context.iter().zip(before_margin.iter()) {
+                    let (mean, sum) = self.read_tuple(&row.sentence)?;
+                    if mean != *frozen || sum != *frozen { all_exact = false; }
+                    let (sum_gap, mean_gap) = self.decoder_gap(&row.sentence, form_spans(row), 3)?;
+                    let now = sum_gap.min(mean_gap);
+                    if now + 1e-4 < *prior { improved = false; }
+                    worst_before = worst_before.min(*prior);
+                    worst_after = worst_after.min(now);
+                }
+                if all_exact {
+                    let smaller = exact.as_ref().map(|(_, norm, _)| step_norm + 1e-9 < *norm).unwrap_or(true);
+                    if smaller { exact = Some((scale, step_norm, displacement)); }
+                    continue;
+                }
+                if !improved || worst_after <= worst_before + 1e-4 {
+                    saw_flat = true;
+                    continue;
+                }
+                if partial.is_none() {
+                    partial = Some((scale, step_norm, displacement));
+                }
+            }
+            parameter_restore(&self.model, &iter_snap)?;
+            let chosen = if let Some((scale, step_norm, displacement)) = exact {
+                Some((scale, step_norm, displacement, true))
+            } else if let Some((scale, step_norm, displacement)) = partial {
+                Some((scale, step_norm, displacement, false))
+            } else {
+                None
+            };
+            let Some((scale, step_norm, displacement, exact_step)) = chosen else {
+                if saw_solver && !saw_preserve && !saw_flat {
+                    solver_failure = true;
+                    reason = "solver limitation".to_string();
+                } else if saw_preserve && !saw_flat {
+                    preservation_failure = true;
+                    reason = "preservation failed".to_string();
+                } else {
+                    no_admissible = true;
+                    reason = "no admissible move".to_string();
+                }
+                break;
+            };
+            apply_displacement(&self.model, &displacement)?;
+            cumulative += step_norm;
+            accepted += 1;
+            println!("{tag} joint intermediate {accepted} scale {scale:.3}. length {step_norm:.4}. cumulative {cumulative:.4}. exact {exact_step}.");
+            if exact_step {
+                committed = true;
+                for (_, row, frozen) in &context {
+                    let (bound_row, relation) = tuple_row(&row.sentence, frozen);
+                    boundaries.push((row.sentence.clone(), (*frozen).clone(), form_spans(&bound_row), relation));
+                    println!("{tag} commit `{}`.", row.sentence);
+                }
+                reason = "committed".to_string();
+                break;
+            }
+        }
+        if reason.is_empty() {
+            reason = if committed {
+                "committed".to_string()
+            } else if accepted > 0 {
+                "iteration budget ended before the exact read".to_string()
+            } else {
+                "no admissible move".to_string()
+            };
+        }
+        let mut reports = Vec::new();
+        for ((_, row, frozen), margin_before) in context.iter().zip(opened.iter()) {
+            let (end_sum, end_mean) = self.decoder_gap(&row.sentence, form_spans(row), 3)?;
+            let (mean, sum) = self.read_tuple(&row.sentence)?;
+            let acquired = mean == *frozen && sum == *frozen;
+            reports.push(ProgressReport {
+                sentence: row.sentence.clone(),
+                role: 3,
+                loss: loss_value,
+                attempted: true,
+                intermediate: accepted,
+                committed: committed && acquired,
+                acquired,
+                boundaries_held: !preservation_failure,
+                solver_failure,
+                preservation_failure,
+                no_admissible,
+                cumulative,
+                margin_before: *margin_before,
+                margin_after: end_sum.min(end_mean),
+                mean_line: mean,
+                sum_line: sum,
+                note: format!("{reason}. margin {margin_before:.4} -> {:.4}", end_sum.min(end_mean)),
+            });
+        }
+        let moved_any = accepted > 0 || committed;
+        let mut after = Vec::new();
+        if moved_any {
+            for eval in evals {
+                after.push(self.model.move_view(eval).map_err(|error| anyhow::anyhow!("{error}"))?);
+            }
+        } else {
+            after = before.clone();
+        }
+        let frozen_boundaries: Vec<(String, String)> = {
+            let mut listed = Vec::new();
+            let mut seen = std::collections::BTreeSet::new();
+            for (sentence, tuple, _, _) in &boundaries {
+                if evidence_sentences.contains(sentence.as_str()) { continue; }
+                if seen.insert(sentence.clone()) { listed.push((sentence.clone(), tuple.clone())); }
+            }
+            listed
+        };
+        if restore || !moved_any {
+            parameter_restore(&self.model, &snap)?;
+        }
+        Ok((reports, frozen_boundaries, before.into_iter().zip(after).collect()))
+    }
+
     fn own_step(&mut self, evidence: &[&str], lr: f64, evals: &[&str], restore: bool) -> Result<(f32, String, Vec<(MoveView, MoveView)>)> {
         let (tuple, rows) = self.own_rows(evidence)?;
         let mut before = Vec::with_capacity(evals.len());
@@ -8008,6 +8446,31 @@ impl TypedTransformer {
         Ok(gaps)
     }
 
+    /// The place against the entity, and the place against the empty slot.
+    /// An empty context is the empty slot against the entity. The suite is not an argument.
+    fn distinction_gaps(&self, sentence: &str, spans: [(usize, usize); 3], average: bool) -> candle_core::Result<Vec<Tensor>> {
+        let slot = {
+            let (_hidden, _lengths, none_at) = self.backbone_none(&[sentence])?;
+            none_at[0]
+        };
+        let entity = spans[0];
+        let place = spans[1];
+        let mut gaps = Vec::new();
+        if place.1 > place.0 {
+            if let Some(gap) = self.one_target_gap(sentence, spans, 3, average, entity, false)? {
+                gaps.push(gap);
+            }
+            if let Some(gap) = self.one_target_gap(sentence, spans, 3, average, (slot, slot + 1), true)? {
+                gaps.push(gap);
+            }
+        } else if entity.1 > entity.0 {
+            if let Some(gap) = self.one_target_gap(sentence, spans, 3, average, entity, false)? {
+                gaps.push(gap);
+            }
+        }
+        Ok(gaps)
+    }
+
     fn one_target_gap(&self, sentence: &str, spans: [(usize, usize); 3], role: usize, average: bool, rival: (usize, usize), rival_raw: bool) -> candle_core::Result<Option<Tensor>> {
         let (hidden, _lengths, none_at) = self.backbone_none(&[sentence])?;
         let hidden = hidden.detach();
@@ -9809,6 +10272,31 @@ fn field_matches(read: &str, frozen: &str, role: usize) -> bool {
     let left: Vec<&str> = read.split('|').collect();
     let right: Vec<&str> = frozen.split('|').collect();
     left.len() == 4 && right.len() == 4 && left[index] == right[index]
+}
+
+fn push_positive(model: &TypedTransformer, spaces: &mut Vec<Required>, gap: Tensor) -> Result<()> {
+    let scalar = gap.detach().to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    if scalar < 0.0 {
+        return Ok(());
+    }
+    let grads = gap.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut map = named_grads(model, &grads)?;
+    drop(grads);
+    if mask_role_row(&mut map, 3)? {
+        spaces.push(Required { grad: map, bound: 0.0 });
+    }
+    Ok(())
+}
+
+fn role_gap_map(model: &TypedTransformer, gap: Tensor) -> Result<Option<(std::collections::BTreeMap<String, Vec<f32>>, f32)>> {
+    let scalar = gap.detach().to_scalar::<f32>().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let grads = gap.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut map = named_grads(model, &grads)?;
+    drop(grads);
+    if !mask_role_row(&mut map, 3)? {
+        return Ok(None);
+    }
+    Ok(Some((map, scalar)))
 }
 
 fn mask_role_row(slope: &mut std::collections::BTreeMap<String, Vec<f32>>, role: usize) -> Result<bool> {
