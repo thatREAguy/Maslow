@@ -11,6 +11,8 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.263 — 2026-12-21
 
+The recorded `corpus` run compared an English probe to a pipe tuple, so that check could not fire. The comparison is now a typed conflict: the opposite polarity of the same value, or a second positive color at the same place. A denial of a different color is not a conflict. A different place is not a conflict. Reading the probe sentence itself is still allowed. A later write has to commit the same corrections the trial scored, and the reload has to read them back. An intermediate step is not enough. `PASS` is not closure. The suite gate is unchanged. This correction has not been run. Phase 2 is not closed.
+
 `corpus` v0.10.263 ran on the training machine. That log is the record. Checked 21. Dropped 0. Frozen 21. Both missed 11. Shared acquired 0. The two sentences both seeds already read stayed exact. The suite step matched the previous transaction. Seed 211 broke `numbat` and `tapir` and gained 0. Seed 223 broke 0 and gained 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.262 — 2026-12-21

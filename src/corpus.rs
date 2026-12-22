@@ -261,6 +261,7 @@ pub fn run(dir: &Path) -> Result<()> {
     let watch_owned = watch_pool(&models, &lesson_rows, &banned)?;
     let watch: Vec<&str> = watch_owned.iter().map(String::as_str).collect();
     let mut afters = Vec::new();
+    let mut scored_acquired: Vec<(u64, BTreeMap<String, String>)> = Vec::new();
     for (seed, model) in SEEDS.iter().zip(models.iter_mut()) {
         let digest = model.parameter_digest()?;
         let (report, boundaries, views) = model.raise_step(&ordered, &candidates, BUDGET, ITERATIONS, &evals, true, "corpus", true, false, false, true, true, &retention, true, &watch)?;
@@ -283,8 +284,14 @@ pub fn run(dir: &Path) -> Result<()> {
             println!("corpus {seed} `{}` role {} {} loss {:.6}. intermediate {}. committed {}. acquired {}. solver failure {}. no admissible move {}. preservation failure {}. cumulative {:.4}. margin {:.4} -> {:.4}. evidence mean {} sum {}. {}.", row.sentence, row.role, role_name(row.role), row.loss, row.intermediate, row.committed, row.acquired, row.solver_failure, row.no_admissible, row.preservation_failure, row.cumulative, row.margin_before, row.margin_after, row.mean_line, row.sum_line, row.note);
         }
         println!("corpus {seed} solver limitations {solver}. no admissible move {admissible}. preservation failures {preservation}. acquisition short {short}. committed {committed}. intermediate steps {intermediate}.");
+        let mut acquired = BTreeMap::new();
+        for row in &report {
+            if row.committed && row.mean_line == row.sum_line { acquired.insert(row.sentence.clone(), row.mean_line.clone()); }
+        }
+        scored_acquired.push((*seed, acquired));
     }
     let mut rejected = false;
+    let mut regressions = 0usize;
     let mut gained: Option<BTreeSet<&str>> = None;
     for (seed, (before, after)) in SEEDS.iter().zip(base.iter().zip(&afters)) {
         let mut broken = 0usize;
@@ -295,6 +302,7 @@ pub fn run(dir: &Path) -> Result<()> {
             let now = after[index].0 == item.gold && after[index].1 == item.gold;
             if was && !now {
                 broken += 1;
+                regressions += 1;
                 rejected = true;
                 println!("corpus {seed} break `{}` mean {} -> {}. sum {} -> {}.", item.sentence, before[index].0, after[index].0, before[index].1, after[index].1);
             }
@@ -329,12 +337,11 @@ pub fn run(dir: &Path) -> Result<()> {
     for (seed, after) in SEEDS.iter().zip(&afters) {
         for (offset, sentence) in evidence_sentences.iter().enumerate() {
             let tuple = corrections.iter().find(|row| row.correction == *sentence).map(|row| row.tuple.as_str()).unwrap_or("");
-            let probe = corrections.iter().find(|row| row.correction == *sentence).map(|row| row.probe.as_str()).unwrap_or("");
             let got = &after[evidence_at + offset];
             println!("corpus {seed} evidence `{sentence}` mean {} sum {}. stored `{tuple}`.", got.0, got.1);
-            if got.0 == probe || got.1 == probe {
+            if conflicts(tuple, &got.0) || conflicts(tuple, &got.1) {
                 rejected = true;
-                println!("corpus {seed} evidence `{sentence}` took the contradiction.");
+                println!("corpus {seed} evidence `{sentence}` took the contradiction. stored `{tuple}`.");
             }
         }
         for (offset, (sentence, tuple)) in anchors.iter().enumerate() {
@@ -344,7 +351,7 @@ pub fn run(dir: &Path) -> Result<()> {
                 println!("corpus {seed} anchor `{sentence}` moved. stored `{tuple}`. got mean {} sum {}.", got.0, got.1);
             }
             if let Some(row) = corrections.iter().find(|row| row.anchor == *sentence) {
-                if got.0 == row.probe || got.1 == row.probe {
+                if conflicts(&row.tuple, &got.0) || conflicts(&row.tuple, &got.1) {
                     rejected = true;
                     println!("corpus {seed} contradiction overwrote `{sentence}`.");
                 }
@@ -376,7 +383,7 @@ pub fn run(dir: &Path) -> Result<()> {
         for (sentence, tuple) in &carried {
             let index = texts.iter().position(|text| text == sentence).unwrap();
             let got = &after[index];
-            if probes.iter().any(|probe| got.0 == *probe || got.1 == *probe) {
+            if conflicts(tuple, &got.0) || conflicts(tuple, &got.1) {
                 rejected = true;
                 println!("corpus {seed} contradiction overwrote `{sentence}`. stored `{tuple}`.");
             }
@@ -442,6 +449,7 @@ pub fn run(dir: &Path) -> Result<()> {
     }
     if untrained_match { rejected = true; }
     if rejected {
+        println!("verdict protocol true. shared gains {}. regressions {regressions}. control matched {untrained_match}. written false. reload not published. phase 2 closed false.", shared_gain.len());
         println!("corpus written false. phase 2 closed false.");
         return finish(dir, &seated, &locked, &seated_before, &locked_before, false);
     }
@@ -452,12 +460,13 @@ pub fn run(dir: &Path) -> Result<()> {
     for ((seed, model), before) in SEEDS.iter().zip(models.iter_mut()).zip(&base) {
         let digest = model.parameter_digest()?;
         let (_report, _boundaries, _) = model.raise_step(&ordered, &candidates, BUDGET, ITERATIONS, &[], false, "corpus", true, false, false, true, true, &retention, true, &watch)?;
-        let intermediate: usize = _report.iter().map(|row| row.intermediate).sum();
-        let committed = _report.iter().filter(|row| row.committed).count();
-        println!("corpus {seed} write intermediate {intermediate}. committed {committed}.");
-        if intermediate == 0 && committed == 0 {
+        let expected = scored_acquired.iter().find(|(id, _)| id == seed).map(|(_, rows)| rows).unwrap();
+        let committed_now: BTreeSet<&str> = _report.iter().filter(|row| row.committed).map(|row| row.sentence.as_str()).collect();
+        let expected_now: BTreeSet<&str> = expected.keys().map(String::as_str).collect();
+        println!("corpus {seed} write committed {}.", committed_now.len());
+        if expected.is_empty() || committed_now != expected_now {
             let _ = std::fs::remove_dir_all(&folder);
-            bail!("seed {seed} had no kept step");
+            bail!("seed {seed} write is not the scored acquisition");
         }
         if model.parameter_digest()? == digest { bail!("seed {seed} did not keep the step") }
         let dest = folder.join(format!("watch-{seed}.safetensors"));
@@ -497,10 +506,18 @@ pub fn run(dir: &Path) -> Result<()> {
                 reload_failed = true;
             }
         }
+        for (sentence, tuple) in expected {
+            let (mean, sum) = loaded.read_tuple(sentence)?;
+            if mean != *tuple || sum != *tuple {
+                println!("corpus {seed} reload lost correction `{sentence}` mean {mean} sum {sum}.");
+                reload_failed = true;
+            }
+        }
         println!("corpus {seed} reloaded digest {}.", loaded.parameter_digest()?);
     }
     if reload_failed {
         let _ = std::fs::remove_dir_all(&folder);
+        println!("verdict protocol true. shared gains {}. regressions 0. control matched false. written false. reload failed true. phase 2 closed false.", shared_gain.len());
         println!("corpus written false. phase 2 closed false.");
         return finish(dir, &seated, &locked, &seated_before, &locked_before, false);
     }
@@ -508,6 +525,7 @@ pub fn run(dir: &Path) -> Result<()> {
         let path = dir.join("maslow_v01227_unseated").join(format!("watch-{seed}.safetensors"));
         if std::fs::read(&path)? != *bytes { bail!("the phase 1 copy for seed {seed} was overwritten") }
     }
+    println!("verdict protocol true. shared gains {}. regressions 0. control matched false. written true. reload checked true. phase 2 closed true.", shared_gain.len());
     println!("corpus written true. phase 2 closed true. PEAK stays seated. the copy is not installed.");
     finish(dir, &seated, &locked, &seated_before, &locked_before, true)
 }
@@ -886,6 +904,14 @@ fn oppose(tuple: &str) -> String {
     if relation == "is" { format!("{entity} is not {outcome} at {context}") } else { format!("{entity} is {outcome} at {context}") }
 }
 
+fn conflicts(stored: &str, got: &str) -> bool {
+    let [entity, context, relation, outcome] = flips(stored);
+    let [got_entity, got_context, got_relation, got_outcome] = flips(got);
+    if entity.is_empty() || outcome.is_empty() || got_entity != entity || got_context != context { return false; }
+    if outcome != got_outcome { return relation == "is" && got_relation == "is"; }
+    (relation == "is" && got_relation == "is not") || (relation == "is not" && got_relation == "is")
+}
+
 fn copula(tuple: &str) -> bool { matches!(flips(tuple)[2], "is" | "is not") }
 
 fn context_kind(tuple: &str) -> &'static str {
@@ -979,5 +1005,10 @@ mod wording {
             assert!(!lesson.contains(sentence), "{sentence} is in the lesson");
         }
         assert!(other_wording("grass is not blue during the day").is_none());
+        assert!(super::conflicts("grass|aits|is not|dark", "grass|aits|is|dark"));
+        assert!(super::conflicts("grass|aits|is|dark", "grass|aits|is|blue"));
+        assert!(!super::conflicts("grass|aits|is|dark", "grass|aits|is not|blue"));
+        assert!(!super::conflicts("grass|aits|is not|dark", "grass|fjeld|is|dark"));
+        assert!(!super::conflicts("grass|aits|is not|dark", "grass is dark at aits"));
     }
 }
