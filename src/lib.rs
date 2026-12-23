@@ -162,6 +162,7 @@ pub mod unseen;
 pub mod corpus;
 pub mod halt;
 pub mod locus;
+pub mod sole;
 pub mod none;
 pub mod second;
 pub mod place;
