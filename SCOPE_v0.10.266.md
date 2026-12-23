@@ -1,14 +1,16 @@
 # Maslow v0.10.266 — One context sentence, both seeds
 
-**Status:** locked. Not yet run. Nothing was written by this lock. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. That log is the record. Nothing was written. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
 
-`locus` joined the three context sentences. That projection did not move. It also counted a step as kept when only one seed moved.
+Each context sentence was its own step. A step was kept only when both seeds moved and both read the frozen target.
 
-Each context sentence is its own step. The place has to beat its entity and the empty slot. Only the context row moves. The three context sentences are not averaged together.
+Grass did not move. Both seeds were a solver limitation. The margins stayed `-0.9877` and `-0.9802`. That step was not kept, and it was not a stop.
 
-A step is kept only when both seeds move and both read the frozen target. If either seed does not move, or only one seed reads the target, both seeds are restored and the later corrections still run. A prior suite hit, an anchor, a carried row, or a retained row restores both seeds and stops the later corrections.
+Kris was one sentence. The place had to beat the entity and the empty slot. Seed 211 committed at length `0.9360`, margin `-0.9527` to `0.0234`. Seed 223 committed at length `0.2898`, margin `-0.4295` to `0.0824`. Both read `kris|eyre|is|gray`. The smaller scales on seed 211 were not exact. The only exact step copied the entity into the context of `numbat is gray at rinn` and `tapir is pale at fjeld`. Both poolings failed. Seed 223 did not break a prior hit. Both seeds were restored. Bole, dart, leek, grue, and sky were not applied.
 
-The suite is scored once, after the kept prefix. It does not choose the step. Gold is not an argument of the step. The corpus is not transfer credit. The untrained copy has to miss a shared gain. The write runs only when every closure requirement passes.
+After the restore, broken 0 and gained 0 on both seeds. Shared acquired 0. The corpus stayed 11 both-miss sentences and 0 shared acquisitions. The untrained copy kept 0. The comparison is established. A discarded correction is not a shared gain.
+
+The collision is in the Kris direction. Seed 211 had no smaller exact step. Shrinking the same direction is not the next measurement.
 
 ```text
 maslow.exe sole

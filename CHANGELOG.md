@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.266 — 2026-12-23
 
-`sole` v0.10.266 is locked and has not run. Each context sentence is its own step. The place has to beat the entity and the empty slot. A step is kept only when both seeds move and both read the frozen target. A one-sided step is restored and is not a stop. A prior hit stops the later corrections. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`sole` v0.10.266 ran on the training machine. That log is the record. Grass did not move and was not kept. Kris was one context sentence. Both seeds read `kris|eyre|is|gray`. Seed 211 broke `numbat` and `tapir`. Both seeds were restored. Later corrections were not applied. Broken 0. Gained 0. Shared acquired 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.265 — 2026-12-22
 
