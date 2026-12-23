@@ -5624,6 +5624,14 @@ impl LocalModel {
     /// One bounded step for every context correction. The place has to beat the entity and the empty slot.
     /// The other role rows do not move. The suite is not an argument.
     pub fn raise_joint(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], budget: f64, iterations: usize, evals: &[&str], restore: bool, tag: &str, retention: &[&str], watch: &[&str]) -> Result<(Vec<ProgressReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
+        self.raise_context(evidence, candidates, budget, iterations, evals, restore, tag, retention, watch, false)
+    }
+
+    pub fn raise_prefer(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], budget: f64, iterations: usize, evals: &[&str], restore: bool, tag: &str, retention: &[&str], watch: &[&str]) -> Result<(Vec<ProgressReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
+        self.raise_context(evidence, candidates, budget, iterations, evals, restore, tag, retention, watch, true)
+    }
+
+    fn raise_context(&mut self, evidence: &[(usize, SpanRow, String)], candidates: &[&str], budget: f64, iterations: usize, evals: &[&str], restore: bool, tag: &str, retention: &[&str], watch: &[&str], prefer_place: bool) -> Result<(Vec<ProgressReport>, Vec<(String, String)>, Vec<(MoveView, MoveView)>)> {
         let context: Vec<&(usize, SpanRow, String)> = evidence.iter().filter(|(role, _, _)| *role == 3).collect();
         if context.is_empty() {
             return Err(anyhow::anyhow!("a joint context step needs a context correction"));
@@ -5654,6 +5662,18 @@ impl LocalModel {
             }
         }
         println!("{tag} flip pool {}. decided {}. already held are not counted again. the suite is not in it.", watch.len(), watch_now.len());
+        let mut place_hold: Vec<(String, String, [(usize, usize); 3], String)> = Vec::new();
+        if prefer_place {
+            let mut seen_place = std::collections::BTreeSet::new();
+            for sentence in evals {
+                if evidence_sentences.contains(sentence) || !seen_place.insert(*sentence) { continue; }
+                let (mean, sum) = self.read_tuple(sentence)?;
+                if mean != sum || !tuple_decided(&mean) || !sentence_has_words(sentence, &mean) || !place_over_entity(&mean) { continue; }
+                let (row, relation) = tuple_row(sentence, &mean);
+                place_hold.push(((*sentence).to_string(), mean, form_spans(&row), relation));
+            }
+            println!("{tag} place over entity {}. the place stays above the entity. the other fields are not held. gold is not an argument.", place_hold.len());
+        }
         let names = context.iter().map(|(_, row, _)| row.sentence.as_str()).collect::<Vec<_>>().join(" ");
         println!("{tag} joint context {}. one step. the place beats the entity and the empty slot. {names}", context.len());
         let mut cumulative = 0.0f64;
@@ -5807,6 +5827,17 @@ impl LocalModel {
                     }
                 }
             }
+            for (sentence, _tuple, bound_spans, relation) in &place_hold {
+                for average in [false, true] {
+                    if let Some(margin) = self.model.row_margin(sentence, *bound_spans, relation, 3, average).map_err(|error| anyhow::anyhow!("{error}"))? {
+                        push_positive(&self.model, &mut spaces, margin)?;
+                    }
+                    let distinctions = self.model.distinction_gaps(sentence, *bound_spans, average).map_err(|error| anyhow::anyhow!("{error}"))?;
+                    for gap in distinctions {
+                        push_positive(&self.model, &mut spaces, gap)?;
+                    }
+                }
+            }
             for (sentence, _tuple, bound_spans, relation) in &held_fields {
                 for average in [false, true] {
                     if let Some(margin) = self.model.row_margin(sentence, *bound_spans, relation, 3, average).map_err(|error| anyhow::anyhow!("{error}"))? {
@@ -5859,6 +5890,15 @@ impl LocalModel {
                         let (mean, sum) = self.read_tuple(sentence)?;
                         if !field_matches(&mean, frozen_field, 3) || !field_matches(&sum, frozen_field, 3) {
                             moved = format!("`{sentence}` field 3 mean {mean} sum {sum}");
+                            break;
+                        }
+                    }
+                }
+                if moved.is_empty() {
+                    for (sentence, frozen_field, _, _) in &place_hold {
+                        let (mean, sum) = self.read_tuple(sentence)?;
+                        if !field_matches(&mean, frozen_field, 3) || !field_matches(&sum, frozen_field, 3) {
+                            moved = format!("`{sentence}` place mean {mean} sum {sum}");
                             break;
                         }
                     }
@@ -5921,6 +5961,15 @@ impl LocalModel {
                             if &bound_mean != tuple || &bound_sum != tuple {
                                 moved = format!("`{sentence}` mean {bound_mean} sum {bound_sum}");
                                 break;
+                            }
+                        }
+                        if moved.is_empty() {
+                            for (sentence, frozen_field, _, _) in &place_hold {
+                                let (mean, sum) = self.read_tuple(sentence)?;
+                                if !field_matches(&mean, frozen_field, 3) || !field_matches(&sum, frozen_field, 3) {
+                                    moved = format!("`{sentence}` place mean {mean} sum {sum}");
+                                    break;
+                                }
                             }
                         }
                         if !moved.is_empty() {
@@ -10262,6 +10311,13 @@ fn tuple_row(sentence: &str, tuple: &str) -> (SpanRow, String) {
     (SpanRow { sentence: sentence.to_string(), entity, context, outcome }, relation)
 }
 
+pub(crate) fn place_over_entity(tuple: &str) -> bool {
+    let mut parts = tuple.split('|');
+    let entity = parts.next().unwrap_or("");
+    let context = parts.next().unwrap_or("");
+    !entity.is_empty() && !context.is_empty() && context != entity
+}
+
 fn field_matches(read: &str, frozen: &str, role: usize) -> bool {
     let index = match role {
         1 => 0,
@@ -14124,6 +14180,15 @@ fn print_report(report: &TypedReport, step_cap: u32) {
     } else {
         println!("FAIL: the v0.9.1 protocol did not hold.");
     }
+}
+
+#[test]
+fn a_place_stays_above_its_entity() {
+    assert!(place_over_entity("numbat|rinn|is|gray"));
+    assert!(place_over_entity("tapir|fjeld|is|pale"));
+    assert!(!place_over_entity("numbat|numbat|is|gray"));
+    assert!(!place_over_entity("tapir|tapir|is|pale"));
+    assert!(!place_over_entity("agar||is|blue"));
 }
 
 #[cfg(test)]
