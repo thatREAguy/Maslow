@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.268 — 2026-12-23
 
-`scene` v0.10.268 ran as a separate simulator. Two heads track the actor and the setting. The test is text only. Choosing the scene scored place-first 95.0% and during 85.3%, and bare 27.2%. Four views raised bare to 46.0% and lowered during to 82.4%. Shuffled sensors scored place-first 2.8%. The seated reader was not trained. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`scene` v0.10.268 ran on the training machine. That log is the record. Two heads track the actor and the setting. The test is text only. Choosing the scene scored place-first 95.0% and during 85.3%, and bare 27.2%. Four views raised bare to 46.0% and lowered during to 82.4%. Shuffled sensors scored place-first 2.8%. The seated file was not written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.267 — 2026-12-23
 

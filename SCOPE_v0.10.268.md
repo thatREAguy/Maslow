@@ -1,6 +1,6 @@
 # Maslow v0.10.268 — Learn from a scene change
 
-**Status:** the simulator ran. The scores below are what `scene` prints. It did not open the seated file in the workspace. It does not train the 70,235-parameter reader. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. That log is the record. The scores below are what `scene` printed. The seated file was not written. Its sha256 stayed `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. This command does not train the 70,235-parameter reader. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
 
 `prefer` kept the old place above the entity and made seed 211's context step infeasible. This command does not continue that update. It is a separate two-head learner.
 
