@@ -1,6 +1,6 @@
 # Maslow v0.10.269 — Leave the place unsaid
 
-**Status:** the simulator ran. The scores below are what `omit` prints. It did not open the seated file in the workspace. It does not train the 70,235-parameter reader. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. That log is the record. The scores below are what `omit` printed. The seated file was not written. Its sha256 stayed `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. This command does not train the 70,235-parameter reader. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
 
 `scene` let a tie keep the earlier action. The two actions that leave the place unsaid never won. This command keeps that choice as the starved reader, and adds a schedule that removes the mention, restores it for the same actor, then follows the less certain role. Where the actor is and whether the sentence says it are different states. Four rewrites of one sentence are not scored.
 

@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.269 — 2026-12-23
 
-`omit` v0.10.269 ran as a separate simulator. The starved choice requested 0 bare sentences and scored bare 15.2%. The schedule requested 11 and scored bare 56.7%, with place-first 91.9%. A neighbor reader, not a role direction, scored exchanged names at place-first 99.7% and during 35.3%. The class reader scored that exchange at 0.0%. Four rewrites were not scored. The seated reader was not trained. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`omit` v0.10.269 ran on the training machine. That log is the record. The starved choice requested 0 bare sentences and scored bare 15.2%. The schedule requested 11 and scored bare 56.7%, with place-first 91.9%. A neighbor reader, not a role direction, scored exchanged names at place-first 99.7% and during 35.3%. The class reader scored that exchange at 0.0%. Four rewrites were not scored. The seated file was not written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.268 — 2026-12-23
 
