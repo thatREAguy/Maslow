@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.269 — 2026-12-23
+
+`omit` v0.10.269 ran as a separate simulator. The starved choice requested 0 bare sentences and scored bare 15.2%. The schedule requested 11 and scored bare 56.7%, with place-first 91.9%. A neighbor reader, not a role direction, scored exchanged names at place-first 99.7% and during 35.3%. The class reader scored that exchange at 0.0%. Four rewrites were not scored. The seated reader was not trained. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.268 — 2026-12-23
 
 `scene` v0.10.268 ran on the training machine. That log is the record. Two heads track the actor and the setting. The test is text only. Choosing the scene scored place-first 95.0% and during 85.3%, and bare 27.2%. Four views raised bare to 46.0% and lowered during to 82.4%. Shuffled sensors scored place-first 2.8%. The seated file was not written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
