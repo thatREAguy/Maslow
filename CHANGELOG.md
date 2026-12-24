@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.267 — 2026-12-23
 
-`prefer` v0.10.267 is locked and has not run. A place that both poolings already read stays above its entity. Only the context field is held. Gold is not an argument. Nothing was written by this lock. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`prefer` v0.10.267 ran on the training machine. That log is the record. Seed 211 held 61 places. Seed 223 held 66. Kris did not move on seed 211. Seed 223 read it, and both seeds were restored. Dart did the same. No prior hit moved. Broken 0. Gained 0. Shared acquired 0. Nothing was written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.266 — 2026-12-23
 
