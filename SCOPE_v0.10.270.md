@@ -1,6 +1,6 @@
 # Maslow v0.10.270 — A span, not an offset
 
-**Status:** the simulator ran. The scores below are what `span` prints. It did not open the seated file in the workspace. It does not train the 70,235-parameter reader. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
+**Status:** ran on the training machine. That log is the record. The scores below are what `span` printed. The seated file was not written. Its sha256 stayed `2a50d98467598bb97a5daac6c1b779fe971f669a70e758270f4f01401939ca30`. The build warned that `Ask::Both` is never constructed. The run does not use it. This command does not train the 70,235-parameter reader. PEAK stays seated. Phase 2 is not closed. Phase 3 has not started. This is not a 99.4% result. This is not autonomous learning.
 
 `omit` missed `during` because that word was not a trained neighbor. A wider fixed window can learn `during` and still break when `the` moves the actor. This command trains on `at` and `during`, at the front and at the end. One sentence is one sensor reading. `the` is not in the training sentences. Name vectors stay frozen.
 

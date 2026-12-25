@@ -11,7 +11,7 @@ The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 th
 
 ## v0.10.270 — 2026-12-24
 
-`span` v0.10.270 ran as a separate simulator. A window of four neighbors scored during-front 90.7% and during-with-the 78.7%. The loss was the place, empty on 17.2%. Attention on each side scored during-with-the 95.3% and bare 59.3%. `the` was not in training. The seated reader was not trained. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+`span` v0.10.270 ran on the training machine. That log is the record. A window of four neighbors scored during-front 90.7% and during-with-the 78.7%. The loss was the place, empty on 17.2%. Attention on each side scored during-with-the 95.3% and bare 59.3%. `the` was not in training. The seated file was not written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
 
 ## v0.10.269 — 2026-12-23
 
