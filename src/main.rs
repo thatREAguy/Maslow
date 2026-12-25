@@ -1302,6 +1302,7 @@ fn main() -> anyhow::Result<()> {
         Some("prefer") => maslow::prefer::run(std::path::Path::new(".")),
         Some("scene") => maslow::scene::run(std::path::Path::new(".")),
         Some("omit") => maslow::omit::run(std::path::Path::new(".")),
+        Some("span") => maslow::span::run(std::path::Path::new(".")),
         Some("place") => maslow::place::run(std::path::Path::new(".")),
         Some("place-read") => maslow::place::read(std::path::Path::new(".")),
         Some("place-reload") => maslow::place::reload(std::path::Path::new(".")),
