@@ -271,3 +271,199 @@ fn spawn(exe: &Path, root: &Path, command: &str) -> Result<String> {
     if !status.success() { bail!("{command} failed: {text}") }
     Ok(text)
 }
+
+// v0.10.271 opt-in made-up word share. Default off: `train_span_watch` is unchanged.
+// This runner is ignored so the default suite is unchanged. It writes only under target/step2b_runs.
+#[cfg(test)]
+mod step2b {
+    use super::{DEV, DEV_WORDS};
+    use crate::clip::banks;
+    use crate::compiler::{madeup_words, train_span_watch_words, SpanRow, MADEUP_SEED};
+    use crate::quad::lesson;
+    use anyhow::{bail, Result};
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    const RUNS: [(bool, u64, u32); 4] = [(true, 211, 2000), (true, 223, 1600), (false, 211, 2000), (false, 223, 1600)];
+    const POOL: usize = 64;
+
+    /// Every word in the eval banks and the dev rows, the lesson itself, and the frame words.
+    /// The same disjointness check as `read` (lines 122-124), done before any training runs.
+    fn banned_words(rows: &[SpanRow]) -> BTreeSet<String> {
+        let mut banned: BTreeSet<String> = BTreeSet::new();
+        for word in DEV_WORDS {
+            banned.insert(word.to_string());
+        }
+        for (sentence, _) in DEV {
+            for word in sentence.split_whitespace() {
+                banned.insert(word.to_string());
+            }
+        }
+        for (_, bank) in banks() {
+            for (sentence, _) in bank {
+                for word in sentence.split_whitespace() {
+                    banned.insert(word.to_string());
+                }
+            }
+        }
+        for row in rows {
+            for word in row.sentence.split_whitespace() {
+                banned.insert(word.to_string());
+            }
+        }
+        for word in ["is", "not", "the", "an", "a", "at", "in", "during", "looks", "appears", "stays", "seems", "covers", "makes", "of"] {
+            banned.insert(word.to_string());
+        }
+        banned
+    }
+
+    fn check_words(pool: &[String], banned: &BTreeSet<String>) -> Result<()> {
+        if pool.len() != POOL {
+            bail!("the made-up pool is {} words, not {POOL}", pool.len());
+        }
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for word in pool {
+            if !seen.insert(word.as_str()) {
+                bail!("a made-up word repeated: `{word}`");
+            }
+            if banned.contains(word) {
+                bail!("a made-up word matched an eval or dev word: `{word}`");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore]
+    fn train_step2b_runs() -> Result<()> {
+        let (diverse, anchors) = lesson(130)?;
+        let mut all_rows = diverse.clone();
+        all_rows.extend(anchors.iter().cloned());
+        if all_rows.len() != 3775 {
+            bail!("the step2b lesson was {} rows, not 3775", all_rows.len());
+        }
+        let pool = madeup_words(POOL, MADEUP_SEED);
+        let banned = banned_words(&all_rows);
+        check_words(&pool, &banned)?;
+        println!("STEP2B_WORDS seed={MADEUP_SEED} count={} words={:?}", pool.len(), pool);
+        println!("STEP2B_CHECK eval_bank_matches=0 dev_word_matches=0 lesson_word_matches=0");
+        let root = Path::new("target/step2b_runs");
+        for (made, seed, steps) in RUNS {
+            let arm = if made { "on" } else { "off" };
+            let dir = root.join(arm);
+            std::fs::create_dir_all(&dir)?;
+            let dest = dir.join(format!("watch-{seed}-{steps}.safetensors"));
+            if dest.exists() {
+                bail!("refusing to overwrite {}", dest.display());
+            }
+            let words: Vec<String> = if made { pool.clone() } else { Vec::new() };
+            let started = std::time::Instant::now();
+            let note = train_span_watch_words(&dir, &diverse, &anchors, steps, seed, false, steps, &words, 7)?;
+            println!(
+                "STEP2B_RUN arm={arm} made={made} seed={seed} steps={steps} parameters={} rows={} sec={:.1} file={}",
+                note.parameters, note.rows, started.elapsed().as_secs_f32(), dest.display()
+            );
+        }
+        println!("STEP2B_DONE four runs written under target/step2b_runs");
+        Ok(())
+    }
+}
+
+// Step 2d. Made-up word share sweep, share 2 and 4 of the 14 diverse rows per batch.
+// Share 0 or an empty pool is the OFF path, and share 7 is the step 2b run. Nothing else moved:
+// the loss, the optimizer, the cosine schedule, the shuffle RNG and the save cadence are the
+// same as step 2b. This runner is ignored so the default suite is unchanged. It writes only
+// under target/step2d_runs and refuses to overwrite an existing file.
+#[cfg(test)]
+mod step2d {
+    use super::{DEV, DEV_WORDS};
+    use crate::clip::banks;
+    use crate::compiler::{madeup_words, train_span_watch_words, SpanRow, MADEUP_SEED};
+    use crate::quad::lesson;
+    use anyhow::{bail, Result};
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    const RUNS: [(usize, u64, u32); 4] = [(2, 211, 2000), (2, 223, 1600), (4, 211, 2000), (4, 223, 1600)];
+    const POOL: usize = 64;
+
+    /// The same banned set as the step 2b runner: the dev words and rows, the eval banks, the
+    /// lesson itself, and the frame words.
+    fn banned_words(rows: &[SpanRow]) -> BTreeSet<String> {
+        let mut banned: BTreeSet<String> = BTreeSet::new();
+        for word in DEV_WORDS {
+            banned.insert(word.to_string());
+        }
+        for (sentence, _) in DEV {
+            for word in sentence.split_whitespace() {
+                banned.insert(word.to_string());
+            }
+        }
+        for (_, bank) in banks() {
+            for (sentence, _) in bank {
+                for word in sentence.split_whitespace() {
+                    banned.insert(word.to_string());
+                }
+            }
+        }
+        for row in rows {
+            for word in row.sentence.split_whitespace() {
+                banned.insert(word.to_string());
+            }
+        }
+        for word in ["is", "not", "the", "an", "a", "at", "in", "during", "looks", "appears", "stays", "seems", "covers", "makes", "of"] {
+            banned.insert(word.to_string());
+        }
+        banned
+    }
+
+    fn check_words(pool: &[String], banned: &BTreeSet<String>) -> Result<()> {
+        if pool.len() != POOL {
+            bail!("the made-up pool is {} words, not {POOL}", pool.len());
+        }
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for word in pool {
+            if !seen.insert(word.as_str()) {
+                bail!("a made-up word repeated: `{word}`");
+            }
+            if banned.contains(word) {
+                bail!("a made-up word matched an eval or dev word: `{word}`");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore]
+    fn train_step2d_runs() -> Result<()> {
+        let (diverse, anchors) = lesson(130)?;
+        let mut all_rows = diverse.clone();
+        all_rows.extend(anchors.iter().cloned());
+        if all_rows.len() != 3775 {
+            bail!("the step2d lesson was {} rows, not 3775", all_rows.len());
+        }
+        let pool = madeup_words(POOL, MADEUP_SEED);
+        let banned = banned_words(&all_rows);
+        check_words(&pool, &banned)?;
+        println!("STEP2D_POOL seed={MADEUP_SEED} count={}", pool.len());
+        println!("STEP2D_CHECK eval_bank_matches=0 dev_word_matches=0 lesson_word_matches=0");
+        let root = Path::new("target/step2d_runs");
+        for (share, seed, steps) in RUNS {
+            let dir = root.join(format!("share{share}"));
+            std::fs::create_dir_all(&dir)?;
+            let dest = dir.join(format!("watch-{seed}-{steps}.safetensors"));
+            if dest.exists() {
+                bail!("refusing to overwrite {}", dest.display());
+            }
+            let started = std::time::Instant::now();
+            let note = train_span_watch_words(&dir, &diverse, &anchors, steps, seed, false, steps, &pool, share)?;
+            println!(
+                "STEP2D_RUN share={share} seed={seed} steps={steps} parameters={} rows={} sec={:.1} file={}",
+                note.parameters, note.rows, started.elapsed().as_secs_f32(), dest.display()
+            );
+        }
+        println!("STEP2D_DONE four runs written under target/step2d_runs");
+        Ok(())
+    }
+}
+

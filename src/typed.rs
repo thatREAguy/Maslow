@@ -5818,8 +5818,10 @@ impl LocalModel {
             let mut spaces = Vec::new();
             for (sentence, _tuple, bound_spans, relation) in &boundaries {
                 for average in [false, true] {
-                    if let Some(margin) = self.model.row_margin(sentence, *bound_spans, relation, 3, average).map_err(|error| anyhow::anyhow!("{error}"))? {
-                        push_positive(&self.model, &mut spaces, margin)?;
+                    for hold_role in [0usize, 1, 3, 4] {
+                        if let Some(margin) = self.model.row_margin(sentence, *bound_spans, relation, hold_role, average).map_err(|error| anyhow::anyhow!("{error}"))? {
+                            push_positive(&self.model, &mut spaces, margin)?;
+                        }
                     }
                     let distinctions = self.model.distinction_gaps(sentence, *bound_spans, average).map_err(|error| anyhow::anyhow!("{error}"))?;
                     for gap in distinctions {
@@ -7817,8 +7819,90 @@ pub fn train_span_quad(dest: &Path, diverse: &[SpanRow], anchors: &[SpanRow], st
     Ok(GramNote { parameters, rows: diverse.len() + anchors.len(), steps, epochs: 0, batch: 16 })
 }
 
+/// Fixed seed for the opt-in made-up lesson words. The same pool every run.
+pub const MADEUP_SEED: u64 = 0x5354_4550_3242;
+
+/// Deterministic made-up words: lowercase letters only, 4 to 6 bytes each.
+pub fn madeup_words(count: usize, seed: u64) -> Vec<String> {
+    const ONSET: [&str; 14] = ["b", "d", "f", "g", "k", "l", "m", "n", "p", "r", "s", "t", "v", "z"];
+    const VOWEL: [&str; 5] = ["a", "e", "i", "o", "u"];
+    const CODA: [&str; 8] = ["b", "d", "g", "k", "m", "n", "r", "s"];
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut words: Vec<String> = Vec::with_capacity(count);
+    let mut guard = 0usize;
+    while words.len() < count && guard < count * 64 {
+        guard += 1;
+        let mut word = String::new();
+        for _ in 0..2 {
+            word.push_str(ONSET[rng.gen_range(0..ONSET.len())]);
+            word.push_str(VOWEL[rng.gen_range(0..VOWEL.len())]);
+            if rng.gen_bool(0.5) {
+                word.push_str(CODA[rng.gen_range(0..CODA.len())]);
+            }
+        }
+        if word.len() < 4 || word.len() > 6 {
+            continue;
+        }
+        if words.iter().any(|item| item == &word) {
+            continue;
+        }
+        words.push(word);
+    }
+    words
+}
+
+/// One row with the entity and place words replaced by made-up words.
+/// The row's own entity and context labels are updated to match. A row that cannot be
+/// replaced cleanly is returned unchanged.
+fn madeup_row(row: &SpanRow, madeup: &[String], salt: usize) -> SpanRow {
+    if madeup.len() < 3 || row.entity.is_empty() || (!row.context.is_empty() && row.entity == row.context) {
+        return row.clone();
+    }
+    let entity_word = madeup[salt % madeup.len()].clone();
+    let place_word = madeup[(salt + 1 + madeup.len() / 2) % madeup.len()].clone();
+    let (es, ee) = marked(&row.sentence, &row.entity);
+    if ee <= es {
+        return row.clone();
+    }
+    let mut sentence = String::new();
+    sentence.push_str(&row.sentence[..es]);
+    sentence.push_str(&entity_word);
+    sentence.push_str(&row.sentence[ee..]);
+    let mut out = SpanRow { sentence, entity: entity_word, context: row.context.clone(), outcome: row.outcome.clone() };
+    if !row.context.is_empty() {
+        let (ps, pe) = marked(&out.sentence, &row.context);
+        if pe <= ps {
+            return row.clone();
+        }
+        let mut replaced = String::new();
+        replaced.push_str(&out.sentence[..ps]);
+        replaced.push_str(&place_word);
+        replaced.push_str(&out.sentence[pe..]);
+        out.sentence = replaced;
+        out.context = place_word;
+    }
+    if out.sentence.len() >= OPEN_WINDOW {
+        return row.clone();
+    }
+    let spans = form_spans(&out);
+    if spans[0].1 <= spans[0].0 || (!out.context.is_empty() && spans[1].1 <= spans[1].0) {
+        return row.clone();
+    }
+    out
+}
+
 /// The quad step loop. Writes a file every `every` steps, and at the last step. The pair stays off when `pair34` is false.
+/// The made-up word option is off: an empty `madeup` pool is the unchanged path.
 pub fn train_span_watch(dir: &Path, diverse: &[SpanRow], anchors: &[SpanRow], steps: u32, seed: u64, pair34: bool, every: u32) -> Result<GramNote> {
+    train_span_watch_words(dir, diverse, anchors, steps, seed, pair34, every, &[], 7)
+}
+
+/// The watch loop with an opt-in made-up word share. When `madeup` is not empty, the first
+/// `share` of the every-other diverse rows in each batch (even positions 0, 2, 4, ... of the 14)
+/// has its entity and place words replaced and its own labels updated. `share` 7 is the step 2b
+/// behaviour, 7 of the 14 rows. `share` 0, or an empty `madeup` pool, rewrites no row and is
+/// identical to the OFF path. The anchors and the loss terms are not changed.
+pub fn train_span_watch_words(dir: &Path, diverse: &[SpanRow], anchors: &[SpanRow], steps: u32, seed: u64, pair34: bool, every: u32, madeup: &[String], share: usize) -> Result<GramNote> {
     if diverse.len() < 32 || anchors.len() < 2 || steps == 0 || every == 0 {
         anyhow::bail!("the watch lesson needs anchors in the batch");
     }
@@ -7853,17 +7937,22 @@ pub fn train_span_watch(dir: &Path, diverse: &[SpanRow], anchors: &[SpanRow], st
         }
         let rate = LEARNING_RATE * 0.5 * (1.0 + (std::f64::consts::PI * step as f64 / (budget - 1).max(1) as f64).cos());
         opt.set_learning_rate(rate);
-        let mut owned: Vec<&SpanRow> = Vec::with_capacity(16);
+        let mut owned: Vec<SpanRow> = Vec::with_capacity(16);
         for _ in 0..2 {
-            owned.push(&anchors[anchor_cursor % anchors.len()]);
+            owned.push(anchors[anchor_cursor % anchors.len()].clone());
             anchor_cursor += 1;
         }
-        for _ in 0..14 {
-            owned.push(&diverse[order[cursor % order.len()]]);
+        for index in 0..14 {
+            let row = &diverse[order[cursor % order.len()]];
             cursor += 1;
+            if !madeup.is_empty() && index % 2 == 0 && index / 2 < share {
+                owned.push(madeup_row(row, madeup, step * 13 + index * 7 + row.sentence.len()));
+            } else {
+                owned.push(row.clone());
+            }
         }
         let sentences: Vec<&str> = owned.iter().map(|row| row.sentence.as_str()).collect();
-        let spans: Vec<[(usize, usize); 3]> = owned.iter().map(|row| form_spans(row)).collect();
+        let spans: Vec<[(usize, usize); 3]> = owned.iter().map(form_spans).collect();
         let cues: Vec<Vec<(usize, usize)>> = sentences.iter().map(|sentence| vec![form_cue(sentence)]).collect();
         let loss = if pair34 {
             model.loss_half(&sentences, &spans, &cues)
@@ -7884,7 +7973,10 @@ pub fn train_span_watch(dir: &Path, diverse: &[SpanRow], anchors: &[SpanRow], st
 fn seed_fresh(model: &TypedTransformer, seed: u64) -> Result<()> {
     let mut rng = StdRng::seed_from_u64(seed);
     let data = model.varmap.data().lock().expect("varmap");
-    for (name, var) in data.iter() {
+    let mut names: Vec<String> = data.keys().cloned().collect();
+    names.sort();
+    for name in &names {
+        let var = &data[name];
         let dims = var.dims().to_vec();
         let count = var.elem_count();
         let mut values = vec![0.0f32; count];
@@ -8418,43 +8510,7 @@ impl TypedTransformer {
 
     /// The same margin as `one_margin`, with the backbone held fixed. The gradient is the role row only.
     fn row_margin(&self, sentence: &str, spans: [(usize, usize); 3], relation: &str, role: usize, average: bool) -> candle_core::Result<Option<Tensor>> {
-        let (hidden, lengths, none_at) = self.backbone_none(&[sentence])?;
-        let hidden = hidden.detach();
-        let len = lengths[0];
-        let slot = none_at[0];
-        let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
-        let weights = role_weights(&hidden, role_q, &[slot + 1], false)?;
-        let table = weights.detach().squeeze(0)?.to_vec2::<f32>()?;
-        let rows = weights.squeeze(0)?;
-        let target = match role {
-            0 => if relation == "is not" { marked(sentence, "not") } else { marked(sentence, "is") },
-            1 => spans[0],
-            3 => spans[1],
-            4 => spans[2],
-            _ => return Ok(None),
-        };
-        let placed_context = role == 3 && target.1 > target.0;
-        let frozen = if role == 3 && target.1 <= target.0 { (slot, slot + 1) } else { target };
-        let width = table.get(role).map(Vec::len).unwrap_or(0);
-        if frozen.1 <= frozen.0 || frozen.0 >= width || frozen.1 > width {
-            return Ok(None);
-        }
-        let row = rows.narrow(0, role, 1)?.squeeze(0)?;
-        let values = table.get(role).map(Vec::as_slice).unwrap_or(&[]);
-        let chosen = span_mass(&row, frozen, average)?;
-        let runner = other_span(sentence, values, len, frozen, average);
-        let other = if runner.1 > runner.0 {
-            span_mass(&row, runner, average)?
-        } else {
-            Tensor::zeros((), row.dtype(), row.device())?
-        };
-        let competitor = if placed_context && slot + 1 <= row.dim(0)? {
-            let slot_mass = span_mass(&row, (slot, slot + 1), false)?;
-            other.maximum(&slot_mass)?
-        } else {
-            other
-        };
-        Ok(Some((chosen - competitor)?))
+        self.one_margin(sentence, spans, relation, role, average)
     }
 
     /// One gap per rival span, each from its own forward. The backbone is detached.
@@ -8522,7 +8578,6 @@ impl TypedTransformer {
 
     fn one_target_gap(&self, sentence: &str, spans: [(usize, usize); 3], role: usize, average: bool, rival: (usize, usize), rival_raw: bool) -> candle_core::Result<Option<Tensor>> {
         let (hidden, _lengths, none_at) = self.backbone_none(&[sentence])?;
-        let hidden = hidden.detach();
         let slot = none_at[0];
         let role_q = self.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role queries are not loaded".into()))?;
         let weights = role_weights(&hidden, role_q, &[slot + 1], false)?;
@@ -10204,59 +10259,74 @@ fn feasible_required(origin: &std::collections::BTreeMap<String, Vec<f32>>, spac
         dot < spaces[index].bound - slack
     };
     if count == 0 { return (origin.clone(), 0, true); }
-    let grads: Vec<&std::collections::BTreeMap<String, Vec<f32>>> = spaces.iter().map(|row| &row.grad).collect();
-    let mut active: Vec<usize> = Vec::new();
-    let mut lambda = vec![0.0f64; count];
-    let mut blocked = std::collections::BTreeSet::new();
-    let mut current = origin.clone();
-    for _ in 0..(count * 6 + 4) {
-        let solved = {
-            let n = active.len();
-            let mut grid = vec![vec![0.0; n]; n];
-            let mut rhs = vec![0.0; n];
-            for (row, left) in active.iter().enumerate() {
-                rhs[row] = spaces[*left].bound - dot_maps(origin, grads[*left]);
-                for (col, right) in active.iter().enumerate() {
-                    grid[row][col] = dot_maps(grads[*left], grads[*right]);
+    let mut layout: Vec<(String, usize, usize)> = Vec::new();
+    let mut total = 0usize;
+    let mut register = |map: &std::collections::BTreeMap<String, Vec<f32>>| {
+        for (name, values) in map {
+            if layout.iter().any(|(seen, _, _)| seen == name) { continue; }
+            layout.push((name.clone(), total, values.len()));
+            total += values.len();
+        }
+    };
+    register(origin);
+    for space in spaces { register(&space.grad); }
+    let flatten = |map: &std::collections::BTreeMap<String, Vec<f32>>| -> Vec<f64> {
+        let mut flat = vec![0.0f64; total];
+        for (name, offset, len) in &layout {
+            if let Some(values) = map.get(name) {
+                for (i, value) in values.iter().take(*len).enumerate() {
+                    flat[*offset + i] = f64::from(*value);
                 }
             }
-            solve_linear(grid, rhs)
-        };
-        let Some(solved) = solved else {
-            let Some(dropped) = active.pop() else { break };
-            lambda[dropped] = 0.0;
-            blocked.insert(dropped);
-            continue;
-        };
-        for value in &mut lambda { *value = 0.0; }
-        for (slot, index) in active.iter().enumerate() { lambda[*index] = solved[slot]; }
-        current = combine_refs(origin, &grads, &lambda);
-        if let Some(index) = active.iter().copied().min_by(|left, right| lambda[*left].partial_cmp(&lambda[*right]).unwrap_or(std::cmp::Ordering::Equal)) {
-            if lambda[index] < -1e-8 {
-                active.retain(|slot| *slot != index);
-                lambda[index] = 0.0;
-                continue;
-            }
         }
-        let mut worst = None;
-        let mut worst_dot = 0.0f64;
-        for index in 0..count {
-            if active.contains(&index) || blocked.contains(&index) { continue }
-            let dot = dot_maps(&current, grads[index]);
-            if short(dot, index) && (worst.is_none() || dot - spaces[index].bound < worst_dot) {
-                worst = Some(index);
-                worst_dot = dot - spaces[index].bound;
+        flat
+    };
+    let mut x = flatten(origin);
+    let mut planes: Vec<(Vec<f64>, f64)> = Vec::with_capacity(count);
+    for (index, space) in spaces.iter().enumerate() {
+        let scale = scales[index];
+        if scale < 1e-15 {
+            if space.bound > 1e-9 {
+                return (origin.clone(), 0, false);
             }
-        }
-        if let Some(index) = worst {
-            active.push(index);
             continue;
         }
-        let held = (0..count).filter(|index| !short(dot_maps(&current, grads[*index]), *index)).count();
-        return (current, held, held == count);
+        let mut unit = flatten(&space.grad);
+        for value in &mut unit { *value /= scale; }
+        planes.push((unit, space.bound / scale));
     }
-    let held = (0..count).filter(|index| !short(dot_maps(&current, grads[*index]), *index)).count();
-    (current, held, false)
+    let mut dual = vec![0.0f64; planes.len()];
+    let max_sweeps = 600usize;
+    for _ in 0..max_sweeps {
+        let mut max_change = 0.0f64;
+        for (i, (unit, bound)) in planes.iter().enumerate() {
+            let prev = dual[i];
+            if prev != 0.0 {
+                for (slot, u) in x.iter_mut().zip(unit.iter()) { *slot -= prev * *u; }
+            }
+            let dot: f64 = x.iter().zip(unit.iter()).map(|(a, b)| a * b).sum();
+            let next = (bound - dot).max(0.0);
+            if next != 0.0 {
+                for (slot, u) in x.iter_mut().zip(unit.iter()) { *slot += next * *u; }
+            }
+            max_change = max_change.max((next - prev).abs());
+            dual[i] = next;
+        }
+        let worst = planes.iter().map(|(unit, bound)| {
+            let dot: f64 = x.iter().zip(unit.iter()).map(|(a, b)| a * b).sum();
+            bound - dot
+        }).fold(0.0f64, f64::max);
+        if worst <= 1e-6 * origin_scale.max(1.0) && max_change <= 1e-7 * origin_scale.max(1.0) {
+            break;
+        }
+    }
+    let mut current = std::collections::BTreeMap::new();
+    for (name, offset, len) in &layout {
+        let values: Vec<f32> = x[*offset..*offset + *len].iter().map(|v| *v as f32).collect();
+        current.insert(name.clone(), values);
+    }
+    let held = (0..count).filter(|index| !short(dot_maps(&current, &spaces[*index].grad), *index)).count();
+    (current, held, held == count)
 }
 
 fn apply_displacement(model: &TypedTransformer, displacement: &std::collections::BTreeMap<String, Vec<f32>>) -> Result<()> {
@@ -10338,7 +10408,7 @@ fn push_positive(model: &TypedTransformer, spaces: &mut Vec<Required>, gap: Tens
     let grads = gap.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
     let mut map = named_grads(model, &grads)?;
     drop(grads);
-    if mask_role_row(&mut map, 3)? {
+    if mask_context_kv(&mut map)? {
         spaces.push(Required { grad: map, bound: 0.0 });
     }
     Ok(())
@@ -10349,10 +10419,40 @@ fn role_gap_map(model: &TypedTransformer, gap: Tensor) -> Result<Option<(std::co
     let grads = gap.backward().map_err(|error| anyhow::anyhow!("{error}"))?;
     let mut map = named_grads(model, &grads)?;
     drop(grads);
-    if !mask_role_row(&mut map, 3)? {
+    if !mask_context_kv(&mut map)? {
         return Ok(None);
     }
     Ok(Some((map, scalar)))
+}
+
+/// Keeps row 3 of `role_q` plus the second block's attention key/value (`b2k`, `b2v`)
+/// following the locked `keys` v0.10.153 recipe. Zero new parameters are added.
+fn mask_context_kv(slope: &mut std::collections::BTreeMap<String, Vec<f32>>) -> Result<bool> {
+    let mut kept_map = std::collections::BTreeMap::new();
+    let mut live = false;
+    if let Some(row) = slope.get("role_q") {
+        if row.is_empty() || row.len() % 5 != 0 {
+            return Err(anyhow::anyhow!("role_q is not five rows"));
+        }
+        let width = row.len() / 5;
+        let start = 3 * width;
+        if row[start..start + width].iter().any(|value| *value != 0.0) {
+            live = true;
+            let mut kept = vec![0.0f32; row.len()];
+            kept[start..start + width].copy_from_slice(&row[start..start + width]);
+            kept_map.insert("role_q".to_string(), kept);
+        }
+    }
+    for name in ["b2k.weight", "b2k.bias", "b2v.weight", "b2v.bias"] {
+        if let Some(values) = slope.get(name) {
+            if values.iter().any(|value| *value != 0.0) {
+                live = true;
+                kept_map.insert(name.to_string(), values.clone());
+            }
+        }
+    }
+    *slope = kept_map;
+    Ok(live)
 }
 
 fn mask_role_row(slope: &mut std::collections::BTreeMap<String, Vec<f32>>, role: usize) -> Result<bool> {
@@ -14367,4 +14467,794 @@ fn the_none_slot_sits_after_the_sentence() {
     assert!(sign.to_scalar::<f32>().expect("scalar").is_finite());
     let half = model.loss_half(&[sentence], &spans, &cues).expect("half");
     assert!(half.to_scalar::<f32>().expect("scalar").is_finite());
+}
+
+#[cfg(test)]
+mod sense_diag {
+    use super::*;
+    use crate::clip::banks;
+    use crate::quad::lesson;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    const COLORS: [&str; 9] = ["blue", "green", "white", "yellow", "dark", "gray", "black", "pale", "orange"];
+    const SENSE_DIM: usize = 12; // 9 color slots + 3 place slots (placed_frac, unplaced_frac, distinct_places/8)
+
+    struct SenseTable {
+        by_entity: BTreeMap<String, [f32; SENSE_DIM]>,
+        default_vec: [f32; SENSE_DIM],
+    }
+
+    fn build_sense_table(diverse: &[SpanRow], anchors: &[SpanRow], eval_set: &BTreeSet<&str>, extra: &[(String, String, String)]) -> SenseTable {
+        #[derive(Default)]
+        struct Acc { colors: [f32; 9], placed: f32, unplaced: f32, places: BTreeSet<String>, total: f32 }
+        let mut stats: BTreeMap<String, Acc> = BTreeMap::new();
+        for row in diverse.iter().chain(anchors.iter()) {
+            if eval_set.contains(row.sentence.as_str()) { continue; }
+            let e = stats.entry(row.entity.clone()).or_default();
+            e.total += 1.0;
+            if let Some(ci) = COLORS.iter().position(|c| *c == row.outcome.as_str()) { e.colors[ci] += 1.0; }
+            if row.context.is_empty() { e.unplaced += 1.0; } else { e.placed += 1.0; e.places.insert(row.context.clone()); }
+        }
+        for (ent, ctx, out) in extra {
+            let e = stats.entry(ent.clone()).or_default();
+            e.total += 1.0;
+            if let Some(ci) = COLORS.iter().position(|c| *c == out.as_str()) { e.colors[ci] += 1.0; }
+            if ctx.is_empty() { e.unplaced += 1.0; } else { e.placed += 1.0; e.places.insert(ctx.clone()); }
+        }
+        let mut by_entity = BTreeMap::new();
+        for (ent, acc) in stats {
+            let d = acc.total.max(1.0);
+            let mut v = [0.0f32; SENSE_DIM];
+            for i in 0..9 { v[i] = acc.colors[i] / d; }
+            v[9] = acc.placed / d;
+            v[10] = acc.unplaced / d;
+            v[11] = (acc.places.len() as f32 / 8.0).min(1.0);
+            by_entity.insert(ent, v);
+        }
+        SenseTable { by_entity, default_vec: [0.0f32; SENSE_DIM] }
+    }
+
+    fn shuffle_sense_table(table: &SenseTable, seed: u64) -> SenseTable {
+        let keys: Vec<String> = table.by_entity.keys().cloned().collect();
+        let mut vals: Vec<[f32; SENSE_DIM]> = table.by_entity.values().copied().collect();
+        let mut rng = StdRng::seed_from_u64(seed);
+        vals.shuffle(&mut rng);
+        SenseTable { by_entity: keys.into_iter().zip(vals).collect(), default_vec: table.default_vec }
+    }
+
+    fn role_q_with_sense(
+        model: &TypedTransformer,
+        sentence: &str,
+        table: &SenseTable,
+        w_sense: &Tensor,
+    ) -> candle_core::Result<(Tensor, Tensor, usize, usize)> {
+        let (hidden, lengths, none_at) = model.backbone_none(&[sentence])?;
+        let len = lengths[0];
+        let slot = none_at[0];
+        let base_q = model.role_q.as_ref().ok_or_else(|| candle_core::Error::Msg("role_q missing".into()))?;
+        let bw = role_weights(&hidden, base_q, &[slot + 1], false)?.detach().squeeze(0)?.to_vec2::<f32>()?;
+        let pred_entity = top_word_scored(sentence, bw.get(1).map(Vec::as_slice).unwrap_or(&[]), len, true).0;
+        let s_arr = table.by_entity.get(&pred_entity).copied().unwrap_or(table.default_vec);
+        let sense_t = Tensor::from_vec(s_arr.to_vec(), (1, SENSE_DIM), hidden.device())?;
+        let delta_ctx = sense_t.matmul(w_sense)?;
+        let r02 = base_q.narrow(0, 0, 3)?;
+        let r3 = (base_q.narrow(0, 3, 1)? + delta_ctx)?;
+        let r4 = base_q.narrow(0, 4, 1)?;
+        let mod_q = Tensor::cat(&[&r02, &r3, &r4], 0)?;
+        Ok((hidden, mod_q, len, slot))
+    }
+
+    fn read_tuple_sense(model: &TypedTransformer, sentence: &str, table: &SenseTable, w_sense: &Tensor) -> candle_core::Result<(String, String)> {
+        let (hidden, mod_q, len, slot) = role_q_with_sense(model, sentence, table, w_sense)?;
+        let weights = role_weights(&hidden, &mod_q, &[slot + 1], false)?.squeeze(0)?.to_vec2::<f32>()?;
+        let ctx_row = weights.get(3).cloned().unwrap_or_default();
+        let slot_score = ctx_row.get(slot).copied().unwrap_or(0.0);
+        let pack = |average: bool| {
+            let entity = top_word_scored(sentence, weights.get(1).map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let (word, score) = top_word_scored(sentence, &ctx_row, len, average);
+            let context = if !word.is_empty() && score > slot_score { word } else { String::new() };
+            let outcome = top_word_scored(sentence, weights.get(4).map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let op = top_word_scored(sentence, weights.first().map(Vec::as_slice).unwrap_or(&[]), len, average).0;
+            let relation = if op == "not" { "is not".to_string() } else if op == "is" { "is".to_string() } else { String::new() };
+            format!("{entity}|{context}|{relation}|{outcome}")
+        };
+        Ok((pack(true), pack(false)))
+    }
+
+    fn ctx_margin_sense(
+        model: &TypedTransformer,
+        sentence: &str,
+        spans: [(usize, usize); 3],
+        table: &SenseTable,
+        w_sense: &Tensor,
+    ) -> candle_core::Result<(f32, f32)> {
+        let (hidden, mod_q, len, slot) = role_q_with_sense(model, sentence, table, w_sense)?;
+        let weights = role_weights(&hidden, &mod_q, &[slot + 1], false)?.squeeze(0)?;
+        let tbl = weights.detach().to_vec2::<f32>()?;
+        let row = weights.narrow(0, 3, 1)?.squeeze(0)?;
+        let values = tbl.get(3).map(Vec::as_slice).unwrap_or(&[]);
+        let target = spans[1];
+        let placed = target.1 > target.0;
+        let frozen = if placed { target } else { (slot, slot + 1) };
+        let mut out = [f32::NEG_INFINITY; 2];
+        for (idx, average) in [false, true].into_iter().enumerate() {
+            let chosen = span_mass(&row, frozen, average)?.to_scalar::<f32>()?;
+            let runner = other_span(sentence, values, len, frozen, average);
+            let other = if runner.1 > runner.0 { span_mass(&row, runner, average)?.to_scalar::<f32>()? } else { 0.0 };
+            let comp = if placed {
+                other.max(span_mass(&row, (slot, slot + 1), false)?.to_scalar::<f32>()?)
+            } else {
+                other
+            };
+            out[idx] = chosen - comp;
+        }
+        Ok((out[0], out[1]))
+    }
+
+    fn fit_sense_adapter(
+        model: &TypedTransformer,
+        table: &SenseTable,
+        rows: &[SpanRow],
+        steps: usize,
+        lr: f64,
+    ) -> Tensor {
+        let vmap = candle_nn::VarMap::new();
+        let vb = VarBuilder::from_varmap(&vmap, DType::F32, &Device::Cpu);
+        let w_var = vb.get_with_hints((SENSE_DIM, 64), "w_sense", Init::Const(0.0)).expect("w_sense");
+        if rows.is_empty() || steps == 0 {
+            return w_var.detach();
+        }
+        let mut opt = candle_nn::AdamW::new_lr(vmap.all_vars(), lr).expect("opt");
+        let base_q = model.role_q.as_ref().expect("role_q").detach();
+        let mut cached = Vec::with_capacity(rows.len());
+        for row in rows {
+            let (hidden, lengths, none_at) = model.backbone_none(&[row.sentence.as_str()]).expect("bb");
+            let len = lengths[0];
+            let slot = none_at[0];
+            let bw = role_weights(&hidden, &base_q, &[slot + 1], false).expect("rw").detach().squeeze(0).expect("sq").to_vec2::<f32>().expect("v2");
+            let pred_e = top_word_scored(&row.sentence, bw.get(1).map(Vec::as_slice).unwrap_or(&[]), len, true).0;
+            let s_arr = table.by_entity.get(&pred_e).copied().unwrap_or(table.default_vec);
+            cached.push((hidden.detach(), slot, form_spans(row), s_arr));
+        }
+        let batch_size = cached.len().min(16);
+        for step in 0..steps {
+            let mut total = Tensor::zeros((), DType::F32, &Device::Cpu).expect("z");
+            for b in 0..batch_size {
+                let (hidden, slot, spans, s_arr) = &cached[(step * batch_size + b) % cached.len()];
+                let sense_t = Tensor::from_vec(s_arr.to_vec(), (1, SENSE_DIM), &Device::Cpu).expect("st");
+                let delta_ctx = sense_t.matmul(&w_var).expect("mm");
+                let r02 = base_q.narrow(0, 0, 3).expect("n02");
+                let r3 = (base_q.narrow(0, 3, 1).expect("n3") + delta_ctx).expect("add");
+                let r4 = base_q.narrow(0, 4, 1).expect("n4");
+                let mod_q = Tensor::cat(&[&r02, &r3, &r4], 0).expect("cat");
+                let w = role_weights(hidden, &mod_q, &[*slot + 1], false).expect("rw");
+                let place = spans[1];
+                let target = if place.1 > place.0 { vec![place] } else { vec![(*slot, *slot + 1)] };
+                let loss_row = pointer_role(&w, 3, &[target]).expect("pr");
+                let clash = pair_overlap(&w, 1, 3).expect("po").affine(4.0, 0.0).expect("af");
+                total = (total + (loss_row + clash).expect("s")).expect("acc");
+            }
+            let mean = total.affine(1.0 / batch_size as f64, 0.0).expect("div");
+            opt.backward_step(&mean).expect("step");
+        }
+        w_var.detach()
+    }
+
+    fn grounded_tuple(sentence: &str, tuple: &str) -> bool {
+        let p: Vec<&str> = tuple.split('|').collect();
+        if p.len() != 4 { return false; }
+        let words: BTreeSet<&str> = sentence.split_whitespace().collect();
+        !p[0].is_empty() && !p[3].is_empty() && (p[2] == "is" || p[2] == "is not")
+            && words.contains(p[0]) && words.contains(p[3])
+            && (p[1].is_empty() || words.contains(p[1]))
+    }
+
+    fn find_groups<'a>(reads: &[(String, String)], items: &[(&'a str, String)]) -> BTreeMap<String, BTreeSet<&'a str>> {
+        let mut g: BTreeMap<String, BTreeSet<&'a str>> = BTreeMap::new();
+        for (idx, (m, s)) in reads.iter().enumerate() {
+            if m == s && grounded_tuple(items[idx].0, m) {
+                g.entry(m.clone()).or_default().insert(items[idx].0);
+            }
+        }
+        g.into_iter().filter(|(_, mem)| mem.len() >= 2).collect()
+    }
+
+    fn print_tapir_margins(arm: &str, seed: u64, model: &TypedTransformer, tbl: &SenseTable, w: &Tensor) {
+        const TAPIR: [(&str, &str, &str, &str); 5] = [
+            ("tapir is pale", "tapir", "", "pale"),
+            ("tapir is pale at fjeld", "tapir", "fjeld", "pale"),
+            ("tapir is not white", "tapir", "", "white"),
+            ("the fjeld tapir looks pale", "tapir", "fjeld", "pale"),
+            ("pale covers the tapir in fjeld", "tapir", "fjeld", "pale"),
+        ];
+        for (sent, ent, ctx, out) in TAPIR {
+            let r = SpanRow { sentence: sent.into(), entity: ent.into(), context: ctx.into(), outcome: out.into() };
+            let (ms, mm) = ctx_margin_sense(model, sent, form_spans(&r), tbl, w).expect("cm");
+            let (rm, rs) = read_tuple_sense(model, sent, tbl, w).expect("rt");
+            println!("SENSE_TAPIR arm={arm} seed={seed} `{sent}` sum={ms:.6} mean={mm:.6} min={:.6} read=({rm}/{rs})", ms.min(mm));
+        }
+    }
+
+    fn run_arm(
+        arm: &str,
+        use_sense: bool,
+        shuffle: bool,
+        diverse: &[SpanRow],
+        anchors: &[SpanRow],
+        items: &[(&'static str, String)],
+        eval_set: &BTreeSet<&str>,
+        lesson_pool: &[SpanRow],
+        base_tbl: &SenseTable,
+    ) {
+        const SEEDS: [u64; 2] = [211, 223];
+        const STEP: f64 = 0.01;
+        let zero_w = Tensor::zeros((SENSE_DIM, 64), DType::F32, &Device::Cpu).expect("zw");
+        let mut models: Vec<LocalModel> = SEEDS.iter()
+            .map(|s| LocalModel::open_none(&Path::new("maslow_v01227_unseated").join(format!("watch-{s}.safetensors"))).expect("open"))
+            .collect();
+        let init_tbl = if !use_sense {
+            SenseTable { by_entity: BTreeMap::new(), default_vec: [0.0; SENSE_DIM] }
+        } else if shuffle {
+            shuffle_sense_table(base_tbl, 2026)
+        } else {
+            build_sense_table(diverse, anchors, eval_set, &[])
+        };
+        let init_ws: Vec<Tensor> = models.iter()
+            .map(|m| if use_sense { fit_sense_adapter(&m.model, &init_tbl, lesson_pool, 80, 0.02) } else { zero_w.clone() })
+            .collect();
+        let base_text: Vec<Vec<(String, String)>> = models.iter()
+            .map(|m| items.iter().map(|(s, _)| m.read_tuple(s).expect("rt")).collect()).collect();
+        let base_arm: Vec<Vec<(String, String)>> = models.iter().zip(&init_ws)
+            .map(|(m, w)| items.iter().map(|(s, _)| read_tuple_sense(&m.model, s, &init_tbl, w).expect("rts")).collect()).collect();
+
+        let (tuple, members, placed_groups) = placed_group(&base_arm, &base_text, items);
+        let p: Vec<&str> = tuple.split('|').collect();
+        let ev_rows: Vec<SpanRow> = members.iter()
+            .map(|s| SpanRow { sentence: (*s).into(), entity: p[0].into(), context: p[1].into(), outcome: p[3].into() })
+            .collect();
+        let extra = vec![(p[0].to_string(), p[1].to_string(), p[3].to_string())];
+        let full_tbl = build_sense_table(diverse, anchors, eval_set, &extra);
+        let active_tbl = if !use_sense {
+            SenseTable { by_entity: BTreeMap::new(), default_vec: [0.0; SENSE_DIM] }
+        } else if shuffle {
+            shuffle_sense_table(&full_tbl, 2026)
+        } else {
+            full_tbl
+        };
+        let mut fit_rows = lesson_pool.to_vec();
+        fit_rows.extend(ev_rows.iter().cloned());
+        score_arm(arm, use_sense, &mut models, &base_text, items, &tuple, &members, &ev_rows, &fit_rows, &active_tbl, placed_groups, STEP);
+    }
+
+    type SenseReads = Vec<(String, String)>;
+
+    fn placed_group(base_arm: &[SenseReads], base_text: &[SenseReads], items: &[(&'static str, String)]) -> (String, BTreeSet<&'static str>, usize) {
+        let (g0, g1) = (find_groups(&base_arm[0], items), find_groups(&base_arm[1], items));
+        let placed: Vec<(String, BTreeSet<&'static str>)> = g0.into_iter()
+            .filter(|(t, mem)| g1.get(t) == Some(mem) && !t.split('|').nth(1).unwrap_or("").is_empty())
+            .collect();
+        let (tuple, members) = if placed.len() == 1 {
+            placed[0].clone()
+        } else {
+            let (tg0, tg1) = (find_groups(&base_text[0], items), find_groups(&base_text[1], items));
+            tg0.into_iter().find(|(t, m)| tg1.get(t) == Some(m) && !t.split('|').nth(1).unwrap_or("").is_empty()).expect("placed")
+        };
+        (tuple, members, placed.len())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn score_arm(
+        arm: &str,
+        use_sense: bool,
+        models: &mut [LocalModel],
+        base_text: &[Vec<(String, String)>],
+        items: &[(&'static str, String)],
+        tuple: &str,
+        members: &BTreeSet<&'static str>,
+        ev_rows: &[SpanRow],
+        fit_rows: &[SpanRow],
+        active_tbl: &SenseTable,
+        placed_groups: usize,
+        step: f64,
+    ) {
+        const SEEDS: [u64; 2] = [211, 223];
+        let zero_w = Tensor::zeros((SENSE_DIM, 64), DType::F32, &Device::Cpu).expect("zw");
+        let mut after_reads = Vec::new();
+        for (si, m) in models.iter_mut().enumerate() {
+            let (_loss, _) = m.frozen_step(ev_rows, step, &[], false).expect("fstep");
+            let w_after = if use_sense { fit_sense_adapter(&m.model, active_tbl, fit_rows, 80, 0.02) } else { zero_w.clone() };
+            let reads: Vec<(String, String)> = items.iter().map(|(s, _)| read_tuple_sense(&m.model, s, active_tbl, &w_after).expect("rts")).collect();
+            if si == 0 {
+                let w_norm = w_after.sqr().expect("sq").sum_all().expect("sa").to_scalar::<f32>().expect("sc").sqrt();
+                println!("SENSE_WNORM arm={arm} seed=211 w_norm={w_norm:.6}");
+            }
+            print_tapir_margins(arm, SEEDS[si], &m.model, active_tbl, &w_after);
+            after_reads.push(reads);
+        }
+        score_reads(arm, base_text, items, tuple, members, &after_reads, placed_groups, || {
+            let mut u = LocalModel::untrained_span_none(701).expect("u");
+            let (_ul, _) = u.frozen_step(ev_rows, step, &[], false).expect("uf");
+            let uw = if use_sense { fit_sense_adapter(&u.model, active_tbl, ev_rows, 80, 0.02) } else { zero_w.clone() };
+            items.iter().map(|(sent, _)| read_tuple_sense(&u.model, sent, active_tbl, &uw).expect("urt")).collect()
+        });
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn score_reads(
+        arm: &str,
+        base_text: &[SenseReads],
+        items: &[(&'static str, String)],
+        tuple: &str,
+        members: &BTreeSet<&'static str>,
+        after_reads: &[SenseReads],
+        placed_groups: usize,
+        untrained_reads: impl FnOnce() -> SenseReads,
+    ) -> (bool, usize, bool) {
+        const SEEDS: [u64; 2] = [211, 223];
+        let mut shared_gain: Option<BTreeSet<&str>> = None;
+        let mut any_broken = false;
+        let mut bintur_ok = true;
+        let mut per_seed = Vec::new();
+        for (si, seed) in SEEDS.iter().enumerate() {
+            let mut broken = Vec::new();
+            let mut gained = BTreeSet::new();
+            for (idx, (sent, gold)) in items.iter().enumerate() {
+                let was = base_text[si][idx].0 == *gold && base_text[si][idx].1 == *gold;
+                let now = after_reads[si][idx].0 == *gold && after_reads[si][idx].1 == *gold;
+                println!("SENSE_ROW arm={arm} seed={seed} sent={sent:?} member={} was={was} now={now} before_read={:?} after_read={:?}", if members.contains(sent) { "yes" } else { "no" }, base_text[si][idx], after_reads[si][idx]);
+                if was && !now { broken.push(*sent); }
+                if !members.contains(sent) && !was && now { gained.insert(*sent); }
+                if *sent == "bintur is dark at fjeld" && !now { bintur_ok = false; }
+            }
+            if !broken.is_empty() { any_broken = true; }
+            per_seed.push((*seed, gained.len(), broken.len(), gained.clone(), broken));
+            shared_gain = Some(match shared_gain { None => gained, Some(prev) => prev.intersection(&gained).copied().collect() });
+        }
+        let shared = shared_gain.unwrap_or_default();
+
+        let (mut u_repro, mut u_hits) = (false, 0usize);
+        for ((sent, gold), (um, us)) in items.iter().zip(untrained_reads()) {
+            if um == *gold && us == *gold {
+                u_hits += 1;
+                if shared.contains(sent) { u_repro = true; }
+            }
+        }
+        let ev_held = SEEDS.iter().enumerate().all(|(si, _)| {
+            members.iter().all(|s| {
+                let idx = items.iter().position(|(x, _)| x == s).unwrap();
+                after_reads[si][idx].0 == tuple && after_reads[si][idx].1 == tuple
+            })
+        });
+        let p1_ok = !any_broken && bintur_ok;
+        let closed = placed_groups == 1 && !any_broken && ev_held && !shared.is_empty() && !u_repro;
+        println!("SENSE_SUMMARY arm={arm} placed_groups={placed_groups} closed={closed} shared={} shared_list={:?} phase1_holds={p1_ok} bintur={bintur_ok} untrained_repro={u_repro} untrained_hits={u_hits}", shared.len(), shared);
+        for (seed, g, b, gl, bl) in per_seed {
+            println!("SENSE_SEED arm={arm} seed={seed} closed={closed} gained={g} broken={b} gained_list={:?} broken_list={:?}", gl, bl);
+        }
+        (closed, shared.len(), ev_held)
+    }
+
+    // Only the denylist crosses from the held-out bank into acquisition. These
+    // wrappers check the actual rows at every training and table boundary.
+    struct OutsideBank(BTreeSet<String>);
+
+    impl OutsideBank {
+        fn key(sentence: &str) -> String {
+            sentence.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+        }
+
+        fn contains(&self, row: &SpanRow) -> bool {
+            self.0.contains(&Self::key(&row.sentence))
+        }
+
+        fn check(&self, stage: &str, rows: &[SpanRow]) {
+            if let Some(row) = rows.iter().find(|r| self.contains(r)) {
+                panic!("Phase 2 eval-bank overlap at {stage}: {:?}", row.sentence);
+            }
+        }
+
+        fn table(&self, rows: &[SpanRow], evidence: &[SpanRow]) -> SenseTable {
+            self.check("sense table lesson", rows);
+            self.check("sense table evidence", evidence);
+            let extra = evidence.first().iter()
+                .map(|r| (r.entity.clone(), r.context.clone(), r.outcome.clone())).collect::<Vec<_>>();
+            build_sense_table(rows, &[], &BTreeSet::new(), &extra)
+        }
+
+        fn fit(&self, model: &TypedTransformer, tbl: &SenseTable, rows: &[SpanRow]) -> Tensor {
+            self.check("sense fit", rows);
+            fit_sense_adapter(model, tbl, rows, 80, 0.02)
+        }
+
+        fn step(&self, model: &mut LocalModel, evidence: &[SpanRow]) {
+            self.check("gradient step", evidence);
+            model.frozen_step(evidence, 0.01, &[], false).expect("outside-bank frozen step");
+        }
+    }
+
+    fn outside_evidence(models: &[LocalModel; 2], candidates: &[SpanRow]) -> (String, Vec<SpanRow>) {
+        let mut groups: BTreeMap<String, Vec<&SpanRow>> = BTreeMap::new();
+        for row in candidates {
+            let (a, b) = models[0].read_tuple(&row.sentence).expect("evidence read 211");
+            let (c, d) = models[1].read_tuple(&row.sentence).expect("evidence read 223");
+            if a == b && a == c && a == d && grounded_tuple(&row.sentence, &a)
+                && !a.split('|').nth(1).unwrap_or("").is_empty()
+            {
+                groups.entry(a).or_default().push(row);
+            }
+        }
+        // BTreeMap order breaks equal-size ties deterministically; no eval reads.
+        let (tuple, group) = groups.into_iter().filter(|(_, rows)| rows.len() >= 2)
+            .max_by_key(|(_, rows)| rows.len()).expect("no placed group in outside evidence partition");
+        let p: Vec<&str> = tuple.split('|').collect();
+        let evidence = group.into_iter().map(|r| SpanRow {
+            sentence: r.sentence.clone(), entity: p[0].into(), context: p[1].into(), outcome: p[3].into(),
+        }).collect();
+        (tuple, evidence)
+    }
+
+    fn run_outside_bank_phase2(checkpoints: &Path) {
+        let (diverse, anchors) = lesson(130).expect("lesson");
+        let items: Vec<(&'static str, String)> = banks().into_iter().flat_map(|(_, r)| r).collect();
+        let guard = OutsideBank(items.iter().map(|(s, _)| OutsideBank::key(s)).collect());
+        let mut seen = BTreeSet::new();
+        let (mut lesson_rows, mut candidates) = (Vec::new(), Vec::new());
+        for row in diverse.into_iter().chain(anchors) {
+            if guard.contains(&row) || !seen.insert(OutsideBank::key(&row.sentence)) { continue; }
+            if seen.len() % 5 == 0 { candidates.push(row); } else { lesson_rows.push(row); }
+        }
+        guard.check("outside evidence candidates", &candidates);
+        let pool: Vec<_> = lesson_rows.iter().step_by(20).take(120).cloned().collect();
+        assert!(!pool.is_empty(), "empty outside-bank sense fit pool");
+        let open = || ["watch-211-2000.safetensors", "watch-223-1600.safetensors"].map(|name| {
+            let path = checkpoints.join(name);
+            println!("PHASE2_CHECKPOINT source={}", path.display());
+            LocalModel::open_none(&path).expect("outside-bank checkpoint")
+        });
+        let (evidence_tuple, evidence) = outside_evidence(&open(), &candidates);
+        guard.check("selected evidence", &evidence);
+        let mut fit_rows = pool.clone();
+        fit_rows.extend(evidence.iter().cloned());
+        println!("PHASE2_OUTSIDE lesson={} candidates={} replay={} evidence={} tuple={evidence_tuple:?}", lesson_rows.len(), candidates.len(), pool.len(), evidence.len());
+        for row in &evidence { println!("PHASE2_EVIDENCE sent={:?}", row.sentence); }
+
+        let mut results = Vec::new();
+        for (arm, use_sense, shuffle) in [("no_sense", false, false), ("sense", true, false), ("shuffled_sense", true, true)] {
+            let empty = || SenseTable { by_entity: BTreeMap::new(), default_vec: [0.0; SENSE_DIM] };
+            let (init_tbl, active_tbl) = if use_sense {
+                let mut init = guard.table(&lesson_rows, &[]);
+                let active = guard.table(&lesson_rows, &evidence);
+                if shuffle {
+                    // Keep the same permutation across acquisition, even when
+                    // the evidence introduces an entity missing from the lesson.
+                    for key in active.by_entity.keys() { init.by_entity.entry(key.clone()).or_insert([0.0; SENSE_DIM]); }
+                    (shuffle_sense_table(&init, 2026), shuffle_sense_table(&active, 2026))
+                } else { (init, active) }
+            } else { (empty(), empty()) };
+            let zero_w = Tensor::zeros((SENSE_DIM, 64), DType::F32, &Device::Cpu).expect("zw");
+            let mut models = open();
+            // Snapshot the pre-update readers before acquiring anything. Held-out
+            // reads of these snapshots are deferred until all updates for the arm end.
+            let baseline = open();
+            let init_ws = baseline.each_ref().map(|m| if use_sense {
+                guard.fit(&m.model, &init_tbl, &pool)
+            } else { zero_w.clone() });
+            let after_ws = models.each_mut().map(|m| {
+                guard.step(m, &evidence);
+                if use_sense { guard.fit(&m.model, &active_tbl, &fit_rows) } else { zero_w.clone() }
+            });
+            let mut u = LocalModel::untrained_span_none(701).expect("u");
+            guard.step(&mut u, &evidence);
+            let uw = if use_sense { guard.fit(&u.model, &active_tbl, &fit_rows) } else { zero_w.clone() };
+
+            let read_bank = |m: &LocalModel, tbl: &SenseTable, w: &Tensor| -> SenseReads {
+                items.iter().map(|(s, _)| read_tuple_sense(&m.model, s, tbl, w).expect("held-out sense read")).collect()
+            };
+            let base_text = baseline.each_ref().map(|m| -> SenseReads {
+                items.iter().map(|(s, _)| m.read_tuple(s).expect("held-out base read")).collect()
+            });
+            let base_arm = [0, 1].map(|i| read_bank(&baseline[i], &init_tbl, &init_ws[i]));
+            let (tuple, members, placed_groups) = placed_group(&base_arm, &base_text, &items);
+            let after_reads = [0, 1].map(|i| read_bank(&models[i], &active_tbl, &after_ws[i]));
+            let (closed, shared, ev_held) = score_reads(arm, &base_text, &items, &tuple, &members, &after_reads, placed_groups,
+                || read_bank(&u, &active_tbl, &uw));
+            // A plain-text shared gain can already be present with the lesson-only
+            // adapter. Report the subset also newly gained over that matched baseline.
+            let evidence_gains: Vec<_> = items.iter().enumerate().filter_map(|(i, (sent, gold))| {
+                let right = |reads: &[SenseReads; 2], seed: usize| {
+                    reads[seed][i].0 == *gold && reads[seed][i].1 == *gold
+                };
+                (!members.contains(sent) && (0..2).all(|seed| {
+                    !right(&base_text, seed) && !right(&base_arm, seed) && right(&after_reads, seed)
+                })).then_some(*sent)
+            }).collect();
+            let mut evidence_held = true;
+            for (i, seed) in [211, 223].into_iter().enumerate() {
+                for row in &evidence {
+                    let (mean, sum) = read_tuple_sense(&models[i].model, &row.sentence, &active_tbl, &after_ws[i]).expect("outside evidence read");
+                    let held = mean == evidence_tuple && sum == evidence_tuple;
+                    evidence_held &= held;
+                    println!("PHASE2_EVIDENCE_HELD arm={arm} seed={seed} held={held} sent={:?} after={:?}", row.sentence, (mean, sum));
+                }
+            }
+            println!("PHASE2_OUTCOME arm={arm} closed={closed} shared={shared} ev_held={ev_held} outside_evidence_held={evidence_held} evidence_gains={evidence_gains:?}");
+            results.push((closed, shared, evidence_held, !evidence_gains.is_empty()));
+        }
+        let [(_, off, _, _), (closed, sense, held, new_after_evidence), (_, shuffled, _, _)] = results.as_slice() else { unreachable!() };
+        let passed = *closed && *held && *new_after_evidence && sense > off && sense > shuffled;
+        println!("PHASE2_RESULT passed={passed} sense_shared={sense} off_shared={off} shuffled_shared={shuffled}");
+    }
+
+    #[test]
+    #[ignore]
+    fn diag_sense_phase2() {
+        if let Some(checkpoints) = std::env::var_os("MASLOW_PHASE2_OUTSIDE_BANK_CHECKPOINTS") {
+            run_outside_bank_phase2(Path::new(&checkpoints));
+            return;
+        }
+        let (diverse, anchors) = lesson(130).expect("lesson");
+        let items: Vec<(&'static str, String)> = banks().into_iter().flat_map(|(_, r)| r).collect();
+        let eval_set: BTreeSet<&str> = items.iter().map(|(s, _)| *s).collect();
+        let lesson_pool: Vec<SpanRow> = diverse.iter().step_by(20).take(120)
+            .chain(anchors.iter().filter(|r| !eval_set.contains(r.sentence.as_str())).take(16))
+            .cloned().collect();
+        let base_tbl = build_sense_table(&diverse, &anchors, &eval_set, &[]);
+        let eval_entities_in_lesson: usize = items.iter()
+            .filter(|(_, g)| base_tbl.by_entity.contains_key(g.split('|').next().unwrap_or("")))
+            .count();
+        println!(
+            "SENSE_META entities={} eval_rows_with_lesson_entity={eval_entities_in_lesson}/{} tapir_in_lesson={} okapi_in_lesson={} bintur_in_lesson={}",
+            base_tbl.by_entity.len(),
+            items.len(),
+            base_tbl.by_entity.contains_key("tapir"),
+            base_tbl.by_entity.contains_key("okapi"),
+            base_tbl.by_entity.contains_key("bintur")
+        );
+        for (arm, use_sense, shuffle) in [("no_sense", false, false), ("sense", true, false), ("shuffled_sense", true, true)] {
+            run_arm(arm, use_sense, shuffle, &diverse, &anchors, &items, &eval_set, &lesson_pool, &base_tbl);
+        }
+    }
+}
+
+#[cfg(test)]
+mod read_diag {
+    use super::*;
+    use crate::clip::banks;
+    use crate::quad::lesson;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::fmt::Write as _;
+
+    const SEEDS: [u64; 2] = [211, 223];
+
+    fn classify_pattern(sentence: &str) -> &'static str {
+        let w: Vec<&str> = sentence.split_whitespace().collect();
+        let n = w.len();
+        if n == 5 && w[1] == "is" && w[3] == "at" {
+            return "X is Y at Z";
+        }
+        if n == 6 && w[1] == "is" && w[2] == "not" && w[4] == "at" {
+            return "X is Y at Z";
+        }
+        if n == 5 && (w[0] == "the" || w[0] == "an") && matches!(w[3], "looks" | "appears" | "stays" | "seems") {
+            return "the Z X looks Y";
+        }
+        if n == 6 && w[1] == "covers" && w[2] == "the" && w[4] == "in" {
+            return "Y covers the X in Z";
+        }
+        "other"
+    }
+
+    fn extract_place_words(sentence: &str) -> Vec<String> {
+        let w: Vec<&str> = sentence.split_whitespace().collect();
+        let mut places: Vec<String> = Vec::new();
+        let mut push_uniq = |tok: &str| {
+            if !tok.is_empty() && !places.iter().any(|p| p == tok) {
+                places.push(tok.to_string());
+            }
+        };
+        for i in 0..w.len() {
+            if (w[i] == "at" || w[i] == "in") && i + 1 < w.len() {
+                let next = w[i + 1];
+                if (next == "the" || next == "an" || next == "a") && i + 2 < w.len() {
+                    push_uniq(w[i + 2]);
+                } else {
+                    push_uniq(next);
+                }
+            }
+        }
+        if w.len() == 5 && (w[0] == "the" || w[0] == "an") && matches!(w[3], "looks" | "appears" | "stays" | "seems" | "is") {
+            push_uniq(w[1]);
+        }
+        if w.len() == 6 && (w[0] == "the" || w[0] == "an") && w[3] == "is" && w[4] == "not" {
+            push_uniq(w[1]);
+        }
+        if w.len() == 4 && w[2] == "is" && w[0] != "the" && w[0] != "an" {
+            push_uniq(w[0]);
+        }
+        if w.len() == 5 && w[2] == "is" && w[3] == "not" && w[0] != "the" && w[0] != "an" {
+            push_uniq(w[0]);
+        }
+        if w.len() == 8 && w[4] == "of" && (w[5] == "an" || w[5] == "the") {
+            push_uniq(w[6]);
+        }
+        places
+    }
+
+    fn frame_flags(sentence: &str, frame: &str) -> (bool, bool) {
+        let parts: Vec<&str> = frame.split('|').collect();
+        let entity = parts.first().copied().unwrap_or("");
+        let context = parts.get(1).copied().unwrap_or("");
+        let entity_in_ctx = !entity.is_empty() && entity == context;
+        let places = extract_place_words(sentence);
+        let loc_dropped = !places.is_empty()
+            && !places.iter().any(|p| parts.iter().any(|slot| slot == p));
+        (entity_in_ctx, loc_dropped)
+    }
+
+    fn run_seed(
+        seed: u64,
+        model: &LocalModel,
+        lesson_rows: &[(&str, String, String)],
+        eval_items: &[(&'static str, &'static str, String)],
+        out: &mut String,
+    ) {
+        let patterns = ["X is Y at Z", "the Z X looks Y", "Y covers the X in Z", "other"];
+        let total_lesson = lesson_rows.len();
+        let total_eval = eval_items.len();
+        let total_rows = total_lesson + total_eval;
+        let (mut l_eic, mut l_ld, mut l_any) = (0usize, 0usize, 0usize);
+        let (mut e_eic, mut e_ld, mut e_any) = (0usize, 0usize, 0usize);
+        let (mut e_bh, mut e_flag_not_bh) = (0usize, 0usize);
+        let mut p_all: BTreeMap<&'static str, [usize; 4]> = BTreeMap::new();
+        let mut p_les: BTreeMap<&'static str, [usize; 4]> = BTreeMap::new();
+        let mut p_ev: BTreeMap<&'static str, [usize; 4]> = BTreeMap::new();
+        for &p in &patterns {
+            p_all.insert(p, [0; 4]);
+            p_les.insert(p, [0; 4]);
+            p_ev.insert(p, [0; 4]);
+        }
+
+        for (split, sentence, gold) in lesson_rows {
+            let (mean, sum) = model.read_tuple(sentence).expect("read lesson");
+            let pat = classify_pattern(sentence);
+            let (m_eic, m_ld) = frame_flags(sentence, &mean);
+            let (s_eic, s_ld) = frame_flags(sentence, &sum);
+            let (eic, ld) = (m_eic || s_eic, m_ld || s_ld);
+            let any = eic || ld;
+            let bh = mean == *gold && sum == *gold;
+            if eic { l_eic += 1; }
+            if ld { l_ld += 1; }
+            if any { l_any += 1; }
+            for tbl in [&mut p_les, &mut p_all] {
+                let c = tbl.get_mut(pat).unwrap();
+                c[0] += 1; if any { c[1] += 1; } if eic { c[2] += 1; } if ld { c[3] += 1; }
+            }
+            let fl = match (eic, ld) {
+                (true, true) => "ENTITY_IN_CONTEXT,LOCATION_DROPPED",
+                (true, false) => "ENTITY_IN_CONTEXT",
+                (false, true) => "LOCATION_DROPPED",
+                (false, false) => "NONE",
+            };
+            writeln!(out, "{split}\t{seed}\t{pat}\t{bh}\t{fl}\t{mean}\t{sum}\t{gold}\t{sentence}").unwrap();
+        }
+
+        for (suite, sentence, gold) in eval_items {
+            let (mean, sum) = model.read_tuple(sentence).expect("read eval");
+            let pat = classify_pattern(sentence);
+            let (m_eic, m_ld) = frame_flags(sentence, &mean);
+            let (s_eic, s_ld) = frame_flags(sentence, &sum);
+            let (eic, ld) = (m_eic || s_eic, m_ld || s_ld);
+            let any = eic || ld;
+            let bh = mean == *gold && sum == *gold;
+            if bh { e_bh += 1; }
+            if eic { e_eic += 1; }
+            if ld { e_ld += 1; }
+            if any {
+                e_any += 1;
+                if !bh { e_flag_not_bh += 1; }
+            }
+            for tbl in [&mut p_ev, &mut p_all] {
+                let c = tbl.get_mut(pat).unwrap();
+                c[0] += 1; if any { c[1] += 1; } if eic { c[2] += 1; } if ld { c[3] += 1; }
+            }
+            let fl = match (eic, ld) {
+                (true, true) => "ENTITY_IN_CONTEXT,LOCATION_DROPPED",
+                (true, false) => "ENTITY_IN_CONTEXT",
+                (false, true) => "LOCATION_DROPPED",
+                (false, false) => "NONE",
+            };
+            writeln!(out, "eval:{suite}\t{seed}\t{pat}\t{bh}\t{fl}\t{mean}\t{sum}\t{gold}\t{sentence}").unwrap();
+        }
+
+        let summary = format!(
+            "SUMMARY seed={seed} total_rows={total_rows} (lesson={total_lesson} eval={total_eval}) flagged_any={} (lesson={l_any} eval={e_any}) ENTITY_IN_CONTEXT={} (lesson={l_eic} eval={e_eic}) LOCATION_DROPPED={} (lesson={l_ld} eval={e_ld}) eval_both_hit={e_bh}/{total_eval} eval_flagged_not_both_hit={e_flag_not_bh}/{e_any}",
+            l_any + e_any, l_eic + e_eic, l_ld + e_ld
+        );
+        writeln!(out, "# {summary}").unwrap();
+        println!("{summary}");
+        for &p in &patterns {
+            let a = p_all[p];
+            let l = p_les[p];
+            let e = p_ev[p];
+            let line = format!(
+                "PATTERN seed={seed} pattern=\"{p}\" all_flagged={}/{} (EIC={} LD={}) lesson_flagged={}/{} (EIC={} LD={}) eval_flagged={}/{} (EIC={} LD={})",
+                a[1], a[0], a[2], a[3], l[1], l[0], l[2], l[3], e[1], e[0], e[2], e[3]
+            );
+            writeln!(out, "# {line}").unwrap();
+            println!("{line}");
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn diag_reads() {
+        let (diverse, anchors) = lesson(130).expect("lesson");
+        let eval_items: Vec<(&'static str, &'static str, String)> = banks()
+            .into_iter()
+            .flat_map(|(suite, rows)| rows.into_iter().map(move |(s, g)| (suite, s, g)))
+            .collect();
+
+        let models: Vec<(u64, LocalModel)> = SEEDS
+            .iter()
+            .map(|&s| {
+                let p = Path::new("maslow_v01227_unseated").join(format!("watch-{s}.safetensors"));
+                (s, LocalModel::open_none(&p).expect("open unseated"))
+            })
+            .collect();
+
+        let lesson_rows: Vec<(&str, String, String)> = diverse
+            .iter()
+            .map(|r| {
+                let rel = if r.sentence.split_whitespace().any(|t| t == "not") { "is not" } else { "is" };
+                ("lesson_diverse", r.sentence.clone(), format!("{}|{}|{}|{}", r.entity, r.context, rel, r.outcome))
+            })
+            .chain(anchors.iter().map(|r| {
+                let rel = if r.sentence.split_whitespace().any(|t| t == "not") { "is not" } else { "is" };
+                ("lesson_anchor", r.sentence.clone(), format!("{}|{}|{}|{}", r.entity, r.context, rel, r.outcome))
+            }))
+            .collect();
+
+        let mut out = String::with_capacity(1 << 20);
+        writeln!(out, "# READ_DIAG v1").unwrap();
+        writeln!(out, "# columns: split\tseed\tpattern\tboth_hit\tflags\tframe_mean\tframe_sum\tgold\tsentence").unwrap();
+
+        for (seed, model) in &models {
+            run_seed(*seed, model, &lesson_rows, &eval_items, &mut out);
+        }
+
+        let mut union_flagged: BTreeSet<&str> = BTreeSet::new();
+        let (mut nb211, mut nb223, mut nbeither, mut nbboth) = (0usize, 0usize, 0usize, 0usize);
+        for (_, sentence, gold) in &eval_items {
+            let (m0, s0) = models[0].1.read_tuple(sentence).expect("r0");
+            let (m1, s1) = models[1].1.read_tuple(sentence).expect("r1");
+            let f0 = {
+                let a = frame_flags(sentence, &m0);
+                let b = frame_flags(sentence, &s0);
+                a.0 || a.1 || b.0 || b.1
+            };
+            let f1 = {
+                let a = frame_flags(sentence, &m1);
+                let b = frame_flags(sentence, &s1);
+                a.0 || a.1 || b.0 || b.1
+            };
+            let bh0 = m0 == *gold && s0 == *gold;
+            let bh1 = m1 == *gold && s1 == *gold;
+            if f0 || f1 {
+                union_flagged.insert(*sentence);
+                if !bh0 { nb211 += 1; }
+                if !bh1 { nb223 += 1; }
+                if !bh0 || !bh1 { nbeither += 1; }
+                if !bh0 && !bh1 { nbboth += 1; }
+            }
+        }
+        let uline = format!(
+            "EVAL_UNION flagged_on_either_seed={}/{} not_both_hit_on_211={} not_both_hit_on_223={} not_both_hit_on_either={} not_both_hit_on_both={}",
+            union_flagged.len(), eval_items.len(), nb211, nb223, nbeither, nbboth
+        );
+        writeln!(out, "# {uline}").unwrap();
+        println!("{uline}");
+
+        std::fs::create_dir_all("target").expect("target dir");
+        std::fs::write("target/read_diag_out.txt", out).expect("write read_diag_out.txt");
+    }
 }

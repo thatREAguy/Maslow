@@ -1176,4 +1176,82 @@ mod wording {
         assert_eq!(evidence[1].0, 0);
         assert_eq!(evidence[1].1.sentence, "at balder the sky is dark");
     }
+
+    #[test]
+    #[ignore]
+    fn diag_phase2_live() {
+        use super::*;
+        let dir = Path::new(".");
+        let (items, lesson_rows) = load().unwrap();
+        let eval: BTreeSet<&str> = items.iter().map(|i| i.sentence).collect();
+        let texts: Vec<&str> = items.iter().map(|i| i.sentence).collect();
+        let mut m211 = LocalModel::open_none(&dir.join("maslow_v01227_unseated/watch-211.safetensors")).unwrap();
+        let mut m223 = LocalModel::open_none(&dir.join("maslow_v01227_unseated/watch-223.safetensors")).unwrap();
+        let base1: Vec<(String, String)> = items.iter().map(|i| m211.read_tuple(i.sentence).unwrap()).collect();
+        let base2: Vec<(String, String)> = items.iter().map(|i| m223.read_tuple(i.sentence).unwrap()).collect();
+        let nouns = ["bison", "otter", "lemur", "panda", "viper", "heron", "moose", "gecko", "finch", "robin", "badger", "walrus", "marmot"];
+        let places = ["cairn", "knoll", "scree", "glade", "bluff", "ridge", "butte", "gulch"];
+        let colors = ["pale", "gray", "dark", "blue", "green", "white"];
+        let mut found = Vec::new();
+        for &n in &nouns {
+            for &p in &places {
+                for &c in &colors {
+                    let a = format!("during {p} the {n} is {c}");
+                    let g = format!("{n} is {c} at {p}");
+                    if a.len() > 32 || g.len() > 32 || eval.contains(a.as_str()) || eval.contains(g.as_str()) || lesson_rows.contains(&a) || lesson_rows.contains(&g) { continue; }
+                    let (m1, s1) = m211.read_tuple(&a).unwrap();
+                    let (m2, s2) = m223.read_tuple(&a).unwrap();
+                    if m1 != s1 || m2 != s2 || m1 != m2 || !grounded(&a, &m1) || !copula(&m1) { continue; }
+                    let (gm1, gs1) = m211.read_tuple(&g).unwrap();
+                    let (gm2, gs2) = m223.read_tuple(&g).unwrap();
+                    if missed_role(&gm1, &m1) == Some(3) && missed_role(&gs1, &m1) == Some(3) && missed_role(&gm2, &m1) == Some(3) && missed_role(&gs2, &m1) == Some(3) {
+                        if gm1.split('|').nth(1) == Some(n) && gm2.split('|').nth(1) == Some(n) {
+                            println!("BOTH_COPY `{a}` -> `{g}` `{m1}` | 211=`{gm1}` 223=`{gm2}`");
+                            found.push((a, g, m1));
+                            break;
+                        }
+                    }
+                }
+                if found.len() >= 6 { break; }
+            }
+            if found.len() >= 6 { break; }
+        }
+        if !found.is_empty() {
+            let refs = [
+                LocalModel::open_none(&dir.join("maslow_v01227_unseated/watch-211.safetensors")).unwrap(),
+                LocalModel::open_none(&dir.join("maslow_v01227_unseated/watch-223.safetensors")).unwrap(),
+            ];
+            let kept = freeze_retention(&refs, &retention_candidates(&lesson_rows, &eval)).unwrap();
+            let mut co: Vec<String> = found.iter().map(|(a, _, _)| a.clone()).collect();
+            for k in &kept { co.push(k.sentence.clone()); }
+            let cands: Vec<&str> = co.iter().map(String::as_str).collect();
+            let ret: Vec<&str> = kept.iter().map(|k| k.sentence.as_str()).collect();
+            let mut banned = eval.clone();
+            for (a, g, _) in &found { banned.insert(a.as_str()); banned.insert(g.as_str()); }
+            for k in &kept { banned.insert(k.sentence.as_str()); }
+            let wo = watch_pool(&refs, &lesson_rows, &banned).unwrap();
+            let watch: Vec<&str> = wo.iter().map(String::as_str).collect();
+            let ev: Vec<(usize, SpanRow, String)> = found.iter().map(|(_, g, t)| (3usize, span_row(g, t), t.clone())).collect();
+            let (r1, _, v1) = m211.raise_joint(&ev, &cands, BUDGET, ITERATIONS, &texts, false, "j211", &ret, &watch).unwrap();
+            let (r2, _, v2) = m223.raise_joint(&ev, &cands, BUDGET, ITERATIONS, &texts, false, "j223", &ret, &watch).unwrap();
+            let (mut g1, mut g2, mut b1, mut b2) = (BTreeSet::new(), BTreeSet::new(), 0usize, 0usize);
+            for (i, it) in items.iter().enumerate() {
+                let (w1, n1) = (base1[i].0 == it.gold && base1[i].1 == it.gold, v1[i].1.mean_line == it.gold && v1[i].1.sum_line == it.gold);
+                let (w2, n2) = (base2[i].0 == it.gold && base2[i].1 == it.gold, v2[i].1.mean_line == it.gold && v2[i].1.sum_line == it.gold);
+                if w1 && !n1 { b1 += 1; println!("211 BREAK `{}` {}->{}", it.sentence, base1[i].0, v1[i].1.mean_line); }
+                if !w1 && n1 { g1.insert(it.sentence); }
+                if w2 && !n2 { b2 += 1; println!("223 BREAK `{}` {}->{}", it.sentence, base2[i].0, v2[i].1.mean_line); }
+                if !w2 && n2 { g2.insert(it.sentence); }
+            }
+            let shared: Vec<&str> = g1.intersection(&g2).copied().collect();
+            println!("JOINT {} pairs: 211(c={} b={b1} g={:?}) 223(c={} b={b2} g={:?}) SHARED={:?}", found.len(), r1.iter().filter(|r| r.committed).count(), g1, r2.iter().filter(|r| r.committed).count(), g2, shared);
+            let mut fresh = LocalModel::untrained_span_none(701).unwrap();
+            let (rf, _, vf) = fresh.raise_joint(&ev, &cands, BUDGET, ITERATIONS, &texts, false, "ju", &ret, &watch).unwrap();
+            println!("UNTRAINED comm={} inter={}", rf.iter().filter(|r| r.committed).count(), rf.iter().map(|r| r.intermediate).sum::<usize>());
+            for s in &shared {
+                let i = texts.iter().position(|t| t == s).unwrap();
+                println!("UNTRAINED `{s}`: `{}` / `{}`", vf[i].1.mean_line, vf[i].1.sum_line);
+            }
+        }
+    }
 }
