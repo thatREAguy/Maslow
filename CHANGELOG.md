@@ -9,6 +9,10 @@ Research locks are recorded in the `SCOPE_v*.md` files. The Cargo package versio
 
 The roadmap lock of 2026-12-03 is [ROADMAP_LOCK.md](ROADMAP_LOCK.md). Steps 1 through 4 are the current target. Scale and INT4 are later. A programmed rule is not an acquired rule. The reader is unchanged.
 
+## v0.10.271 — 2026-12-29
+
+`grow` v0.10.271 lifts the parameter lock. An experimental copy may grow past 70,235 parameters. The original five role rows stay frozen. The five phase 2 checks stay. The seated file is not resized. The phase 1 copies are not in this tree, so no score is invented. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
+
 ## v0.10.270 — 2026-12-24
 
 `span` v0.10.270 ran on the training machine. That log is the record. A window of four neighbors scored during-front 90.7% and during-with-the 78.7%. The loss was the place, empty on 17.2%. Attention on each side scored during-with-the 95.3% and bare 59.3%. `the` was not in training. The seated file was not written. Phase 2 is not closed. Phase 3 has not started. PEAK stays seated. This is not a 99.4% result. This is not autonomous learning.
