@@ -347,4 +347,4 @@ The reader ablation in `SCOPE_v0.10.30.md` changes one variable at a time: A is 
 3. **Rule application.** `oppose` (v0.10.53), which checks `is` against `is not` before the frozen search and again at application, has not been run. `blind` ignored an explicit `is not` in v0.10.52.
 4. **Independent witnesses.** A copied file is not counted as a second witness, but source independence stays false: nothing yet establishes that two documents are independent.
 
-A result on any of these, positive or negative, is welcome as an issue or a Discussion. Pull requests are not being accepted yet; see [CONTRIBUTING.md](CONTRIBUTING.md).
+A result on any of these, positive or negative, is welcome as an issue or a Discussion. Documentation and test pull requests are welcome. Reader and weight changes are not; see [CONTRIBUTING.md](CONTRIBUTING.md).

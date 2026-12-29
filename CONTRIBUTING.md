@@ -1,16 +1,16 @@
 # Contributing
 
-Feedback is welcome. Pull requests are not, at least not yet.
+Documentation and tests are welcome. Changes to the seated weights, a phase claim, or the closure checks are not.
 
 ## Issues and Discussions
 
-Open an issue if you have a bug, a design question, or other feedback that should live on the tracker. Use [Discussions](https://github.com/thatREAguy/Maslow/discussions) for open-ended conversation.
+Open an issue to reproduce a published result, report a bug, or ask a design question. Use [Discussions](https://github.com/thatREAguy/Maslow/discussions) for open-ended conversation.
 
-Please use the issue forms. They keep the report short and easier to answer.
+Please use the issue forms. A reproduction should name the command, the commit, and the log. A protocol line that says PASS is not a closed phase.
 
 ## Pull requests
 
-The model is in active research, and pull requests are not being accepted yet. Unsolicited PRs will be closed, with a pointer back here. If you want to suggest a change, open an issue or a Discussion instead.
+A pull request may change documentation or add a test. It may not replace `weights/maslow_v01166_seated.safetensors`, rewrite a historical scope, or say that Phase 2 is closed. Unsolicited changes to the reader will be closed, with a pointer back here.
 
 ## License
 
